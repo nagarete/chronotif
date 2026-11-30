@@ -53,6 +53,8 @@ class UpdateAvailableTest {
 
     @Test
     fun updateAvailableShowsEachTimeItIsAskedSoStableRemindsDaily() {
+        // The channel defaults to Nightly in nightly builds, which CI tests.
+        Prefs.nightlyUpdates = false
         Updater.offer(context, "9.0.0", confirm)
         assertEquals(1, shadowOf(nm).allNotifications.size)
         nm.cancelAll()
