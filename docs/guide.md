@@ -388,7 +388,6 @@ app/src/main/java/app/chronotif/
   Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
                         core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
   UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
-
                         docs/usage-data.md lists every field, core/Usage.kt the counts)
   core/Version.kt       version comparison and checksum parsing (unit-tested)
   ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)

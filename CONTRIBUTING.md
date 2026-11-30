@@ -26,7 +26,6 @@ translations and accessibility improvements are always welcome.
   crash reports sent to PostHog, on unless turned off. A new Usage data field is added to
   `docs/usage-data.md` in the same commit, and must not reveal a notification's content or which
   app sent it. The fifth is Feedback (`Feedback.kt`): a message the user writes under
-
   *Settings → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately
   to the maintainer. A PR that adds other network use won't be merged.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
@@ -72,7 +71,12 @@ Please make sure tests and lint pass before opening a PR (CI runs the same check
    and include a screenshot or short recording.
 7. If people using the app will notice the change, add a line for it to the `next` entry in
    `website/src/releases.json`, in plain words.
-8. Open a pull request against `main` and fill in the template.
+8. Open a pull request against `main` and fill in the template. Say what kind of change it is
+   first. The title starts with its verb: *Add* for a feature, *Fix* for a bug, *Change*,
+   *Remove* or *Speed up* for the rest (`Add word definitions to Search`, `Fix the lock-screen
+   view staying away for the whole of a call`). The title becomes the commit message on `main`.
+   The description opens with one sentence that says the same thing in full, such as "This adds
+   …" or "This fixes …", before any background.
 
 ## Reporting bugs
 

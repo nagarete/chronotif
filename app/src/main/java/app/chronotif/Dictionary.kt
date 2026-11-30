@@ -192,7 +192,6 @@ object Dictionary {
         changed()
     }
 
-
     /** Ends a download under way; JobScheduler calls for it when the job's network goes. */
     fun stop() {
         cancelled = true
