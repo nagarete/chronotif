@@ -268,9 +268,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         view.reset()
         hadFocus = false
         pendingFocus = null
-        // A pull starts out of sight, dimmed by the panel itself until it settles; see release().
-        view.pull(if (pulling) 0f else 1f)
-        window(if (pulling) 0f else 1f, apply = false)
+        // It starts out of sight, dimmed by the panel itself until it settles; see settle().
+        view.pull(0f)
+        window(0f, apply = false)
         params.flags = params.flags and HIDDEN_FLAGS.inv()
         root.visibility = View.VISIBLE
         try {
@@ -296,7 +296,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         }
         StatusBarSwipe.ownUiVisible(true)
         view.shown(pulling, timing)
-        if (!pulling) view.animateIn()
+        // Opened without a pull, it comes in the way a full pull ends, from out of sight.
+        if (!pulling) {
+            settle(opens = true, from = 0f, duration = PanelView.OPEN_MS, pulled = false)
+        }
         root.postDelayed(focusTimeout, FOCUS_TIMEOUT_MS)
         return true
     }
@@ -318,11 +321,27 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     override fun release(dy: Float, velocityY: Float): Boolean {
         if (!attached) return false
         val opens = velocityY > flingVelocity || (dy >= screenHeight * PULL_OPENS && velocityY > -flingVelocity)
-        val from = view.pullProgress
+        settle(opens, view.pullProgress, if (opens) 220L else 180L, pulled = true)
+        return opens
+    }
+
+    /**
+     * Slides the panel the rest of the way in from [from], or back out, dimming it as it goes.
+     * Once in, the window takes over the dim. A [pulled] panel only now counts as open.
+     */
+    private fun settle(opens: Boolean, from: Float, duration: Long, pulled: Boolean) {
         settling = ValueAnimator.ofFloat(from, if (opens) 1f else 0f).apply {
-            duration = if (opens) 220L else 180L
+            this.duration = duration
             interpolator = DecelerateInterpolator(1.5f)
-            addUpdateListener { progress(it.animatedValue as Float) }
+            addUpdateListener {
+                // Closing mid-way (Back, a tap outside) takes over the panel's motion from here.
+                if (view.isClosing) {
+                    settling = null
+                    it.cancel()
+                    return@addUpdateListener
+                }
+                progress(it.animatedValue as Float)
+            }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (settling !== animation) return
@@ -331,13 +350,12 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
                         remove()
                         return
                     }
-                    view.settle()
+                    if (pulled) view.settle()
                     dimWindow()
                 }
             })
             start()
         }
-        return opens
     }
 
     /**
