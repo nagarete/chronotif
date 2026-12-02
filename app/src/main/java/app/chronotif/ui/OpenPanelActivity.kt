@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import app.chronotif.AppShortcuts
 
 /**
@@ -38,17 +39,32 @@ class OpenPanelActivity : Activity() {
             Panel.toggle(app)
             return
         }
-        // Asking to unlock needs a window over the lock screen.
+        // Asking to unlock needs a window over the lock screen; the ask waits for it to have focus.
         setShowWhenLocked(true)
-        km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+    }
+
+    private var asked = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || asked || isFinishing) return
+        asked = true
+        // Asked any earlier, HyperOS cancels it as this window covers the lock screen.
+        getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 finishQuietly()
-                Panel.open(app)
+                Panel.open(applicationContext)
             }
 
-            override fun onDismissCancelled() = finishQuietly()
+            override fun onDismissCancelled() {
+                Log.i("OpenPanel", "Unlock cancelled")
+                finishQuietly()
+            }
 
-            override fun onDismissError() = finishQuietly()
+            override fun onDismissError() {
+                Log.w("OpenPanel", "Couldn't ask to unlock")
+                finishQuietly()
+            }
         })
     }
 

@@ -53,6 +53,8 @@ class OpenPanelActivityTest {
         val km = shadowOf(context.getSystemService(KeyguardManager::class.java))
         km.setKeyguardLocked(true)
         val controller = Robolectric.buildActivity(OpenPanelActivity::class.java, OpenPanelActivity.intent(context)).setup()
+        // The ask waits for the window's focus: asked sooner, HyperOS cancels it.
+        controller.windowFocusChanged(true)
         shadowOf(Looper.getMainLooper()).idle()
         val app = shadowOf(context as Application)
         assertNull("Nothing opens before the unlock", app.nextStartedActivity)
