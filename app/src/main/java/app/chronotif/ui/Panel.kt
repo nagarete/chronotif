@@ -334,7 +334,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
      */
     private fun settle(opens: Boolean, from: Float, duration: Long, pulled: Boolean) {
         settling = ValueAnimator.ofFloat(from, if (opens) 1f else 0f).apply {
-            this.duration = duration
+            this.duration = Motion.ms(duration)
             interpolator = DecelerateInterpolator(1.5f)
             addUpdateListener {
                 // Closing mid-way (Back, a tap outside) takes over the panel's motion from here.
@@ -376,7 +376,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             return
         }
         settling = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = BLUR_IN_MS
+            duration = Motion.ms(BLUR_IN_MS)
             addUpdateListener { window(it.animatedValue as Float, dim = false) }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {

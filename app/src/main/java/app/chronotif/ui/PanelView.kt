@@ -372,7 +372,7 @@ class PanelView(
     private val pull = PullToSearch(
         list = scroll,
         atTop = { !scroll.canScrollVertically(-1) },
-        ready = { !closing && seenSince != 0L && android.os.SystemClock.uptimeMillis() - openedAt >= OPEN_MS },
+        ready = { !closing && seenSince != 0L && android.os.SystemClock.uptimeMillis() - openedAt >= Motion.ms(OPEN_MS) },
         open = {
             SearchOverlay.show(this, host)
             list.source.noticed(CardSource.Noticed.SEARCH)
@@ -450,7 +450,7 @@ class PanelView(
         openedAt = android.os.SystemClock.uptimeMillis()
         opening?.cancel()
         opening = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = OPEN_MS
+            duration = Motion.ms(OPEN_MS)
             interpolator = DecelerateInterpolator(1.5f)
             addUpdateListener {
                 val v = it.animatedValue as Float
@@ -470,7 +470,7 @@ class PanelView(
         if (revealed) return
         revealed = true
         content.alpha = 0f
-        content.animate().alpha(1f).setDuration(150).start()
+        content.animate().alpha(1f).setDuration(Motion.ms(150)).start()
     }
 
     private var opening: ValueAnimator? = null
@@ -482,9 +482,9 @@ class PanelView(
         if (closing) return
         closing = true
         opening?.cancel()
-        scrim.animate().alpha(0f).setDuration(CLOSE_MS).start()
+        scrim.animate().alpha(0f).setDuration(Motion.ms(CLOSE_MS)).start()
         // Out the way it came in: back up by the distance it slid down.
-        scroll.animate().alpha(0f).translationY(-dp(PULL_TRAVEL_DP).toFloat()).setDuration(CLOSE_MS)
+        scroll.animate().alpha(0f).translationY(-dp(PULL_TRAVEL_DP).toFloat()).setDuration(Motion.ms(CLOSE_MS))
             .setInterpolator(AccelerateInterpolator(1.5f))
             .withEndAction { onClose() }.start()
     }
