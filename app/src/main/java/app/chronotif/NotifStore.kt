@@ -83,14 +83,15 @@ object NotifStore {
     }
 
     /**
-     * Whether [e] shows something in New, as the list draws it ([Attention.showsNew]): a
-     * conversation whose New messages were all swiped away doesn't, even with checked ones left.
+     * Whether [e] shows something that arrived since the last check ([Attention.showsNew]), New or
+     * Priority: a conversation whose new messages were all swiped away doesn't, even with older ones left.
      */
     fun showsNew(e: Entry, lastCheck: Long): Boolean {
-        if (!Attention.isNew(e, lastCheck)) return false
-        // Nothing swiped away: a New notification always shows its newest message in New.
+        val tier = Prefs.appTier(e.pkg)
+        if (!Attention.isNew(e, lastCheck, tier)) return false
+        // Nothing swiped away: a New notification always shows its newest message.
         val h = hidden[e.key] ?: return true
-        return Attention.showsNew(e, lastCheck, Content.incoming(e.n), time = { it.time }, hidden = { it.id in h })
+        return Attention.showsNew(e, lastCheck, Content.incoming(e.n), time = { it.time }, hidden = { it.id in h }, tier = tier)
     }
 
     /** Whether [e] shows anything at all: not a conversation whose every message was swiped away. */
@@ -106,6 +107,7 @@ object NotifStore {
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
         clock.clear()
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
+        Prefs.forgetOpened(entries.keys)
         changed()
     }
 
@@ -126,6 +128,7 @@ object NotifStore {
         entries.remove(key)
         hidden.remove(key)
         clock.onRemoved(key)
+        if (Prefs.openedAt(key) != 0L) Prefs.forgetOpened(entries.keys)
         map?.let(::rerank)
         changed()
     }
