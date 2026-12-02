@@ -21,10 +21,11 @@ import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
 import app.chronotif.R
+import app.chronotif.SeenChannels
 import app.chronotif.Viewable
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
-import app.chronotif.core.Tier
+import app.chronotif.core.Level
 
 /**
  * Renders calls, media, NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
@@ -242,7 +243,10 @@ class NotifList(
             }
         }
         val lastCheck = source.lastCheck
-        val s = Attention.sections(all, lastCheck, source::tier, source::openedAt)
+        // Pins and the Priority time limit end by the clock: the list is placed afresh each render.
+        val now = System.currentTimeMillis()
+        val places = all.associateWith { source.place(it, now) }
+        val s = Attention.sections(all, lastCheck) { places.getValue(it) }
         val running = s.running
         val rows = ArrayList<Row>()
         shownUpTo = 0L
@@ -294,17 +298,18 @@ class NotifList(
         if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
         // A conversation that lists its messages is split by message: those since its split (the
-        // check, or for a Priority app its last open) stack in Priority or New, the rest in Earlier
+        // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack
+        // in Priority or New, the rest in Earlier
         // (ADR 0002, ADR 0031). Each part sorts by its newest message, the time its card shows: apps
         // quietly repost old chats, which moves the notification's own time.
         val priority = ArrayList<Piece>()
         val fresh = ArrayList<Piece>()
         val earlier = ArrayList<Piece>()
         for (e in s.priority + s.fresh + s.earlier) {
-            val tier = source.tier(e)
-            val since = Attention.since(tier, lastCheck, source.openedAt(e))
-            // What arrived since the split goes to Priority for a Priority app, to New otherwise.
-            val above = if (tier.tier == Tier.PRIORITY) priority else fresh
+            val place = places.getValue(e)
+            val since = place.since
+            // What arrived since the split goes to Priority for a Priority app or a pinned card, to New otherwise.
+            val above = if (place.priority) priority else fresh
             val c = contentOf(e, redacted(e))
             val hidden = source.hiddenMessages(e.key)
             val incoming = c.messages.filter { it.incoming }
@@ -361,7 +366,7 @@ class NotifList(
             pileClose = close
         }
         var pile = 0
-        // A Priority app's cards, above New, never receding at a check. One app's neighbouring cards
+        // Priority apps' cards and pinned cards, above New, never receding at a check. One app's neighbouring cards
         // that arrived close together stack, as in Earlier, but show in full.
         if (priority.isNotEmpty()) {
             rows += header("h:priority", ctx.getString(R.string.section_priority) + "  ${priority.size}", null)
@@ -462,7 +467,7 @@ class NotifList(
 
     /**
      * Where a card without messages of its own goes: Priority or New (true), Earlier (false) or
-     * nowhere (null), split at [since] ([Attention.since]). A conversation whose content is hidden on
+     * nowhere (null), split at [since] ([Attention.place]). A conversation whose content is hidden on
      * the lock screen is one card, which follows the messages swiped away in the Panel: it isn't New
      * once its New messages are gone.
      */
@@ -761,9 +766,21 @@ class NotifList(
 
             override fun snooze(until: Long) = source.snooze(live(e), until)
 
-            override fun tier() = if (e.kind == Kind.NOTIFICATION) source.tier(e).tier else null
+            override fun levels() = if (e.kind != Kind.NOTIFICATION) null else CardPreview.Levels(
+                pinned = source.pinnedUntil(e) > System.currentTimeMillis(),
+                app = source.appLevel(e.appId),
+                channel = source.channelLevel(e.appId, e.channelId),
+                channelName = e.channelName ?: SeenChannels.channels(e.appId).firstOrNull { it.id == e.channelId }?.name
+                    ?: e.channelId,
+            )
 
-            override fun setTier(tier: Tier) = host.guarded { source.setTier(e.pkg, tier) }
+            override fun setAppLevel(level: Level) = host.guarded { source.setAppLevel(e.appId, level) }
+
+            override fun setChannelLevel(level: Level?) = host.guarded { source.setChannelLevel(e.appId, e.channelId, level) }
+
+            override fun pin(until: Long) = host.guarded { source.pin(e, until) }
+
+            override fun unpin() = host.guarded { source.unpin(e) }
         }) ?: return
         overlays += Open(e.key, preview, stillShows)
         source.noticed(CardSource.Noticed.PREVIEW)

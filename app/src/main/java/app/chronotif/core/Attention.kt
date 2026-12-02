@@ -8,9 +8,9 @@ package app.chronotif.core
  * Every notification carries an [Meta.alertTime]: when it last *arrived* (first post, or an
  * update that genuinely brought new content). A single watermark, the time of the user's last
  * meaningful check, splits notifications into NEW (arrived after it) and EARLIER (already seen).
- * A Priority app's cards sit in PRIORITY, above NEW, until they're opened, and a Quiet app's go
- * straight to EARLIER (ADR 0031): each app's [AppTier] moves the watermark its cards are split at
- * ([since]). Every section is in time order. In EARLIER and PRIORITY, one app's cards that sit next
+ * A Priority app's cards and Pinned cards sit in PRIORITY, above NEW, and a Quiet app's go straight
+ * to EARLIER (ADR 0031): each card's [Place] moves the watermark it is split at. An Excluded app's
+ * cards never get this far. Every section is in time order. In EARLIER and PRIORITY, one app's cards that sit next
  * to each other and arrived close together fold into a stack ([appStacks]). A conversation's messages
  * are split the same way as notifications ([split]).
  */
@@ -30,23 +30,34 @@ enum class Kind {
     RUNNING,
 }
 
-/** What the user made an app: a Priority app, a Quiet app, or neither (every app, until picked). */
-enum class Tier { PRIORITY, NORMAL, QUIET }
+/** What the user made an app or one of its channels (ADR 0031). Every app is Normal until picked. */
+enum class Level { PRIORITY, NORMAL, QUIET, EXCLUDED }
 
 /**
- * An app's [tier], and the time it took effect: a Priority app's cards that arrived after [since] go
- * to PRIORITY, and a Normal app's after it count as New, so cards already checked never come back up.
+ * An app's or channel's [level], and the time it took effect: a Priority app's cards that arrived
+ * after [since] go to PRIORITY, and a Normal app's after it count as New, so cards already checked
+ * never come back up.
  */
-data class AppTier(val tier: Tier, val since: Long = 0L) {
+data class AppLevel(val level: Level, val since: Long = 0L) {
     companion object {
-        val NORMAL = AppTier(Tier.NORMAL)
+        val NORMAL = AppLevel(Level.NORMAL)
+    }
+}
+
+/**
+ * Where a notification is split ([since]): what arrived after it sits in PRIORITY when [priority],
+ * in NEW otherwise; the rest sits in EARLIER.
+ */
+data class Place(val since: Long, val priority: Boolean) {
+    companion object {
+        val NORMAL = Place(0L, false)
     }
 }
 
 class Sections<T>(
     val calls: List<T>,
     val media: List<T>,
-    /** Priority apps' cards not yet opened, above NEW. */
+    /** Priority apps' cards not yet opened, and Pinned cards, above NEW. */
     val priority: List<T>,
     val fresh: List<T>,
     val earlier: List<T>,
@@ -61,11 +72,11 @@ object Attention {
 
     /**
      * Newest first everywhere, EARLIER included; [appStacks] folds EARLIER and PRIORITY only where that
-     * keeps time order. [tier] is each item's app's setting, and [openedAt] when it was last opened.
+     * keeps time order. [place] says where each notification splits; by default, at [lastCheck].
      */
     fun <T : Meta> sections(
         items: Collection<T>, lastCheck: Long,
-        tier: (T) -> AppTier = { AppTier.NORMAL }, openedAt: (T) -> Long = { 0L },
+        place: (T) -> Place = { Place(lastCheck, false) },
     ): Sections<T> {
         val byRecent = items.sortedByDescending { it.alertTime }
         val calls = ArrayList<T>()
@@ -79,10 +90,10 @@ object Attention {
             Kind.MEDIA -> media += item
             Kind.RUNNING -> running += item
             Kind.NOTIFICATION -> {
-                val t = tier(item)
+                val p = place(item)
                 when {
-                    item.alertTime <= since(t, lastCheck, openedAt(item)) -> earlier += item
-                    t.tier == Tier.PRIORITY -> priority += item
+                    item.alertTime <= p.since -> earlier += item
+                    p.priority -> priority += item
                     else -> fresh += item
                 }
             }
@@ -90,27 +101,37 @@ object Attention {
         return Sections(calls, media, priority, fresh, earlier, running)
     }
 
+    /** How long a Priority app's card may stay in PRIORITY unopened when the user picked Never. */
+    const val NO_LIMIT = Long.MAX_VALUE
+
     /**
-     * The time a notification's arrivals are split at: after it, its cards (or a conversation's
-     * messages) sit in PRIORITY for a Priority app and in NEW otherwise; at or before it, in EARLIER.
-     * A Priority app's split moves when the notification is opened ([openedAt]), not at a check. A
-     * Quiet app's cards are never New.
+     * Where a notification splits ([Place]). A [pinned] card sits whole in PRIORITY, a conversation with
+     * every message. A Priority app's split moves when the notification is opened ([openedAt]) and
+     * trails [now] by the Priority time limit ([limit]), not at a check. A Normal app's splits at the
+     * check. A Quiet or Excluded app's cards are never New.
      */
-    fun since(tier: AppTier, lastCheck: Long, openedAt: Long = 0L): Long = when (tier.tier) {
-        Tier.PRIORITY -> maxOf(tier.since, openedAt)
-        Tier.NORMAL -> maxOf(lastCheck, tier.since)
-        Tier.QUIET -> Long.MAX_VALUE
+    fun place(
+        level: AppLevel, lastCheck: Long, openedAt: Long = 0L, pinned: Boolean = false,
+        now: Long = 0L, limit: Long = NO_LIMIT,
+    ): Place = when {
+        pinned -> Place(Long.MIN_VALUE, true)
+        level.level == Level.PRIORITY ->
+            Place(maxOf(level.since, openedAt, if (limit == NO_LIMIT) Long.MIN_VALUE else now - limit), true)
+        level.level == Level.NORMAL -> Place(maxOf(lastCheck, level.since), false)
+        else -> Place(Long.MAX_VALUE, false)
     }
 
     /**
      * [from] made [to] at [now]. Nothing already checked comes back up: a Normal app made Priority
-     * takes its New cards along, Earlier stays; leaving Priority, or going Quiet, counts as a check of
-     * that app's cards.
+     * takes its New cards along, Earlier stays; leaving Priority, going Quiet or going Excluded counts
+     * as a check of that app's cards. Leaving Excluded doesn't: excluding hid the cards without them
+     * being seen, so what arrived since the last check, and since it was excluded, comes back up.
      */
-    fun retier(from: AppTier, to: Tier, lastCheck: Long, now: Long): AppTier = when {
-        from.tier == to -> from
-        to == Tier.PRIORITY -> AppTier(to, if (from.tier == Tier.NORMAL) since(from, lastCheck) else now)
-        else -> AppTier(to, now)
+    fun relevel(from: AppLevel, to: Level, lastCheck: Long, now: Long): AppLevel = when {
+        from.level == to -> from
+        from.level == Level.EXCLUDED && to != Level.QUIET -> AppLevel(to, maxOf(lastCheck, from.since))
+        to == Level.PRIORITY && from.level == Level.NORMAL -> AppLevel(to, maxOf(lastCheck, from.since))
+        else -> AppLevel(to, now)
     }
 
     /** How far behind an app stack's newest card another card from that app may be and still join it. */
@@ -141,11 +162,14 @@ object Attention {
      * view, the edge handle's count): a New card, or a Priority card that came in since. A Quiet app's
      * never did.
      */
-    fun isNew(item: Meta, lastCheck: Long, tier: AppTier = AppTier.NORMAL) = above(item, arrivedSince(tier, lastCheck))
+    fun isNew(item: Meta, lastCheck: Long, level: AppLevel = AppLevel.NORMAL) = above(item, arrivedSince(level, lastCheck))
 
-    /** What [isNew] measures arrivals from: the last check, or the app's setting changing if later. Never, for a Quiet app. */
-    fun arrivedSince(tier: AppTier, lastCheck: Long): Long =
-        if (tier.tier == Tier.QUIET) Long.MAX_VALUE else maxOf(lastCheck, tier.since)
+    /**
+     * What [isNew] measures arrivals from: the last check, or the app's setting changing if later.
+     * Never, for a Quiet or Excluded app, pinned or not.
+     */
+    fun arrivedSince(level: AppLevel, lastCheck: Long): Long =
+        if (level.level == Level.QUIET || level.level == Level.EXCLUDED) Long.MAX_VALUE else maxOf(lastCheck, level.since)
 
     /**
      * How many of a New conversation's incoming messages (send times, oldest first) are New: those
@@ -154,12 +178,12 @@ object Attention {
     fun newMessages(times: List<Long>, lastCheck: Long): Int =
         times.count { it > lastCheck }.coerceIn(minOf(1, times.size), times.size)
 
-    /** Whether [item] arrived after [since] ([Attention.since]): it sits in PRIORITY or NEW, not EARLIER. */
+    /** Whether [item] arrived after [since] ([Place.since]): it sits in PRIORITY or NEW, not EARLIER. */
     fun above(item: Meta, since: Long) = item.kind == Kind.NOTIFICATION && item.alertTime > since
 
     /**
      * A conversation's incoming [messages] (oldest first) split at [since] (ADR 0002): the check, or
-     * whatever [Attention.since] gives for its app. The [hidden] ones are left out of both parts. Only a
+     * whatever [place] gives for it. The [hidden] ones are left out of both parts. Only a
      * conversation [above] the split has New messages, and which ones they are ([newMessages]) is
      * decided before hiding: swiping away the only New message leaves nothing New rather than moving a
      * checked message up into New.
@@ -179,9 +203,9 @@ object Attention {
      */
     fun <M> showsNew(
         item: Meta, lastCheck: Long, messages: List<M>, time: (M) -> Long, hidden: (M) -> Boolean,
-        tier: AppTier = AppTier.NORMAL,
-    ): Boolean = isNew(item, lastCheck, tier) &&
-        (messages.isEmpty() || split(item, arrivedSince(tier, lastCheck), messages, time, hidden).new.isNotEmpty())
+        level: AppLevel = AppLevel.NORMAL,
+    ): Boolean = isNew(item, lastCheck, level) &&
+        (messages.isEmpty() || split(item, arrivedSince(level, lastCheck), messages, time, hidden).new.isNotEmpty())
 
     /** A check never moves the watermark backwards. */
     fun advance(lastCheck: Long, seenUpTo: Long) = maxOf(lastCheck, seenUpTo)

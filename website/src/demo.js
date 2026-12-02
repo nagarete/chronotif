@@ -4,8 +4,9 @@
 // split at the check the same way: messages since it stack in New, checked ones stack in Earlier
 // (ADR 0002). In Earlier, one app's neighbouring cards that arrived within 30 minutes of the newest
 // of them fold into a stack (ADR 0004). Earlier's Clear keeps a chat's New messages (ADR 0019).
-// A Priority app's cards sit in PRIORITY above NEW, stacked the same way, and a check doesn't move
-// them; a Quiet app's go straight to EARLIER (ADR 0031).
+// A Priority app's cards and a pinned card sit in PRIORITY above NEW, stacked the same way, and a
+// check doesn't move them; a Quiet app's go straight to EARLIER (ADR 0031). Nothing here is older
+// than the Priority time limit, and an Excluded app would only be missing, so neither shows.
 // Media players sit on top; background work folds into a Running pill at the bottom.
 // Times are in minutes. All content is made up.
 
@@ -14,8 +15,8 @@ const APPS = {
   calendar: { name: "Calendar", color: "#e5484d", glyph: "17" },
   mail: { name: "Mail", color: "#3b82f6", glyph: "@" },
   weather: { name: "Weather", color: "#0e9fb5", glyph: "°" },
-  bank: { name: "Bank", color: "#d9822b", glyph: "€", tier: "priority" },
-  shop: { name: "Shop", color: "#c2410c", glyph: "%", tier: "quiet" },
+  bank: { name: "Bank", color: "#d9822b", glyph: "€", level: "priority" },
+  shop: { name: "Shop", color: "#c2410c", glyph: "%", level: "quiet" },
   podcasts: { name: "Podcasts", color: "#8e4ec6", glyph: "♪︎" },
 };
 
@@ -52,7 +53,7 @@ function initialState() {
       { id: "code", app: "bank", title: "Sign-in code", body: "Your code is 482 913. Valid for 10 minutes.", alert: 548 },
       { id: "paid", app: "bank", title: "Card payment", body: "€12.40 at Corner Café.", alert: 532 },
       { id: "rain", app: "weather", title: "Rain this evening", body: "Light rain from 6 PM.", alert: 520 },
-      chat("ana", "Ana", [["See you tomorrow!", 470]]),
+      { ...chat("ana", "Ana", [["See you tomorrow!", 470]]), pinned: true },
       chat("climb", "Climbing group", [
         ["Mia: Who’s in for Thursday?", 396],
         ["Noor: Me!", 403],
@@ -73,13 +74,17 @@ function newMessages(times, lastCheck) {
   return Math.min(Math.max(after, Math.min(1, times.length)), times.length);
 }
 
-const tier = (item) => APPS[item.app].tier ?? "normal";
+const level = (item) => APPS[item.app].level ?? "normal";
 
-// Attention.since: where an item splits between Priority or New and Earlier. A Priority app's split
-// moves only when its card is opened, which the illustration never does; a Quiet app's cards are never New.
+// Attention.place: where an item splits between Priority or New and Earlier. A pinned card sits whole
+// in Priority. A Priority app's split moves only when its card is opened, which the illustration
+// never does; a Quiet app's cards are never New.
+const inPriority = (item) => item.pinned || level(item) === "priority";
+
 function since(item, state) {
-  const t = tier(item);
-  return t === "priority" ? 0 : t === "quiet" ? Infinity : state.lastCheck;
+  if (item.pinned) return -Infinity;
+  const l = level(item);
+  return l === "priority" ? 0 : l === "quiet" ? Infinity : state.lastCheck;
 }
 
 // Attention.split: which messages are New is decided before hiding, so hiding the only New one
@@ -125,7 +130,7 @@ function sections(state) {
   const fresh = [];
   const earlier = [];
   for (const item of state.items) {
-    const above = tier(item) === "priority" ? priority : fresh;
+    const above = inPriority(item) ? priority : fresh;
     if (!item.messages) {
       (item.alert > since(item, state) ? above : earlier).push(piece(item));
       continue;

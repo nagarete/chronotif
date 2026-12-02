@@ -14,9 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.CardSource.Noticed
-import app.chronotif.core.AppTier
+import app.chronotif.core.AppLevel
 import app.chronotif.core.Attention
-import app.chronotif.core.Tier
+import app.chronotif.core.Level
 import app.chronotif.ui.PanelActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -143,19 +143,28 @@ class TutorialTest {
         assertFalse(r.tried)
         val parcel = r.source.visible().filter { it.pkg == Samples.parcelly.pkg }.maxBy { it.alertTime }
         assertTrue("The fresh card is New", parcel.alertTime > r.source.lastCheck)
-        r.source.setTier(Samples.parcelly.pkg, Tier.PRIORITY)
+        r.source.setAppLevel(parcel.appId, Level.PRIORITY)
         assertTrue(r.tried)
-        val lifted = Attention.sections(r.source.visible(), r.source.lastCheck, r.source::tier, r.source::openedAt)
+        val lifted = Attention.sections(r.source.visible(), r.source.lastCheck) { r.source.place(it, System.currentTimeMillis()) }
         assertEquals(listOf(parcel.key), lifted.priority.map { it.key })
-        assertEquals("Nothing reached the real settings", AppTier.NORMAL, Prefs.appTier(Samples.parcelly.pkg))
+        assertEquals("Nothing reached the real settings", AppLevel.NORMAL, Prefs.appLevel(parcel.appId))
 
         // Quiet apps: a fresh Daybook card arrives, and making Daybook one sends it to Earlier.
         Tutorial.next(context)
         val day = r.source.visible().filter { it.pkg == Samples.daybook.pkg }.maxBy { it.alertTime }
-        r.source.setTier(Samples.daybook.pkg, Tier.QUIET)
+        r.source.setAppLevel(day.appId, Level.QUIET)
         assertTrue(r.tried)
-        val quiet = Attention.sections(r.source.visible(), r.source.lastCheck, r.source::tier, r.source::openedAt)
+        val quiet = Attention.sections(r.source.visible(), r.source.lastCheck) { r.source.place(it, System.currentTimeMillis()) }
         assertTrue(quiet.earlier.any { it.key == day.key })
+
+        // Pin: pinning Maya's chat lifts it into Priority.
+        Tutorial.next(context)
+        val mayaChat = r.source.visible().first { it.pkg == Samples.murmur.pkg }
+        r.source.pin(mayaChat, Prefs.PIN_FOREVER)
+        assertTrue(r.tried)
+        val pinned = Attention.sections(r.source.visible(), r.source.lastCheck) { r.source.place(it, System.currentTimeMillis()) }
+        assertTrue(pinned.priority.any { it.key == mayaChat.key })
+        assertEquals("Nothing reached the real pins", 0L, Prefs.pinnedUntil(mayaChat.key))
 
         Tutorial.next(context)
         r.source.dismissAll(listOf(r.source.visible().first()))

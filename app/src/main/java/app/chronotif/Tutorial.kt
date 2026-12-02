@@ -292,6 +292,8 @@ object Tutorial {
             { _, e -> e == Event.PRIORITY_SET }),
         Step(R.string.tutorial_quiet_title, { it.getString(R.string.tutorial_quiet_body) },
             { _, e -> e == Event.QUIET_SET }),
+        Step(R.string.tutorial_pin_title, { it.getString(R.string.tutorial_pin_body) },
+            { _, e -> e == Event.PINNED }),
         Step(R.string.tutorial_clear_title, { it.getString(R.string.tutorial_clear_body) },
             { _, e -> e == Event.CLEARED }),
         Step(R.string.tutorial_close_title, { it.getString(R.string.tutorial_close_body) },

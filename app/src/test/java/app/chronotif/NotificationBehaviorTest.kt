@@ -55,6 +55,8 @@ class NotificationBehaviorTest {
     fun setup() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
+        context.getSharedPreferences("seen_channels", Context.MODE_PRIVATE).edit().clear().commit()
+        SeenChannels.init(context)
         // What's new keeps the notes and install time it read for the process; each test installs afresh.
         app.chronotif.ui.WhatsNewSheet.forget()
         LockSession.reset()
@@ -185,6 +187,9 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** [pkg]'s [Entry.appId] in this profile. */
+    private fun appId(pkg: String) = "$pkg|${Process.myUserHandle().hashCode()}"
+
     private fun plain(title: String, time: Long, id: Int, pkg: String) = post(
         Notification.Builder(context, "updates").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText("$title text").build(), time, id, pkg)
@@ -262,8 +267,10 @@ class NotificationBehaviorTest {
 
     @Test
     fun aPriorityAppsCardSitsAboveNewUntilOpenedAndAQuietAppsIsNeverNew() {
-        CardSource.Real.setTier("example.bank", app.chronotif.core.Tier.PRIORITY)
-        CardSource.Real.setTier("example.promo", app.chronotif.core.Tier.QUIET)
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
+        CardSource.Real.setAppLevel(appId("example.promo"), app.chronotif.core.Level.QUIET)
         plain("Old news", 500, 1, "example.news")
         Prefs.markChecked(1000)
         plain("Your code is 4821", 2000, 2, "example.bank")
@@ -293,24 +300,102 @@ class NotificationBehaviorTest {
 
     @Test
     fun anAppNoLongerPriorityTakesItsCardsToEarlierAndNothingCheckedComesBackUp() {
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
         plain("Old bank news", 500, 1, "example.bank")
         Prefs.markChecked(1000)
         plain("Your code is 4821", 2000, 2, "example.bank")
-        CardSource.Real.setTier("example.bank", app.chronotif.core.Tier.PRIORITY)
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
         fun priority() = withLockList { list, container ->
             list.render()
             val shown = shownTexts(container)
             shown.takeWhile { it != "EARLIER" }.filter { it == "Old bank news" || it == "Your code is 4821" }
         }
         assertEquals("The New card went along; the checked one stayed in Earlier", listOf("Your code is 4821"), priority())
-        CardSource.Real.setTier("example.bank", app.chronotif.core.Tier.NORMAL)
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.NORMAL)
         assertEquals(emptyList<String>(), priority())
         assertEquals("Leaving Priority counts as a check", 0, NotifStore.newCount())
     }
 
     @Test
+    fun anExcludedAppLeavesChronotifAndComesBackNewOnlyForWhatArrivedSinceTheCheck() {
+        plain("Old sale", 500, 1, "example.shop")
+        Prefs.markChecked(1000)
+        val now = System.currentTimeMillis()
+        CardSource.Real.setAppLevel(appId("example.shop"), app.chronotif.core.Level.EXCLUDED)
+        val sale = plain("Sale today", now + 1000, 2, "example.shop")
+        assertFalse("Chronotif leaves it out", NotifStore.visible().contains(sale))
+        assertEquals(0, NotifStore.newCount())
+        assertNotNull("Android's notification is untouched", NotifStore.get(sale.key))
+        withLockList { list, container ->
+            list.render()
+            assertFalse(shownTexts(container).contains("Sale today"))
+        }
+        CardSource.Real.setAppLevel(appId("example.shop"), app.chronotif.core.Level.NORMAL)
+        assertEquals("What arrived while Excluded comes back New; the checked card stays Earlier", 1, NotifStore.newCount())
+    }
+
+    @Test
+    fun aChannelWithItsOwnLevelLeavesTheAppsOtherChannelsAlone() {
+        fun on(channel: String, title: String, time: Long, id: Int) = post(
+            Notification.Builder(context, channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title).build(), time, id, "example.shop")
+        val promo = on("promos", "50% off", 2000, 1)
+        val order = on("orders", "Your parcel", 3000, 2)
+        assertEquals(listOf("orders", "promos"), SeenChannels.channels(appId("example.shop")).map { it.id }.sorted())
+        CardSource.Real.setChannelLevel(appId("example.shop"), "promos", app.chronotif.core.Level.EXCLUDED)
+        assertEquals(listOf(order.key), NotifStore.visible().map { it.key })
+        // Excluding the whole app leaves the channel out too; bringing it back keeps the channel's own level.
+        CardSource.Real.setAppLevel(appId("example.shop"), app.chronotif.core.Level.EXCLUDED)
+        assertTrue(NotifStore.visible().isEmpty())
+        CardSource.Real.setAppLevel(appId("example.shop"), app.chronotif.core.Level.NORMAL)
+        assertFalse(NotifStore.visible().contains(promo))
+        CardSource.Real.setChannelLevel(appId("example.shop"), "promos", null)
+        assertTrue("Following its app again, it's back", NotifStore.visible().any { it.key == promo.key })
+    }
+
+    @Test
+    fun aPinnedCardSitsInPriorityThroughChecksAndOpensUntilUnpinned() {
+        plain("Boarding pass", 500, 1, "example.air")
+        Prefs.markChecked(1000)
+        plain("Lunch?", 3000, 2, "example.chat")
+        val pass = NotifStore.visible().first { it.pkg == "example.air" }
+        CardSource.Real.pin(pass, Prefs.PIN_FOREVER)
+        fun order() = withLockList { list, container ->
+            list.render()
+            shownTexts(container).filter {
+                it.startsWith("PRIORITY") || it.startsWith("NEW") || it == "EARLIER" || it in setOf("Boarding pass", "Lunch?")
+            }
+        }
+        assertEquals("Pinned, a checked card sits in Priority",
+            listOf("PRIORITY  1", "Boarding pass", "NEW  1", "Lunch?"), order())
+        Prefs.markChecked(5000)
+        Prefs.markOpened(pass.key, at = 6000)
+        assertEquals("Neither a check nor opening it unpins it", listOf("PRIORITY  1", "Boarding pass", "EARLIER", "Lunch?"), order())
+        CardSource.Real.unpin(pass)
+        assertEquals(listOf("EARLIER", "Lunch?", "Boarding pass"), order())
+        // A pin that has ended is as good as none.
+        CardSource.Real.pin(pass, System.currentTimeMillis() - 1)
+        assertEquals(listOf("EARLIER", "Lunch?", "Boarding pass"), order())
+    }
+
+    @Test
+    fun aPinGoesWithItsNotificationButNotWithASnooze() {
+        val pass = plain("Boarding pass", 500, 1, "example.air")
+        CardSource.Real.pin(pass, Prefs.PIN_FOREVER)
+        Prefs.snoozed(pass.key, System.currentTimeMillis() + 60_000)
+        NotifStore.remove(pass.key, ranking)
+        assertEquals("Snoozed, it keeps its pin", Prefs.PIN_FOREVER, Prefs.pinnedUntil(pass.key))
+        plain("Boarding pass", 500, 1, "example.air")
+        NotifStore.remove(pass.key, ranking)
+        assertEquals("Gone for good, the pin goes too", 0L, Prefs.pinnedUntil(pass.key))
+    }
+
+    @Test
     fun onTheLockScreenAPriorityCardTopsThePileAboveNewerNewOnes() {
-        CardSource.Real.setTier("example.bank", app.chronotif.core.Tier.PRIORITY)
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
         Prefs.markChecked(1000)
         plain("Your code is 4821", 2000, 1, "example.bank")
         plain("Lunch?", 3000, 2, "example.chat")
@@ -345,7 +430,9 @@ class NotificationBehaviorTest {
 
     @Test
     fun aPriorityAppStackOnTopOfThePileOpensInPlace() {
-        CardSource.Real.setTier("example.bank", app.chronotif.core.Tier.PRIORITY)
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
         Prefs.markChecked(1000)
         plain("Payment sent", 2000, 1, "example.bank")
         plain("Your code is 4821", 3000, 2, "example.bank")
