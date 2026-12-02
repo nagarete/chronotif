@@ -149,6 +149,8 @@ class AppLevelsActivity : Activity() {
     /** Launcher entries in every profile, and apps that posted without one, read off the main thread. */
     private fun load() {
         val ctx = applicationContext
+        // Copied here: both change on the main thread whenever a notification posts.
+        val known = SeenChannels.apps.toList() + Prefs.appLevels.keys
         io.execute {
             val la = ctx.getSystemService(android.content.pm.LauncherApps::class.java)
             val me = Process.myUserHandle()
@@ -164,7 +166,7 @@ class AppLevelsActivity : Activity() {
             }
             // Apps that notified but have no launcher entry (system parts, carrier apps) can be set here too.
             val gone = ArrayList<String>()
-            for (id in SeenChannels.apps + Prefs.appLevels.keys) {
+            for (id in known) {
                 if (id in byId) continue
                 val pkg = id.substringBefore('|')
                 val uid = id.substringAfter('|').toIntOrNull() ?: continue
@@ -328,7 +330,7 @@ class AppLevelsActivity : Activity() {
             body.addView(heading(getString(R.string.app_level_this_app)))
             val group = SettingGroup(this, c)
             for (l in Level.entries) {
-                group.addView(choiceRow(getString(levelLabel(l)), getString(levelDesc(l)), l == level) {
+                group.addView(choiceRow(getString(levelLabel(l)), getString(levelDescription(l)), l == level) {
                     if (l != level) source.setAppLevel(a.appId, l)
                     render()
                 }, Ui.lp())
@@ -379,13 +381,6 @@ class AppLevelsActivity : Activity() {
             }
             .setNegativeButton(R.string.close, null)
             .show()
-    }
-
-    private fun levelDesc(l: Level) = when (l) {
-        Level.PRIORITY -> R.string.level_priority_desc
-        Level.NORMAL -> R.string.level_normal_desc
-        Level.QUIET -> R.string.level_quiet_desc
-        Level.EXCLUDED -> R.string.level_excluded_desc
     }
 
     // --- Pieces

@@ -28,7 +28,7 @@ import app.chronotif.core.Kind
 import app.chronotif.core.Level
 
 /**
- * Renders calls, media, NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
+ * Renders calls, media, PRIORITY / NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
  * lock-screen view. Rows are keyed and views reused, so live updates animate in place
  * instead of rebuilding the list.
  */
@@ -770,8 +770,7 @@ class NotifList(
                 pinned = source.pinnedUntil(e) > System.currentTimeMillis(),
                 app = source.appLevel(e.appId),
                 channel = source.channelLevel(e.appId, e.channelId),
-                channelName = e.channelName ?: SeenChannels.channels(e.appId).firstOrNull { it.id == e.channelId }?.name
-                    ?: e.channelId,
+                channelName = SeenChannels.name(e),
             )
 
             override fun setAppLevel(level: Level) = host.guarded { source.setAppLevel(e.appId, level) }

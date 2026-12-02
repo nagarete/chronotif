@@ -161,7 +161,7 @@ object Prefs {
     private var channels: Map<String, ChannelLevel>? = null
 
     /** The level [channelId] was given itself, or null while it follows its app. */
-    fun channelLevel(appId: String, channelId: String): Level? = channelLevels["$appId$SEP$channelId"]?.level
+    fun channelLevel(appId: String, channelId: String): Level? = channelLevels[channelKey(appId, channelId)]?.level
 
     /**
      * What a notification on [channelId] is: its channel's own level, or its app's. An Excluded app
@@ -170,7 +170,7 @@ object Prefs {
     fun levelOf(appId: String, channelId: String): AppLevel {
         val app = appLevel(appId)
         if (app.level == Level.EXCLUDED) return app
-        val ch = channelLevels["$appId$SEP$channelId"] ?: return app
+        val ch = channelLevels[channelKey(appId, channelId)] ?: return app
         return if (ch.level == null) AppLevel(app.level, maxOf(app.since, ch.since)) else AppLevel(ch.level, ch.since)
     }
 
@@ -178,28 +178,44 @@ object Prefs {
 
     /** Makes [appId] a [level] app now, moving its cards as [Attention.relevel] says. */
     fun setAppLevel(appId: String, level: Level, now: Long = System.currentTimeMillis()) {
-        val next = Attention.relevel(appLevel(appId), level, lastCheck, now)
+        val from = appLevel(appId)
+        val next = Attention.relevel(from, level, lastCheck, now)
         // A Normal app's own split matters only until the next check passes it.
         val kept = (appLevels + (appId to next)).filter { (_, l) -> l.level != Level.NORMAL || l.since > lastCheck }
         levels = kept
         sp.edit().putStringSet("app_levels", kept.entries.map { (id, l) -> "$id$SEP${l.level}$SEP${l.since}" }.toSet()).apply()
+        // Excluding counts as a check of every channel's cards, those with a level of their own too
+        // (ADR 0031); following channels take it from the app's split.
+        if (level == Level.EXCLUDED && from.level != Level.EXCLUDED) {
+            val prefix = channelKey(appId, "")
+            val all = channelLevels
+            if (all.any { (k, c) -> k.startsWith(prefix) && c.level != null }) keepChannels(all.mapValues { (k, c) ->
+                if (k.startsWith(prefix) && c.level != null) ChannelLevel(c.level, maxOf(c.since, now)) else c
+            })
+        }
         NotifStore.changed()
     }
 
     /** Gives [channelId] its own [level] now, or with null makes it follow its app again. */
     fun setChannelLevel(appId: String, channelId: String, level: Level?, now: Long = System.currentTimeMillis()) {
-        val key = "$appId$SEP$channelId"
+        val key = channelKey(appId, channelId)
         val app = appLevel(appId)
         val next = Attention.relevel(levelOf(appId, channelId), level ?: app.level, lastCheck, now)
         val all = channelLevels.toMutableMap()
         // Following its app with nothing to hold back, a channel needs no entry.
         if (level == null && next.since <= app.since) all.remove(key) else all[key] = ChannelLevel(level, next.since)
+        keepChannels(all)
+        NotifStore.changed()
+    }
+
+    private fun keepChannels(all: Map<String, ChannelLevel>) {
         channels = all
         sp.edit().putStringSet("channel_levels", all.entries.map { (k, c) ->
             "$k$SEP${c.level?.name.orEmpty()}$SEP${c.since}"
         }.toSet()).apply()
-        NotifStore.changed()
     }
+
+    private fun channelKey(appId: String, channelId: String) = "$appId$SEP$channelId"
 
     /** Priority time limit choices, in hours; 0 is Never. */
     val PRIORITY_LIMITS = listOf(4, 24, 72, 0)
@@ -214,21 +230,17 @@ object Prefs {
 
     val priorityLimit: Long get() = priorityLimitHours.let { if (it == 0) Attention.NO_LIMIT else it * 3_600_000L }
 
-    /** Pin lengths: until unpinned, and until when a pin for one hour or until tonight ends. */
+    /** The end of a pin that lasts until the card is unpinned. */
     const val PIN_FOREVER = Long.MAX_VALUE
 
     /**
      * Pinned cards, as "until<TAB>key", kept across restarts (ADR 0031). Forgotten once the
      * notification is gone, unless it's only snoozed.
      */
-    private fun pinTimes(): Map<String, Long> = pins ?: sp.getStringSet("pins", null).orEmpty().mapNotNull { s ->
-        s.substringBefore('\t').toLongOrNull()?.let { s.substringAfter('\t') to it }
-    }.toMap().also { pins = it }
+    private fun pinTimes(): Map<String, Long> = pins ?: readTimes("pins").also { pins = it }
     private var pins: Map<String, Long>? = null
 
     fun pinnedUntil(key: String): Long = pinTimes()[key] ?: 0L
-
-    fun pinned(key: String, now: Long = System.currentTimeMillis()) = pinnedUntil(key) > now
 
     fun pin(key: String, until: Long) = keepPins(pinTimes() + (key to until))
 
@@ -247,17 +259,14 @@ object Prefs {
 
     private fun keepPins(all: Map<String, Long>) {
         pins = all
-        sp.edit().putStringSet("pins", all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
-        NotifStore.changed()
+        writeTimes("pins", all)
     }
 
     /**
      * When each notification was last opened from Chronotif, as "time<TAB>key", kept across restarts:
      * a Priority card stays up until it's opened (ADR 0031). Forgotten once the notification is gone.
      */
-    private fun openedTimes(): Map<String, Long> = opened ?: sp.getStringSet("opened", null).orEmpty().mapNotNull { s ->
-        s.substringBefore('\t').toLongOrNull()?.let { s.substringAfter('\t') to it }
-    }.toMap().also { opened = it }
+    private fun openedTimes(): Map<String, Long> = opened ?: readTimes("opened").also { opened = it }
     private var opened: Map<String, Long>? = null
 
     fun openedAt(key: String): Long = openedTimes()[key] ?: 0L
@@ -272,7 +281,16 @@ object Prefs {
 
     private fun keepOpened(all: Map<String, Long>) {
         opened = all
-        sp.edit().putStringSet("opened", all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
+        writeTimes("opened", all)
+    }
+
+    /** A notification key to a time, kept as "time<TAB>key" strings under [name]. */
+    private fun readTimes(name: String): Map<String, Long> = sp.getStringSet(name, null).orEmpty().mapNotNull { s ->
+        s.substringBefore('\t').toLongOrNull()?.let { s.substringAfter('\t') to it }
+    }.toMap()
+
+    private fun writeTimes(name: String, all: Map<String, Long>) {
+        sp.edit().putStringSet(name, all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
         NotifStore.changed()
     }
 

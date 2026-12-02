@@ -355,6 +355,20 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun excludingAnAppIsACheckOfAChannelWithItsOwnLevelToo() {
+        val now = System.currentTimeMillis()
+        val code = post(Notification.Builder(context, "codes").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Your code is 4821").build(), now - 1000, 1, "example.bank")
+        CardSource.Real.setChannelLevel(appId("example.bank"), "codes", app.chronotif.core.Level.PRIORITY)
+        assertTrue(CardSource.Real.place(code, now).priority && code.alertTime > CardSource.Real.place(code, now).since)
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.EXCLUDED)
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.NORMAL)
+        val back = CardSource.Real.place(code, System.currentTimeMillis())
+        assertTrue("The channel keeps its own level", back.priority)
+        assertTrue("but what it showed before the exclusion counts as checked", code.alertTime <= back.since)
+    }
+
+    @Test
     fun aPinnedCardSitsInPriorityThroughChecksAndOpensUntilUnpinned() {
         plain("Boarding pass", 500, 1, "example.air")
         Prefs.markChecked(1000)

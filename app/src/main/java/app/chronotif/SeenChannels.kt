@@ -36,13 +36,16 @@ object SeenChannels {
     /** [appId]'s channels in the order first seen. */
     fun channels(appId: String): List<Channel> = seen[appId].orEmpty().map { (id, name) -> Channel(id, name) }
 
+    /** [e]'s channel's name: as Android gives it, else as last seen, else its id. */
+    fun name(e: Entry): String = e.channelName ?: seen[e.appId]?.get(e.channelId) ?: e.channelId
+
     /** Remembers [e]'s app and channel. Writes only when something is new or renamed. */
     fun note(e: Entry) {
         val p = sp ?: return
         if (e.pkg == BuildConfig.APPLICATION_ID || e.isSample) return
         val id = e.channelId
+        val name = name(e)
         val chs = seen.getOrPut(e.appId) { LinkedHashMap() }
-        val name = e.channelName ?: chs[id] ?: id
         if (chs[id] == name) return
         chs[id] = name
         write(p)

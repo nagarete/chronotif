@@ -10,7 +10,8 @@ package app.chronotif.core
  * meaningful check, splits notifications into NEW (arrived after it) and EARLIER (already seen).
  * A Priority app's cards and Pinned cards sit in PRIORITY, above NEW, and a Quiet app's go straight
  * to EARLIER (ADR 0031): each card's [Place] moves the watermark it is split at. An Excluded app's
- * cards never get this far. Every section is in time order. In EARLIER and PRIORITY, one app's cards that sit next
+ * cards are left out before they get here (ADR 0032), and would be placed like a Quiet app's. Every
+ * section is in time order. In EARLIER and PRIORITY, one app's cards that sit next
  * to each other and arrived close together fold into a stack ([appStacks]). A conversation's messages
  * are split the same way as notifications ([split]).
  */

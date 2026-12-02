@@ -465,10 +465,14 @@ class CardPreview private constructor(
     }
 }
 
-/** The name of an App level, as Settings and the Preview show it. */
-fun levelLabel(l: Level) = when (l) {
-    Level.PRIORITY -> R.string.level_priority
-    Level.NORMAL -> R.string.level_normal
-    Level.QUIET -> R.string.level_quiet
-    Level.EXCLUDED -> R.string.level_excluded
-}
+/** An App level's name and what it does, as Settings and the Preview show them. */
+private val levelTexts = mapOf(
+    Level.PRIORITY to (R.string.level_priority to R.string.level_priority_desc),
+    Level.NORMAL to (R.string.level_normal to R.string.level_normal_desc),
+    Level.QUIET to (R.string.level_quiet to R.string.level_quiet_desc),
+    Level.EXCLUDED to (R.string.level_excluded to R.string.level_excluded_desc),
+)
+
+fun levelLabel(l: Level) = levelTexts.getValue(l).first
+
+fun levelDescription(l: Level) = levelTexts.getValue(l).second
