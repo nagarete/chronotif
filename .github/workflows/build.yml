@@ -90,18 +90,26 @@ jobs:
 
       # Gradle's dependencies and build cache from the newest push to main. A publish of the same
       # commit takes the tests, lint and compiled app from it instead of building them again
-      # (ADR 0034). Robolectric keeps the Android jars it downloads for tests in ~/.m2. Only main
-      # pushes save the cache: they never hold the signing key, and pull requests can't write to
-      # main's cache.
+      # (ADR 0034). Only main pushes save it: they never hold the signing key, and pull requests
+      # can't write to main's cache.
       - name: Restore Gradle cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: gradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: gradle-${{ runner.os }}-
+
+      # The Android jars Robolectric downloads from Maven Central when tests run. Kept apart, so a
+      # publish, whose tests come from the Gradle cache, doesn't spend time restoring them.
+      - name: Restore Robolectric's jars
+        if: steps.release.outputs.publish != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
 
       # Every published APK uses the existing signing key so channel changes preserve app data.
       - name: Check signing key
@@ -126,9 +134,12 @@ jobs:
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           # A publish takes nearly everything from main's cache (ADR 0034), leaving R8 in a fresh
-          # JVM; C1 alone finishes it sooner than waiting for C2 to warm up.
+          # JVM; C1 alone finishes it sooner than waiting for C2 to warm up. Without tiered
+          # compilation the JVM picks a 48 MB code cache, which fills up and breaks the build, so
+          # it gets a full-size one. Don't add --stacktrace: lint takes it as an input, and
+          # its results would then miss the cache.
           if [[ "$PUBLISH" == true ]]; then
-            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1")
+            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m")
           fi
           # lintDebug runs every check on the same sources, so the release build's lintVital is skipped.
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
@@ -144,8 +155,14 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: gradle-${{ runner.os }}-${{ github.sha }}
+
+      - name: Save Robolectric's jars
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
       - name: Build PR test APK

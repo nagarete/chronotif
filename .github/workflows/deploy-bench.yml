@@ -1,8 +1,7 @@
 name: deploy-bench
 
-# Temporary: mirrors build.yml's publish path. "warm" plays the push to main that runs first and
-# saves the Gradle cache; "build" plays the nightly publish on the same commit; "website" is the
-# real website.yml waiting for build's "Publish release" step.
+# Temporary: mirrors build.yml. "warm" plays the push to main that saves the caches; "build" plays
+# the nightly publish of the same commit; "website" is the real website.yml waiting for it.
 on:
   pull_request:
     paths: [".github/workflows/deploy-bench.yml"]
@@ -19,30 +18,31 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Restore Robolectric's jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: benchrobolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: benchrobolectric-${{ runner.os }}-
       - name: Build and test
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease
       - name: Check nightly build
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
-      - name: Sizes
-        run: |
-          du -sh ~/.gradle/caches/* ~/.gradle/caches/*/* ~/.gradle/wrapper/dists/*/*/* 2>/dev/null | sort -h | tail -25
-          du -sh ~/.gradle/caches ~/.gradle/wrapper
       - name: Save Gradle cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: benchgradle-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save Robolectric's jars
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: benchrobolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
 
   build:
     needs: warm
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [c1cc, default]
-        rep: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +58,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: benchgradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: benchgradle-${{ runner.os }}-${{ github.run_id }}-
       - name: Build and test
@@ -70,12 +69,23 @@ jobs:
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           if [[ "$PUBLISH" == true ]]; then
-            case "${{ matrix.v }}" in
-              c1cc) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m" ;;
-              default) jvm="-Xmx2g -Dfile.encoding=UTF-8" ;;
-            esac
-            args+=("-Dorg.gradle.jvmargs=$jvm")
+            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m")
           fi
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}" | tee gradle.log
           if grep -q "CodeCache" gradle.log; then echo "::error::code cache full"; exit 1; fi
           if grep -E "> Task :app:(compile|lintAnalyze|test)[A-Za-z]*$" gradle.log; then echo "::error::cache miss"; exit 1; fi
+      - name: Publish release
+        run: |
+          aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
+          sleep 4
+
+  website:
+    needs: warm
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/website.yml
+    with:
+      after-release: true
+    secrets: inherit
