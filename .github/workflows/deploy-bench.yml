@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [c1pgc, c1pgc-xss, c1g1]
-        rep: [1, 2, 3, 4]
+        v: [c1cc, default]
+        rep: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,10 +70,11 @@ jobs:
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           if [[ "$PUBLISH" == true ]]; then
             case "${{ matrix.v }}" in
-              c1pgc) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1" ;;
-              c1pgc-xss) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -Xss4m" ;;
-              c1g1) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ;;
+              c1cc) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m" ;;
+              default) jvm="-Xmx2g -Dfile.encoding=UTF-8" ;;
             esac
             args+=("-Dorg.gradle.jvmargs=$jvm")
           fi
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}" | tee gradle.log
+          if grep -q "CodeCache" gradle.log; then echo "::error::code cache full"; exit 1; fi
+          if grep -E "> Task :app:(compile|lintAnalyze|test)[A-Za-z]*$" gradle.log; then echo "::error::cache miss"; exit 1; fi
