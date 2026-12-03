@@ -33,8 +33,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      published: ${{ steps.release.outputs.publish }}
     env:
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
     steps:
@@ -176,9 +174,14 @@ jobs:
             --title "$title" --generate-notes "${flags[@]}"
 
   # chronotif.com bakes the stable and nightly downloads in at build time, so redeploy it
-  # whenever a release is published.
+  # whenever a release is published. It starts with the build, gets ready while the APK builds,
+  # and deploys once the release is out (website.yml).
   website:
-    needs: build
-    if: needs.build.outputs.published == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/website.yml
+    with:
+      after-release: true
     secrets: inherit

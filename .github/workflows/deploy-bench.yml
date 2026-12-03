@@ -1,7 +1,8 @@
 name: deploy-bench
 
-# Temporary: measures the nightly publish build under different settings. "warm" plays the push to
-# main that runs first; "deploy" plays the nightly that follows on the same commit.
+# Temporary: mirrors build.yml's publish path. "warm" plays the push to main that runs first and
+# saves the Gradle cache; "build" plays the nightly publish on the same commit; "website" is the
+# real website.yml waiting for build's "Publish release" step.
 on:
   pull_request:
     paths: [".github/workflows/deploy-bench.yml"]
@@ -11,10 +12,6 @@ permissions:
 
 jobs:
   warm:
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [shrink, noshrink]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,36 +19,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Old build file
-        if: matrix.v == 'old'
-        run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
-      - name: Flags
-        run: |
-          f="--no-daemon -Dorg.gradle.configuration-cache=true -x lintVitalRelease"
-          [[ "${{ matrix.v }}" == noshrink ]] && f="$f -PbenchNoShrink"
-          echo "FLAGS=$f" >> "$GITHUB_ENV"
-      - name: Push build
-        run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease
-      - name: Push nightly check
-        run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=1
-      - name: Sizes
-        run: |
-          du -sh ~/.gradle/caches/* ~/.gradle/wrapper 2>/dev/null | sort -h
-          ls -l app/build/outputs/apk/release/
-      - name: Save cache
+      - name: Build and test
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease
+      - name: Check nightly build
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
+      - name: Save Gradle cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: bench-${{ matrix.v }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: benchgradle-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-  deploy:
+  build:
     needs: warm
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [shrink, noshrink]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,29 +42,28 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Restore cache
-        if: matrix.v != 'cold'
+      - name: Restore Gradle cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: bench-${{ matrix.v }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Old build file
-        if: matrix.v == 'old'
-        run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
-      - name: Flags
-        run: |
-          f="--no-daemon -Dorg.gradle.configuration-cache=true -x lintVitalRelease"
-          [[ "${{ matrix.v }}" == noshrink ]] && f="$f -PbenchNoShrink"
-          [[ "${{ matrix.v }}" == *-4g ]] && f="$f -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-          [[ "${{ matrix.v }}" == *-6g ]] && f="$f -Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8"
-          echo "FLAGS=$f" >> "$GITHUB_ENV"
-      - name: Deploy build
-        run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=777
-      - name: Check versions
+          key: benchgradle-${{ runner.os }}-${{ github.sha }}
+          restore-keys: benchgradle-${{ runner.os }}-${{ github.run_id }}-
+      - name: Build and test
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=777
+      - name: Publish release
         run: |
           aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          ls -l app/build/outputs/apk/release/
           $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
-          find app/build -name BuildConfig.java | while read f; do echo "$f"; cat "$f"; done
+          sleep 4
+
+  website:
+    needs: warm
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/website.yml
+    with:
+      after-release: true
+    secrets: inherit

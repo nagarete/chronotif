@@ -48,7 +48,7 @@ android {
         }
         release {
             isMinifyEnabled = true
-            isShrinkResources = !providers.gradleProperty("benchNoShrink").isPresent
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
