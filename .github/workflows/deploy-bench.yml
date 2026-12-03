@@ -33,6 +33,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
           key: benchgradle-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
@@ -57,6 +58,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
           key: benchgradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: benchgradle-${{ runner.os }}-${{ github.run_id }}-
       - name: Build and test
