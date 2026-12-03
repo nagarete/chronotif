@@ -22,12 +22,12 @@ android {
         applicationId = "app.chronotif"
         minSdk = 30
         targetSdk = 36
-        // This is the next stable version. CI adds the nightly suffix and build number.
+        // This is the next stable version. CI adds the nightly suffix and build number to release
+        // builds only (see androidComponents below).
         versionName = "0.3.3"
         val baseCode = versionName!!.split('.').map(String::toInt).fold(0) { acc, p -> acc * 100 + p }
-        versionCode = baseCode * 10000 + (nightlyBuild ?: 9999)
-        if (nightlyBuild != null) versionName = "$versionName-nightly.$nightlyBuild"
-        buildConfigField("boolean", "NIGHTLY", (nightlyBuild != null).toString())
+        versionCode = baseCode * 10000 + 9999
+        buildConfigField("boolean", "NIGHTLY", "false")
     }
 
     signingConfigs {
@@ -57,6 +57,7 @@ android {
             // PostHog's project key for Usage data (ADR 0016). It can only send events, not read
             // them, so it's public like the rest of the code.
             buildConfigField("String", "USAGE_DATA_KEY", "\"$USAGE_DATA_KEY\"")
+            if (nightlyBuild != null) buildConfigField("boolean", "NIGHTLY", "true")
         }
     }
 
@@ -115,6 +116,18 @@ val releaseNotesAsset = tasks.register<ReleaseNotesAsset>("releaseNotesAsset") {
 }
 
 androidComponents {
+    // The nightly number only reaches release builds. Debug builds stay the same for every
+    // nightly, so a publish reuses the tests and lint that the push to main already ran from the
+    // Gradle build cache instead of running them again.
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (nightlyBuild != null) {
+            val stable = android.defaultConfig
+            variant.outputs.forEach {
+                it.versionCode.set(stable.versionCode!! - 9999 + nightlyBuild)
+                it.versionName.set("${stable.versionName}-nightly.$nightlyBuild")
+            }
+        }
+    }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(releaseNotesAsset, ReleaseNotesAsset::output)
     }

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [cache, cache-cc, cache-cc-novital]
+        v: [old, new, new-novital, new-cc-novital]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +22,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Old build file
+        if: matrix.v == 'old'
+        run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
       - name: Flags
         run: |
           f="--no-daemon"
@@ -45,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [cold, cache, cache-cc, cache-cc-novital]
+        v: [old, new, new-novital, new-cc-novital]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +66,9 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: bench-${{ matrix.v }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Old build file
+        if: matrix.v == 'old'
+        run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
       - name: Flags
         run: |
           f="--no-daemon"
@@ -70,4 +76,10 @@ jobs:
           [[ "${{ matrix.v }}" == *novital* ]] && f="$f -x lintVitalRelease"
           echo "FLAGS=$f" >> "$GITHUB_ENV"
       - name: Deploy build
-        run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=${{ github.run_number }}
+        run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=777
+      - name: Check versions
+        run: |
+          aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
+          grep -h -E "VERSION|NIGHTLY" app/build/generated/source/buildConfig/release/app/chronotif/BuildConfig.java
+          grep -h -E "VERSION|NIGHTLY" app/build/generated/source/buildConfig/debug/app/chronotif/BuildConfig.java || true
