@@ -90,16 +90,14 @@ jobs:
 
       # Gradle's dependencies and build cache from the newest push to main. A publish of the same
       # commit takes the tests, lint and compiled app from it instead of building them again
-      # (ADR 0034). Robolectric keeps the Android jars it downloads for tests in ~/.m2. Only main
-      # pushes save the cache: they never hold the signing key, and pull requests can't write to
-      # main's cache.
+      # (ADR 0034). Only main pushes save it: they never hold the signing key, and pull requests
+      # can't write to main's cache.
       - name: Restore Gradle cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: gradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: gradle-${{ runner.os }}-
 
@@ -144,7 +142,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.m2/repository/org/robolectric
           key: gradle-${{ runner.os }}-${{ github.sha }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
