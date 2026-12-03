@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [new-cc-novital]
+        v: [shrink, noshrink]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,14 +27,17 @@ jobs:
         run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
       - name: Flags
         run: |
-          f="--no-daemon"
-          [[ "${{ matrix.v }}" == *cc* ]] && f="$f -Dorg.gradle.configuration-cache=true"
-          [[ "${{ matrix.v }}" == *novital* ]] && f="$f -x lintVitalRelease"
+          f="--no-daemon -Dorg.gradle.configuration-cache=true -x lintVitalRelease"
+          [[ "${{ matrix.v }}" == noshrink ]] && f="$f -PbenchNoShrink"
           echo "FLAGS=$f" >> "$GITHUB_ENV"
       - name: Push build
         run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease
       - name: Push nightly check
         run: ./gradlew $FLAGS testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=1
+      - name: Sizes
+        run: |
+          du -sh ~/.gradle/caches/* ~/.gradle/wrapper 2>/dev/null | sort -h
+          ls -l app/build/outputs/apk/release/
       - name: Save cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -48,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [new-cc-novital-2g, new-cc-novital-4g, new-cc-novital-6g]
+        v: [shrink, noshrink]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,15 +68,14 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: bench-new-cc-novital-${{ github.run_id }}-${{ github.run_attempt }}
+          key: bench-${{ matrix.v }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Old build file
         if: matrix.v == 'old'
         run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:app/build.gradle.kts > app/build.gradle.kts
       - name: Flags
         run: |
-          f="--no-daemon"
-          [[ "${{ matrix.v }}" == *cc* ]] && f="$f -Dorg.gradle.configuration-cache=true"
-          [[ "${{ matrix.v }}" == *novital* ]] && f="$f -x lintVitalRelease"
+          f="--no-daemon -Dorg.gradle.configuration-cache=true -x lintVitalRelease"
+          [[ "${{ matrix.v }}" == noshrink ]] && f="$f -PbenchNoShrink"
           [[ "${{ matrix.v }}" == *-4g ]] && f="$f -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
           [[ "${{ matrix.v }}" == *-6g ]] && f="$f -Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8"
           echo "FLAGS=$f" >> "$GITHUB_ENV"
@@ -82,5 +84,6 @@ jobs:
       - name: Check versions
         run: |
           aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          ls -l app/build/outputs/apk/release/
           $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
           find app/build -name BuildConfig.java | while read f; do echo "$f"; cat "$f"; done
