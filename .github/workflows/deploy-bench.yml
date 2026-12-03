@@ -66,6 +66,7 @@ jobs:
           NIGHTLY: "777"
           PUBLISH: "true"
         run: |
+          set -o pipefail
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           if [[ "$PUBLISH" == true ]]; then
