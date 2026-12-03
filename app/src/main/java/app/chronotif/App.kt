@@ -14,6 +14,7 @@ import app.chronotif.ui.PanelActivity
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppVersion.init(this)
         Prefs.init(this)
         SeenChannels.init(this)
         DemoMode.init(this)

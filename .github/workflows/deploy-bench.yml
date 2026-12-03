@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [old, new, new-novital, new-cc-novital]
+        v: [new-novital, new-cc-novital]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [old, new, new-novital, new-cc-novital]
+        v: [new-novital, new-cc-novital]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -81,5 +81,4 @@ jobs:
         run: |
           aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
           $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
-          grep -h -E "VERSION|NIGHTLY" app/build/generated/source/buildConfig/release/app/chronotif/BuildConfig.java
-          grep -h -E "VERSION|NIGHTLY" app/build/generated/source/buildConfig/debug/app/chronotif/BuildConfig.java || true
+          find app/build -name BuildConfig.java | while read f; do echo "$f"; cat "$f"; done

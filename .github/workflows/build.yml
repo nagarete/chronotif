@@ -90,6 +90,19 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Gradle's dependencies and build cache from the newest push to main. A publish on the same
+      # commit then takes the tests, lint and debug build from the cache instead of running them
+      # again. Only main pushes save it: they never hold the signing key, and pull requests can't
+      # write to main's cache.
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
+          restore-keys: gradle-${{ runner.os }}-
+
       # Every published APK uses the existing signing key so channel changes preserve app data.
       - name: Check signing key
         if: steps.release.outputs.publish == 'true'
@@ -111,11 +124,21 @@ jobs:
         run: |
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease "${args[@]}"
+          # lintDebug runs every check on the same sources, so the release build's lintVital is skipped.
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
 
       - name: Check nightly build
         if: steps.release.outputs.nightly == '' && steps.release.outputs.publish != 'true'
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=1
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
+
+      - name: Save Gradle cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
       - name: Build PR test APK
