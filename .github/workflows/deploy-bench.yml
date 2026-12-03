@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [fork, inprocess]
-        rep: [1, 2]
+        v: [c1pgc, c1pgc-xss, c1g1]
+        rep: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,8 +69,11 @@ jobs:
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           if [[ "$PUBLISH" == true ]]; then
-            jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1"
+            case "${{ matrix.v }}" in
+              c1pgc) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1" ;;
+              c1pgc-xss) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -Xss4m" ;;
+              c1g1) jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ;;
+            esac
             args+=("-Dorg.gradle.jvmargs=$jvm")
-            [[ "${{ matrix.v }}" == inprocess ]] && export GRADLE_OPTS="$jvm"
           fi
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
