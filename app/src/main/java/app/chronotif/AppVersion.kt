@@ -12,12 +12,12 @@ import android.content.Context
 object AppVersion {
     private lateinit var app: Context
 
-    /** Stores the context only; the package is read the first time a version is asked for. */
+    /** Called by Prefs.init. Stores the context only; the package is read the first time a version is asked for. */
     fun init(context: Context) {
         app = context.applicationContext
     }
 
-    // One package lookup per process, so App.onCreate doesn't pay for it.
+    // One package lookup per process, on first use, so app start doesn't pay for it.
     private val info by lazy { app.packageManager.getPackageInfo(app.packageName, 0) }
 
     /** e.g. "0.3.3", "0.3.3-nightly.457" or "0.3.3-debug". */
