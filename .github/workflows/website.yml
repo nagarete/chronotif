@@ -69,17 +69,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
-          while :; do
-            job=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build")')
-            published=$(jq -r '.steps[] | select(.name == "Publish release") | .conclusion' <<<"$job")
-            [[ "$published" == success ]] && break
-            if [[ "$(jq -r .status <<<"$job")" == completed ]]; then
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          started=$(gh api "$run" --jq .run_started_at)
+          # A release published since this run started is the signal: GitHub shows it at once,
+          # while the build job's step status trails by several seconds. Deploying for someone
+          # else's release would still be right, since the site shows the newest releases.
+          new_release="[.[] | select(.draft == false and .published_at >= \"$started\") | .tag_name] | first // empty"
+          for (( i = 0; ; i++ )); do
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq "$new_release")
+            if [[ -n "$tag" ]]; then
+              echo "Published $tag"
+              break
+            fi
+            # The build job's status is only checked every few seconds, to spare the API.
+            (( i % 5 == 4 )) || { sleep 1; continue; }
+            build=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "build") | .status')
+            if [[ "$build" == completed ]]; then
+              # The release may have landed between the two checks.
+              tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq "$new_release")
+              [[ -n "$tag" ]] && break
               echo "::notice::Nothing was published, so the site stays as it is."
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            sleep 2
+            sleep 1
           done
 
       - name: Build

@@ -98,6 +98,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            !~/.gradle/wrapper/dists/*/*/*.zip
           key: gradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: gradle-${{ runner.os }}-
 
@@ -142,6 +143,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            !~/.gradle/wrapper/dists/*/*/*.zip
           key: gradle-${{ runner.os }}-${{ github.sha }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
