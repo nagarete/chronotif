@@ -88,10 +88,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # Gradle's dependencies and build cache from the newest push to main. A publish on the same
-      # commit then takes the tests, lint and debug build from the cache instead of running them
-      # again. Only main pushes save it: they never hold the signing key, and pull requests can't
-      # write to main's cache.
+      # Gradle's dependencies and build cache from the newest push to main. A publish of the same
+      # commit takes the tests, lint and compiled app from it instead of building them again
+      # (ADR 0034). Only main pushes save it: they never hold the signing key, and pull requests
+      # can't write to main's cache.
       - name: Restore Gradle cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -119,9 +119,15 @@ jobs:
           CHRONOTIF_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           CHRONOTIF_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           NIGHTLY: ${{ steps.release.outputs.nightly }}
+          PUBLISH: ${{ steps.release.outputs.publish }}
         run: |
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
+          # A publish takes nearly everything from main's cache (ADR 0034), leaving R8 in a fresh
+          # JVM; C1 alone finishes it sooner than waiting for C2 to warm up.
+          if [[ "$PUBLISH" == true ]]; then
+            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1")
+          fi
           # lintDebug runs every check on the same sources, so the release build's lintVital is skipped.
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
 
