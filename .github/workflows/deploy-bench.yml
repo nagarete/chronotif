@@ -33,11 +33,15 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/wrapper/dists/*/*/*.zip
           key: benchgradle-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     needs: warm
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [fork, inprocess]
+        rep: [1, 2]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +57,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/wrapper/dists/*/*/*.zip
           key: benchgradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: benchgradle-${{ runner.os }}-${{ github.run_id }}-
       - name: Build and test
@@ -64,22 +67,8 @@ jobs:
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
           if [[ "$PUBLISH" == true ]]; then
-            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1")
+            jvm="-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1"
+            args+=("-Dorg.gradle.jvmargs=$jvm")
+            [[ "${{ matrix.v }}" == inprocess ]] && export GRADLE_OPTS="$jvm"
           fi
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
-          jcmd | grep -i GradleDaemon || true
-      - name: Publish release
-        run: |
-          aapt2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          $aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -1
-          sleep 4
-
-  website:
-    needs: warm
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/website.yml
-    with:
-      after-release: true
-    secrets: inherit
