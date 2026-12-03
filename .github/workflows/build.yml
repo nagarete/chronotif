@@ -36,9 +36,8 @@ jobs:
     env:
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
     steps:
+      # Only the newest commit: no step needs the history, and cloning all of it slowed every run.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Select release channel
         id: release
@@ -65,6 +64,8 @@ jobs:
             tag="nightly-$version-$nightly"
             publish=true
             if [[ "$EVENT" == schedule ]]; then
+              # The checkout is shallow, so fetch the nightly tags and the commit each points at.
+              git fetch -q --no-tags --depth=1 origin '+refs/tags/nightly-*:refs/tags/nightly-*'
               previous=$(git for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/nightly-*')
               if [[ -n "$previous" && "$(git rev-parse "$previous^{commit}")" == "$GITHUB_SHA" ]]; then
                 publish=false
