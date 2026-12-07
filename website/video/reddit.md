@@ -1,17 +1,17 @@
 # Reddit trailer
 
-A ~75 s app trailer for Reddit, in three openings and two frames, built from `trailer/reddit.html`.
+A 76.5 s app trailer for Reddit, in three openings and two frames, built from `trailer/reddit.html`.
 Phone takes are recorded on the 17T Pro in demo mode; everything around them is drawn on the page.
 
-| Version | Opening (0–5 s) |
+| Version | Opening (0–7 s) |
 |---|---|
 | `cut=A` | Movie: black title cards, letterbox bars, a slow push on the stock shade, "One rule.", then the snap. |
-| `cut=B` | Kinetic: three labels slam onto the stock shade, a flash, then the snap. |
+| `cut=B` | Kinetic: four labels slam onto the stock shade, a flash, then the snap. |
 | `cut=C` | Hybrid: A's two title cards, then B's labels. |
 
 `h=1350` is the 4:5 feed frame, `h=1920` the 9:16 one. `./reddit-frames.sh` turns the takes into
 cropped frames, then `./reddit-render.sh` renders all six, each silent and with music, into
-`out/chronotif-reddit-<cut>-<h>[-silent].mp4`.
+`out/reddit/chronotif-reddit-<cut>-<h>[-silent].mp4`.
 
 Music: "Pantheon" by HoliznaCC0 (CC0 1.0), reused from the Search video, from 8 s into the track.
 
@@ -19,13 +19,13 @@ Music: "Pantheon" by HoliznaCC0 (CC0 1.0), reused from the Search video, from 8 
 
 | Time | Scene | Source |
 |---|---|---|
-| 5–17 | Panel: edge-handle swipe, New and Earlier, a message lands on top, a Conversation stack opens | take `r-panel` |
-| 17–23 | Android and Chronotif side by side, the same notifications | drawn |
-| 23–37 | Lock screen: the Pile, swipe up, swipe a card away, hold the flashlight, hold the camera, the shortcut's choices | takes `r-lock`, `l-picker` |
-| 37–53 | Search over a demo app: a typed number, `define serendipity`, `100 usd in eur`, the web row | take `search` |
-| 53–65 | Five edge-handle and panel gestures, then the Gestures picker | takes `g-*` |
-| 65–69 | "Your notifications never leave your phone." "Free and open source." | drawn |
-| 69–74.5 | End card: logo, chronotif.com | drawn |
+| 7–19 | Panel: edge-handle swipe, New and Earlier, a message lands on top, a Conversation stack opens | take `r-panel` |
+| 19–25 | Android and Chronotif side by side, the same notifications | drawn |
+| 25–39 | Lock screen: the Pile, swipe up, swipe a card away, hold the flashlight, hold the camera, the shortcut's choices | takes `r-lock`, `l-picker` |
+| 39–55 | Search over a demo app: a typed number, `define serendipity`, `100 usd in eur`, the web row | take `search` |
+| 55–67 | Five edge-handle and panel gestures, then the Gestures picker | takes `g-*` |
+| 67–71 | "Your notifications never leave your phone." "Free and open source." | drawn |
+| 71–76.5 | End card: logo, chronotif.com | drawn |
 
 The stock shade and the before/after follow the same rules as `vs.html`: only real stock
 behaviour (an old like above a reminder from just now, an ongoing backup pinned on top). The
@@ -36,13 +36,15 @@ refuse to run beside, so it isn't the way in to show first.
 
 ## Takes
 
-Filmed on the 17T Pro on 7 Dec 2026 with the scripted runs below; each frame was checked.
+Filmed on the 17T Pro on 7 Dec 2026 with the scripted runs below; each frame was checked. The
+debug build had the Glass style, the Blue accent (Settings follow it, #147) and the Button edge
+handle at 45% opacity.
 
 | Take | Shows |
 |---|---|
 | `r-panel` | Backdrop, edge-handle swipe, a Hiking crew message lands in New, Maya's stack opens |
-| `r-lock` | Wake onto the Pile, unfold, a card swiped away, flashlight on and off, camera (lens down on a table; black from 13.37 s) |
-| `l-picker` | The Right shortcut's choices (no app list in demo mode) |
+| `r-lock` | Wake onto the Pile, unfold, a card swiped away, flashlight on and off, camera (lens down on a table; dark from 13.4 s) |
+| `l-picker` | The Right shortcut's choices, with the made-up apps listed |
 | `search` | Backdrop, edge-handle tap, `+1 555 0142`, `define serendipity`, `100 usd in eur`, `best hiking trails near me` |
 | `g-hdown`, `g-htap`, `g-pull`, `g-hold`, `g-sleep` | One gesture each, from the backdrop |
 | `g-picker` | Edge handle settings: Double-tap set to Flashlight |

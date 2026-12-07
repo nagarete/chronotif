@@ -42,7 +42,7 @@ open_panel() {
   [[ -n $f ]] || { echo "debug edge handle not found" >&2; exit 1; }
   local x1 y1 x2 y2; IFS="[],"; read -r _ x1 y1 _ x2 y2 <<<"$f"; unset IFS
   local y=$(((y1 + y2) / 2))
-  if ((x1 > 640)); then adb shell input swipe $((x2 - 10)) $y 500 $y 250; else adb shell input swipe $((x1 + 10)) $y 780 $y 250; fi
+  if ((x1 > 640)); then adb shell input swipe $(((x1 + x2) / 2)) $y 500 $y 250; else adb shell input swipe $((x1 + 10)) $y 780 $y 250; fi
 }
 
 case ${1:-} in

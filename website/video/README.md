@@ -8,7 +8,7 @@ only made-up notifications posted by the demo apps in `poster/`.
 
 - **Demo mode** (debug build only, `DemoMode.kt`): Chronotif shows nothing but packages under
   `app.chronotif.demo.`. Search and the shortcut and gesture pickers list none of the phone's apps
-  either (the demo apps have no launcher entry, so app results are empty); *App levels* still does. It stays on across restarts and can
+  either, only the made-up demo apps; *App levels* still does. It stays on across restarts and can
   only be switched from adb. It doesn't hide Search's hand-off rows (Play Store, Maps, YouTube…),
   contacts, events or files: keep the debug app's Contacts, Calendar and Files permissions off.
 - **A backdrop**: `scenes.sh backdrop` puts a made-up Murmur chat on screen, so takes of the edge
