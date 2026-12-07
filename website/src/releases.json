@@ -1,4 +1,11 @@
 {
+  "next": {
+    "version": "0.3.4",
+    "headline": "Settings take the colour you pick for the panel.",
+    "notes": [
+      "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours."
+    ]
+  },
   "stable": [
     {
       "version": "0.3.3",
