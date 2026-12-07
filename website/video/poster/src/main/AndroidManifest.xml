@@ -18,6 +18,11 @@
             android:permission="android.permission.DUMP"
             android:foregroundServiceType="mediaPlayback" />
         <activity
+            android:name=".Screen"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
             android:name=".Open"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
