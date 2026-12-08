@@ -344,6 +344,7 @@
     <string name="settings_keywords_search_setup_tile">quick settings</string>
     <string name="settings_keywords_setup_tutorial">learn guide how practice try</string>
     <string name="settings_keywords_search_engine">google duckduckgo bing brave web browser</string>
+    <string name="settings_keywords_search_app_icons">hide show icons pictures logos names text only minimal</string>
     <string name="settings_keywords_update_auto">upgrade install</string>
     <string name="settings_keywords_update_channel_label">beta nightly stable</string>
     <string name="value_on">On</string>
@@ -482,6 +483,8 @@
     <string name="search_suggestions_switch_desc">Before you type, Search shows the four apps that notified most recently. Turned off, it opens with just the search field.</string>
     <string name="settings_keywords_search_suggestions">suggestion bar row recent apps hide show</string>
     <string name="search_pull_down_desc">Pull down at the top of the panel or lock-screen view to open Search. It also opens from the edge handle (tap it or swipe inward on it, unless you\'ve changed its gestures), the Search tile, the Search widget and the app icon\'s shortcut.</string>
+    <string name="search_app_icons">App icons</string>
+    <string name="search_app_icons_desc">Show each app\'s icon in Search\'s suggestions, results and app search rows. Turned off, apps show by name only, and their icons aren\'t loaded.</string>
     <string name="search_label">Search</string>
     <string name="open_panel_label">Open panel</string>
     <!-- The name a gesture app shows for the Open panel shortcut, among other apps' shortcuts. -->

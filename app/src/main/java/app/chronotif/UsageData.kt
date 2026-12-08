@@ -412,6 +412,7 @@ object UsageData {
         "set_pull_down_search" to Prefs.pullDownSearch,
         "set_search_suggestions" to Prefs.searchSuggestions,
         "set_search_engine" to Prefs.searchEngine,
+        "set_search_app_icons" to Prefs.searchAppIcons,
         "set_search_contacts" to Prefs.searchContacts,
         "set_search_files" to Prefs.searchFiles,
         "set_search_calls" to Prefs.searchCalls,

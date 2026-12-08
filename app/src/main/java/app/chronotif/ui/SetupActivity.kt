@@ -1311,6 +1311,9 @@ class SetupActivity : Activity() {
             toggle(R.string.search_suggestions_switch, R.string.search_suggestions_switch_desc, { Prefs.searchSuggestions }) {
                 Prefs.searchSuggestions = it
             }
+            toggle(R.string.search_app_icons, R.string.search_app_icons_desc, { Prefs.searchAppIcons }) {
+                Prefs.searchAppIcons = it
+            }
             tiles(R.string.search_engine, engines.map { getString(it) to null }, columns = 2, selected = Prefs.searchEngine,
                 note = getString(R.string.search_engine_desc)) { Prefs.searchEngine = it }
         }
@@ -1884,6 +1887,7 @@ class SetupActivity : Activity() {
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
             R.string.search_suggestions_switch -> onOff(Prefs.searchSuggestions)
+            R.string.search_app_icons -> onOff(Prefs.searchAppIcons)
             R.string.search_engine -> engines.getOrNull(Prefs.searchEngine)?.let(::getString)
             R.string.search_find_contacts -> onOff(Prefs.searchContacts && granted(android.Manifest.permission.READ_CONTACTS))
             R.string.search_calls -> onOff(Prefs.searchCalls && granted(android.Manifest.permission.CALL_PHONE))

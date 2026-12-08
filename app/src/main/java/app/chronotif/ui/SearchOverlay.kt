@@ -100,6 +100,11 @@ class SearchOverlay private constructor(
     private val field = EditText(context)
     private val fieldBox = LinearLayout(context)
     private var apps: List<Launchable> = emptyList()
+    /**
+     * Apps show with their icons, else by name only (ADR 0042). Read once: Search is built each
+     * time it opens, so a change in Settings shows next time.
+     */
+    private val appIcons = Prefs.searchAppIcons
     /** Search's lists with their names folded once. Only read and written on [lane]. */
     private var appKeys: List<AppKey> = emptyList()
     private var contactKeys: List<ContactKey> = emptyList()
@@ -900,11 +905,15 @@ class SearchOverlay private constructor(
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.pressable(0, 0f, pal.ripple)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            val icon = ImageView(context)
-            Launchables.icon(context, app) { icon.setImageDrawable(RoundedIcon(it)) }
-            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = context.getString(R.string.search_in_app, app.label) },
-                LinearLayout.LayoutParams(0, -2, 1f))
+            minimumHeight = dp(48)
+            val label = Ui.text(context, 16f, pal.text, lines = 1).apply { text = context.getString(R.string.search_in_app, app.label) }
+            if (appIcons) {
+                addView(appIcon(app), LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+                addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            } else {
+                // Without its icon, the name still lines up under the web row's text, past its glyph.
+                addView(label, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(54) })
+            }
             setOnClickListener { launchIf(Usage.Count.SEARCH_HANDOFF, app.label) { h.open(host.context, query) } }
         }
     }
@@ -922,9 +931,8 @@ class SearchOverlay private constructor(
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.pressable(0, 0f, pal.ripple)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            val icon = ImageView(context)
-            Launchables.icon(context, browser) { icon.setImageDrawable(RoundedIcon(it)) }
-            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+            minimumHeight = dp(48)
+            if (appIcons) addView(appIcon(browser), LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
             val q = query.trim()
             val label = when {
                 !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label, q)
@@ -932,7 +940,9 @@ class SearchOverlay private constructor(
                 WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
                 else -> context.getString(R.string.search_web_private, q)
             }
-            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
+            // Without the browser's icon, the text still lines up under the web row's, past its glyph.
+            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { if (!appIcons) marginStart = dp(54) })
             setOnClickListener {
                 launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
                     // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
@@ -1036,20 +1046,38 @@ class SearchOverlay private constructor(
         }
     }
 
-    /** An icon with its name under it, for the suggestion row. */
+    /** [a]'s icon, filled in once loaded off the main thread. Only built while [appIcons] is on, so hidden icons are never loaded. */
+    private fun appIcon(a: Launchable): ImageView = ImageView(context).also { icon ->
+        Launchables.icon(context, a) { icon.setImageDrawable(RoundedIcon(it)) }
+    }
+
+    /**
+     * [a]'s name. Without icons, an app in a work profile or a dual copy says so, since the
+     * icon's badge was what told it from the personal copy.
+     */
+    private fun appName(a: Launchable): String =
+        if (appIcons || a.mine) a.label else context.getString(R.string.app_levels_work, a.label)
+
+    /** An icon with its name under it, or the name alone, for the suggestion row. */
     private fun cell(a: Launchable): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
+        gravity = Gravity.CENTER
         background = Ui.pressable(0, dp(14).toFloat(), pal.ripple)
         setPadding(dp(2), dp(4), dp(2), dp(4))
-        val icon = ImageView(context)
-        Launchables.icon(context, a) { icon.setImageDrawable(RoundedIcon(it)) }
-        addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)))
-        addView(Ui.text(context, 12f, pal.text, lines = 1).apply {
-            text = a.label
-            gravity = Gravity.CENTER_HORIZONTAL
-        }, Ui.lp().apply { topMargin = dp(6) })
-        contentDescription = a.label
+        if (appIcons) {
+            addView(appIcon(a), LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(Ui.text(context, 12f, pal.text, lines = 1).apply {
+                text = appName(a)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }, Ui.lp().apply { topMargin = dp(6) })
+        } else {
+            minimumHeight = dp(48)
+            addView(Ui.text(context, 14f, pal.text, lines = 2).apply {
+                text = appName(a)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }, Ui.lp())
+        }
+        contentDescription = appName(a)
         setOnClickListener { open(a) }
     }
 
@@ -1058,10 +1086,9 @@ class SearchOverlay private constructor(
         gravity = Gravity.CENTER_VERTICAL
         background = Ui.pressable(0, 0f, pal.ripple)
         setPadding(dp(14), dp(8), dp(14), dp(8))
-        val icon = ImageView(context)
-        Launchables.icon(context, a) { icon.setImageDrawable(RoundedIcon(it)) }
-        addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-        addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = a.label }, LinearLayout.LayoutParams(0, -2, 1f))
+        minimumHeight = dp(48)
+        if (appIcons) addView(appIcon(a), LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+        addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = appName(a) }, LinearLayout.LayoutParams(0, -2, 1f))
         setOnClickListener { open(a) }
     }
 

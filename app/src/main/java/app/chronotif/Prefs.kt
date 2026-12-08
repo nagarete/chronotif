@@ -700,6 +700,14 @@ object Prefs {
         get() = sp.getBoolean("search_suggestions", true)
         set(v) = sp.edit().putBoolean("search_suggestions", v).apply()
 
+    /**
+     * Search shows apps' icons in its suggestions, app results, private row and hand-off rows. Off,
+     * apps show by name only and their icons aren't loaded (ADR 0042). On unless turned off.
+     */
+    var searchAppIcons: Boolean
+        get() = sp.getBoolean("search_app_icons", true)
+        set(v) = sp.edit().putBoolean("search_app_icons", v).apply()
+
     /** Search's web row: an index into [app.chronotif.core.WebQuery.Engine], Google by default. */
     var searchEngine: Int
         get() = sp.getInt("search_engine", 0)

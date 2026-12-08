@@ -317,6 +317,57 @@ class SearchActivityTest {
         }
     }
 
+    private fun allViews(v: android.view.View): List<android.view.View> =
+        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { allViews(v.getChildAt(it)) } else emptyList()
+
+    /** The innermost clickable view showing [label], and whether it holds an image. */
+    private fun hasIcon(search: SearchOverlay, label: String): Boolean =
+        allViews(search).last { it.hasOnClickListeners() && label in texts(it) }
+            .let { row -> allViews(row).any { it is android.widget.ImageView } }
+
+    /** Opens Search with app icons [on] or off, types "alpha" over two such apps, and says whether their rows hold an icon. */
+    private fun appRowsHaveIcons(on: Boolean): Boolean {
+        Prefs.searchAppIcons = on
+        launcherApp("Alpha 1")
+        launcherApp("Alpha 2")
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "alpha")
+            idleUntil { texts(search).count { it.startsWith("test.alpha") } == 2 }
+            val names = texts(search).filter { it.startsWith("test.alpha") }
+            assertEquals("Both apps show by name: $names", 2, names.size)
+            return names.map { hasIcon(search, it) }.distinct().single()
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun appResultsShowTheirIconsUnlessTurnedOff() {
+        assertTrue("Unless changed, an app's row has its icon", appRowsHaveIcons(on = true))
+    }
+
+    @Test fun appResultsShowByNameAloneWithIconsOff() {
+        assertTrue("With App icons off, no row has an icon", !appRowsHaveIcons(on = false))
+    }
+
+    @Test fun theSuggestionRowShowsNamesAloneWithIconsOff() {
+        Prefs.searchAppIcons = false
+        launcherApp("Chat")
+        Prefs.notified("test.chat|${android.os.Process.myUserHandle().hashCode()}", System.currentTimeMillis())
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            idleUntil { texts(search).any { it.startsWith("test.chat") } }
+            val name = texts(search).first { it.startsWith("test.chat") }
+            assertTrue("The suggestion is its name alone", !hasIcon(search, name))
+        } finally {
+            controller.destroy()
+        }
+    }
+
     @Test fun currencyOffersToTurnOnRatesFirst() {
         Prefs.currencyRates = false
         assertTrue(shownFor("100 usd to idr").contains("Convert currencies"))
