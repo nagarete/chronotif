@@ -118,7 +118,7 @@ The debug build (`app.chronotif.debug`) has no PostHog key and never sends.
 
 ## Feedback is separate
 
-**Settings → Send feedback** isn't Usage data, and turning Usage data off doesn't affect it. Nothing goes until you write a message and tap Send. It goes to chronotif.com, whose Worker ([`worker/feedback.js`](../website/worker/feedback.js)) emails it privately to the developer; it isn't stored there or posted anywhere. It carries:
+**Settings → Help → Send feedback** isn't Usage data, and turning Usage data off doesn't affect it. Nothing goes until you write a message and tap Send. It goes to chronotif.com, whose Worker ([`worker/feedback.js`](../website/worker/feedback.js)) emails it privately to the developer; it isn't stored there or posted anywhere. It carries:
 
 - what it's about (Problem, Idea or Other), if you pick one;
 - your message;

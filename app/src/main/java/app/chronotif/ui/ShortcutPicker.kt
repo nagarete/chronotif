@@ -115,7 +115,7 @@ internal class ShortcutPicker(
             isClickable = true
             val r = dp(28).toFloat()
             background = GradientDrawable().apply {
-                setColor(c.drawer)
+                setColor(c.sheet)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             addView(View(context).apply {

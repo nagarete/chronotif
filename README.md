@@ -138,7 +138,7 @@ note that it was turned off, deletes the install ID and sends nothing more. [Wha
 sends](docs/usage-data.md) lists every field, and ADR 0016 explains why. Apart from that, only
 Feedback you write and send yourself.
 
-**Feedback without GitHub.** *Settings → Send feedback* in the app, or
+**Feedback without GitHub.** *Settings → Help → Send feedback* in the app, or
 [chronotif.com/feedback](https://chronotif.com/feedback), sends a problem or an idea straight to the
 developer, with your phone's details if you leave them in. It's emailed privately and never posted;
 a way to reach you is optional and only used to reply.
@@ -167,7 +167,7 @@ when you type a currency; and Search's dictionary for Definitions, off until you
 *Settings → Search*, which downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub
 Releases and looks words up on the phone. The fourth is Usage data, described above. The fifth is
 Feedback, sent only when you write a message
-under *Settings → Send feedback* and tap Send; see below.
+under *Settings → Help → Send feedback* and tap Send; see below.
 
 ## Build from source
 

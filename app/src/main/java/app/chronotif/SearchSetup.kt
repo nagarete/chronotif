@@ -9,10 +9,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * The checklist at the top of Settings → Search: what Search can do once allowed, then its
- * home-screen widget. A step is done when it's on (or the widget is placed), or handled when the
- * user said Not now; the switches below the checklist still turn it on later. The Search tile is
- * offered too, but it's optional and never counts toward what's left.
+ * The steps Settings → Search → What Search finds counts: what Search can do once allowed, then
+ * its home-screen widget. A step is done when it's on (or the widget is placed), or handled once
+ * the user said Not now; its switch still turns it on later. The Search tile is offered too, but
+ * it's optional and never counts toward what's left.
  */
 object SearchSetup {
 
@@ -43,7 +43,7 @@ object SearchSetup {
 
     fun skipped(step: Step) = step.name in Prefs.searchSetupSkipped
 
-    /** Not now: the step stops counting as left, and can still be done from its row or its switch. */
+    /** Not now: the step stops counting as left, and can still be done from its switch or row. */
     fun skip(step: Step) {
         Prefs.searchSetupSkipped = Prefs.searchSetupSkipped + step.name
     }

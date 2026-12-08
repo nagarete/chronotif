@@ -226,7 +226,7 @@
     <string name="sample_stride_title">8,000 steps</string>
     <string name="sample_stride_text">You walked further than yesterday.</string>
     <string name="tip_open_title">Open the panel</string>
-    <string name="tip_open_body">Swipe down on the edge handle, unless you\'ve changed its gestures in Settings → Edge handle. With the status-bar swipe on, pull down from the left half of the status bar and the panel follows your finger. The Chronotif Quick Settings tile opens it too.</string>
+    <string name="tip_open_body">Swipe down on the edge handle, unless you\'ve changed its gestures in Settings → Ways to open → Edge handle. With the status-bar swipe on, pull down from the left half of the status bar and the panel follows your finger. The Chronotif Quick Settings tile opens it too.</string>
     <string name="tip_check_title">New and Earlier</string>
     <string name="tip_check_body">Notifications move from New to Earlier once the panel has been open for about a second and a half, or as soon as you touch it. Pulling it partway and letting it slide back doesn\'t count.</string>
     <string name="tip_search_title">Search</string>
@@ -243,9 +243,6 @@
     <string name="tip_lock_body">New waits at the bottom as a pile under the clock. Tap it or drag it up to see everything, and press Back to put it away again. Double-tap empty space to turn the screen off. Hold a button in a bottom corner for the flashlight, the camera, or the shortcut you set.</string>
     <string name="tip_close_title">Close the panel</string>
     <string name="tip_close_body">Tap an empty space, press Back, or flick up at the end of the list.</string>
-    <string name="settings_sections">Sections</string>
-    <string name="settings_group_features">Features</string>
-    <string name="settings_group_app">App</string>
     <string name="setup_feedback">Send feedback</string>
     <string name="settings_keywords_feedback">feedback bug report problem idea suggestion contact email support help developer</string>
     <string name="feedback_intro">Tell the developer about a problem, an idea or anything else. Only the developer reads it; it\'s never posted publicly. Write in any language.</string>
@@ -305,7 +302,6 @@
     <string name="setup_next_overlay">Allow Display over other apps so the edge handle and lock-screen view can show.</string>
     <string name="setup_done_desc">Chronotif has what it needs. Open the panel with the edge handle, the Quick Settings tile or the status-bar swipe.</string>
     <string name="setup_xiaomi">On Xiaomi phones</string>
-    <string name="setup_progress">Setup</string>
     <string name="settings_theme">Settings theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
@@ -352,14 +348,8 @@
     <string name="handle_colours">Colour</string>
     <string name="handle_placement">Placement</string>
     <string name="search_app_gone">That app isn\'t available any more.</string>
-    <string name="search_setup">Set up Search</string>
     <string name="search_setup_next">Next: %1$s</string>
     <string name="search_setup_done">Each step is on or put off. The switches below change any of it.</string>
-    <string name="search_setup_contacts_desc">Find people by name, with buttons to call or message them.</string>
-    <string name="search_setup_calls_desc">A contact\'s call button places the call, on WhatsApp when they use it, instead of opening the dialer.</string>
-    <string name="search_setup_currency_desc">Convert money with the European Central Bank\'s daily rates, downloaded when you type a currency. Nothing you type is sent.</string>
-    <string name="search_setup_definitions_desc">See what English words mean, from a dictionary downloaded once (%1$s) and kept on the phone. Nothing you type is sent.</string>
-    <string name="search_setup_calendar_desc">Find your events by name, from the past month to a year ahead.</string>
     <string name="search_setup_widget">Add the Search widget</string>
     <string name="search_setup_widget_desc">A search bar on your home screen, one tap from Search.</string>
     <string name="search_setup_widget_manual">Your home screen doesn\'t let apps add widgets. Touch and hold an empty spot on it, open Widgets and find Chronotif.</string>
@@ -367,15 +357,10 @@
     <string name="search_setup_tile_desc">Open Search from Quick Settings.</string>
     <string name="search_setup_tile_manual">Open Quick Settings, tap the pencil to edit them, and drag Chronotif Search in.</string>
     <string name="search_setup_optional">Optional. %1$s</string>
-    <string name="search_setup_on">On</string>
     <string name="search_setup_added">Added</string>
-    <string name="search_setup_skipped">Not now. Turn it on below whenever you like.</string>
-    <string name="search_setup_skipped_widget">Not now. Add it here whenever you like.</string>
-    <string name="turn_on">Turn on</string>
     <string name="add">Add</string>
     <string name="not_now">Not now</string>
     <string name="search_finds">What Search finds</string>
-    <string name="setup_progress_count">%1$d/%2$d</string>
 
     <string name="setup_panel">Panel</string>
     <string name="status_swipe_title">Status-bar swipe</string>
@@ -428,7 +413,6 @@
     <string name="handle_opacity">Opacity: %1$d%%</string>
     <string name="handle_position">Position</string>
     <string name="handle_landscape">Hide in landscape</string>
-    <string name="header_title">Header</string>
     <string name="header_desc">The clock and date at the top of the panel. Tap the clock to open your alarms, the date to open your calendar, or the gear to open your phone\'s settings. 12/24-hour time and the date\'s order follow your phone\'s settings.</string>
     <string name="header_clock">Clock</string>
     <string name="header_clock_size">Clock size: %1$d</string>
@@ -554,8 +538,6 @@
     <string name="settings_keywords_search_can_handoff">play store maps youtube spotify music</string>
     <string name="search_find_files_desc">Search lists matching files by name: documents, downloads, photos, videos and music, newest first. Chronotif needs All files access to see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
     <string name="search_find_files_media_desc">Search lists matching photos, videos and music by name, newest first. This version of Chronotif can\'t see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
-    <string name="search_setup_files_desc">Find documents, downloads, photos and music by name.</string>
-    <string name="search_setup_files_media_desc">Find photos, videos and music by name.</string>
     <string name="search_files_page">Allow All files access for Chronotif, then come back.</string>
     <string name="search_permission_denied">Allow the permission in Chronotif\'s app info to turn this on.</string>
     <string name="search_currency_off_title">Convert currencies</string>
@@ -629,7 +611,7 @@
     <string name="settings_print">Printing</string>
     <string name="settings_all">All settings</string>
     <string name="header_open_settings">Open settings</string>
-    <string name="tile_hint">You can also add the “Chronotif” tile to Quick Settings.</string>
+    <string name="tile_hint">Open the panel from Quick Settings with the “Chronotif” tile.</string>
     <string name="open_panel">Open panel now</string>
 
     <string name="setup_lock">Lock screen</string>
@@ -678,8 +660,6 @@
     <string name="fingerprint_fit_desc">Your phone has its fingerprint sensor under the screen, so the lock screen keeps the pile and Tap to unlock above it. Touch the sensor once to fit that room to it exactly.</string>
     <string name="fingerprint_fit_desc_unknown">If your fingerprint sensor is under the screen, touch it once so the lock screen keeps the pile and Tap to unlock above it. A sensor on the side or the back needs nothing.</string>
     <string name="fingerprint_fit_desc_fitted">The lock screen keeps the pile and Tap to unlock above your fingerprint sensor, fitted to where you touched it.</string>
-    <string name="fingerprint_fit_button">Fit</string>
-    <string name="fingerprint_fit_again">Fit again</string>
     <string name="fingerprint_fit_title">Touch your fingerprint sensor</string>
     <string name="fingerprint_fit_body">Rest your finger on it, the way you do to unlock, then lift it.</string>
     <string name="fingerprint_fit_too_high">That\'s too high for a fingerprint sensor. Touch the sensor near the bottom of the screen.</string>
@@ -798,4 +778,44 @@
     <string name="appearance_sample_title2">Team meeting</string>
     <string name="appearance_sample_body2">Tomorrow, 10:00</string>
     <string name="settings_keywords_appearance">look theme colour color blur transparency transparent opacity frosted glass liquid stock hyperos background customise customize search bar</string>
+
+    <!-- Settings' home list and the rows that open a page (ADR 0043). -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_up">Back</string>
+    <string name="setup_open">Ways to open</string>
+    <string name="setup_help">Help</string>
+    <string name="header_page">Clock and date</string>
+    <string name="tile_title">Quick Settings tile</string>
+    <string name="home_general_on">On · %1$s theme</string>
+    <string name="home_general_off">Chronotif is off</string>
+    <string name="home_panel">Clock and date, swipe to clear, App levels</string>
+    <string name="home_appearance">%1$s · Accent: %2$s</string>
+    <string name="home_open">Edge handle, status-bar swipe, Quick Settings tile</string>
+    <string name="home_search">Web search: %1$s</string>
+    <string name="home_updates">%1$s · %2$s</string>
+    <string name="home_updates_auto">installs by itself</string>
+    <string name="home_updates_ask">asks before installing</string>
+    <string name="home_help">Tutorial, Tips, Send feedback</string>
+    <string name="home_about">Usage data, version, Support</string>
+    <string name="permissions_all_allowed">All allowed</string>
+    <string name="permissions_reconnect">Notification access needs reconnecting</string>
+    <string name="header_summary_date">Date only</string>
+    <string name="header_summary_beside">Clock, with the date beside it</string>
+    <string name="header_summary_under">Clock, with the date under it</string>
+    <string name="handle_summary">%1$s side · Tap: %2$s</string>
+    <string name="status_swipe_summary_needs">Needs Accessibility access</string>
+    <string name="lock_clock_summary">%1$s · %2$s</string>
+    <string name="lock_shortcuts_summary">Left: %1$s · Right: %2$s</string>
+    <string name="search_finds_summary">Contacts, calls, currency rates, definitions, calendar, files, widget</string>
+    <string name="help_tutorial_summary">Try Chronotif on sample cards</string>
+    <string name="help_tips_summary">The gestures you can\'t see</string>
+    <string name="help_search_summary">Maths, units, time zones, currency and more</string>
+    <string name="help_feedback_summary">Report a problem or suggest an idea</string>
+    <string name="about_support_summary">Ko-fi, if Chronotif is worth it to you</string>
+    <string name="settings_keywords_header">header clock date time weekday year top of the panel</string>
+    <string name="settings_keywords_open">open panel handle swipe tile gesture</string>
+    <string name="settings_keywords_tile">quick settings tile toggle</string>
+    <string name="settings_keywords_lock_clock">time clock size position move</string>
+    <string name="settings_keywords_shortcuts">flashlight torch camera corner button qr</string>
+    <string name="settings_keywords_search_finds">contacts calls currency dictionary calendar files widget tile setup</string>
 </resources>

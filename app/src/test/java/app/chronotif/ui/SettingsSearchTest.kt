@@ -42,7 +42,7 @@ class SettingsSearchTest {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val root = activity.window.decorView
         val hint = activity.getString(R.string.settings_search_hint)
-        all(root).first { it.contentDescription == hint && it.isClickable }.performClick()
+        all(root).first { it.contentDescription == hint && it.isClickable && it.isShown }.performClick()
         val field = all(root).filterIsInstance<EditText>().single()
         return Opened(activity, root, field)
     }
@@ -62,7 +62,7 @@ class SettingsSearchTest {
         val o = open()
         o.field.setText("hide in landscape")
         val shown = texts(o.root)
-        assertTrue(shown.contains("Edge handle › Placement"))
+        assertTrue(shown.contains("Ways to open › Edge handle › Placement"))
         val value = if (Prefs.handleHideLandscape) R.string.value_on else R.string.value_off
         assertTrue(shown.contains(o.activity.getString(value)))
     }
@@ -83,10 +83,10 @@ class SettingsSearchTest {
         row.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val shown = texts(o.root)
-        assertTrue(shown.contains(o.activity.getString(R.string.setup_panel)))
+        assertTrue(shown.contains(o.activity.getString(R.string.header_page)))
         assertTrue(shown.contains(label))
         assertTrue(!o.field.isShown)
-        assertEquals("PANEL", Prefs.settingsSection)
+        assertEquals("HEADER", o.activity.currentPage)
     }
 
     @Test fun `clock position opens the lock screen page with its preview`() {
@@ -95,7 +95,7 @@ class SettingsSearchTest {
         o.field.setText("clock middle")
         all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals("LOCK", Prefs.settingsSection)
+        assertEquals("LOCK_CLOCK", o.activity.currentPage)
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.lock_clock_position, 40)))
         assertTrue(all(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
     }
@@ -115,35 +115,45 @@ class SettingsSearchTest {
     }
 
     /**
-     * Opens every page from the drawer and holds search's index to it: each titled row, in page
-     * order, with the value the row shows. Search's checklist steps for contacts, calls, currency
-     * and calendar aren't in it, since their switches further down are.
+     * Opens every page search knows and holds its index to it: each titled row, in page order,
+     * with the value the row shows. A row that opens a page is tagged with the page, not a title,
+     * so it isn't held to the index: the page it opens is.
      */
     private fun indexMatchesThePages() {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val root = activity.window.decorView
         val index = activity.searchIndex()
-        val sections = index.map { it.first }.distinct()
+        val pages = index.map { it.first }.distinct()
         fun name(id: Int?) = id?.let { activity.resources.getResourceEntryName(it) }
-        val drawerHeight = (52 * activity.resources.displayMetrics.density).toInt()
-        fun drawerRows() = all(root).filter {
-            it is android.widget.LinearLayout && it.minimumHeight == drawerHeight && it.hasOnClickListeners() &&
-                it.getChildAt(0) is android.widget.ImageView
-        }
-        assertEquals("Every section has something to find", drawerRows().size, sections.size)
-        sections.forEachIndexed { i, section ->
-            drawerRows()[i].performClick()
+        for (page in pages) {
+            activity.openPage(page)
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            val rows = all(root).filter { it.tag is Int }.toMutableList()
-            if (section == "SEARCH") {
-                for (step in listOf(R.string.search_find_contacts, R.string.search_calls, R.string.search_currency_rates, R.string.search_definitions, R.string.search_find_calendar, R.string.search_find_files)) {
-                    rows.remove(rows.first { it.tag == step })
-                }
-            }
-            val entries = index.filter { it.first == section && it.second != null }
-            assertEquals("$section: the rows search finds", rows.map { name(it.tag as Int) }, entries.map { name(it.second) })
-            assertEquals("$section: the values search shows", rows.map { shownValue(activity, it) }, entries.map { it.third })
+            val rows = all(root).filter { it.tag is Int }
+            val entries = index.filter { it.first == page && it.second != null }
+            assertEquals("$page: the rows search finds", rows.map { name(it.tag as Int) }, entries.map { name(it.second) })
+            assertEquals("$page: the values search shows", rows.map { shownValue(activity, it) }, entries.map { it.third })
         }
+    }
+
+    /** Notification access and display over other apps allowed: General folds them into one row. */
+    private fun setupDone() {
+        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(context, app.chronotif.ListenerService::class.java).flattenToString())
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+    }
+
+    @Test fun `every page but the home list is in the index`() {
+        setupDone()
+        val pages = Robolectric.buildActivity(SetupActivity::class.java).setup().get().searchIndex().map { it.first }.toSet()
+        assertEquals(SetupActivity.Page.entries.filter { it != SetupActivity.Page.HOME }.map { it.name }.toSet(), pages)
+    }
+
+    @Test fun `with setup done the index holds the Permissions page, not General's steps`() {
+        setupDone()
+        val index = Robolectric.buildActivity(SetupActivity::class.java).setup().get().searchIndex()
+        assertTrue(index.any { it.first == "PERMISSIONS" && it.second == R.string.perm_listener })
+        assertTrue(index.none { it.first == "GENERAL" && it.second == R.string.perm_listener })
+        indexMatchesThePages()
     }
 
     @Test fun `the index holds every row the pages show, with its value`() {

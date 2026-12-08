@@ -71,9 +71,7 @@ class FeedbackFormTest {
     private fun open(): Page {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val root = activity.window.decorView
-        val name = activity.getString(R.string.setup_feedback)
-        all(root).first { it is android.widget.LinearLayout && it.hasOnClickListeners() &&
-            all(it).any { t -> t is TextView && t.text == name } }.performClick()
+        activity.openPage("FEEDBACK")
         idle()
         return Page(activity, root)
     }

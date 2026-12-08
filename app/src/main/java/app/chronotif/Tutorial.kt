@@ -266,11 +266,9 @@ object Tutorial {
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
     }
 
-    /** Settings → Edge handle, offered by a step while no gesture does its [action]. */
+    /** Settings → Ways to open → Edge handle, offered by a step while no gesture does its [action]. */
     private fun gestures(action: HandleAction) = Extra(R.string.tutorial_gestures, null, { handleGesture(action) == null }) { ctx ->
-        Prefs.settingsSection = "HANDLE"
-        ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(app.chronotif.ui.SetupActivity.intent(ctx, "HANDLE"))
     }
 
     private val notificationSteps = listOf(
@@ -324,9 +322,7 @@ object Tutorial {
             ctx.getString(R.string.tutorial_more_body) + "\n\n" + lines
         }, triedNow = { ctx -> SearchSetup.left(ctx) == 0 },
             extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
-                Prefs.settingsSection = "SEARCH"
-                ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                ctx.startActivity(app.chronotif.ui.SetupActivity.intent(ctx, "SEARCH_FINDS"))
             })),
     )
 

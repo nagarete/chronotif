@@ -28,7 +28,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Settings → Search opens with a checklist like General's, and each step can be put off. */
+/**
+ * Settings → Search counts what Search can still be set up to find, and leads to What Search
+ * finds, where a switch each turns it on and Not now puts the rest off.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SearchChecklistTest {
@@ -48,13 +51,10 @@ class SearchChecklistTest {
 
     private fun SetupActivity.root() = window.decorView
 
-    /** Settings, moved to the Search page from the drawer. */
-    private fun openSearch(): SetupActivity {
+    /** Settings, on [page]: What Search finds unless said otherwise. */
+    private fun openSearch(page: String = "SEARCH_FINDS"): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
-        val name = activity.getString(R.string.setup_search)
-        all(activity.root()).filterIsInstance<TextView>()
-            .first { it.text.toString() == name && (it.parent as View).isClickable }
-            .let { (it.parent as View).performClick() }
+        activity.openPage(page)
         return activity
     }
 
@@ -96,33 +96,38 @@ class SearchChecklistTest {
         assertNull(SearchSetup.next(context))
     }
 
-    @Test fun `the Search page opens with the checklist, and Not now puts a step off`() {
-        val a = openSearch()
+    @Test fun `the Search page counts what's left and leads to What Search finds`() {
+        val a = openSearch("SEARCH")
         val left = { n: Int -> a.resources.getQuantityString(R.plurals.setup_steps_left, n, n) }
         assertTrue(texts(a.root()).contains(left(6)))
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_next, a.getString(R.string.search_find_contacts))))
-
-        a.tap(a.getString(R.string.not_now))
-        assertTrue(texts(a.root()).contains(left(5)))
-
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_next, a.getString(R.string.search_calls))))
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_skipped)))
+        shown(a.root()).first { it.text.toString() == left(6) }.let {
+            generateSequence(it as View) { v -> v.parent as? View }.first { v -> v.hasOnClickListeners() }.performClick()
+        }
+        assertEquals("SEARCH_FINDS", a.currentPage)
     }
 
-    @Test fun `Allow asks for the permission and turns the switch below on too`() {
+    @Test fun `Not now puts the rest off, and the Search page stops counting`() {
         val a = openSearch()
-        a.tap(a.getString(R.string.allow))
+        a.tap(a.getString(R.string.not_now))
+        assertEquals(0, SearchSetup.left(a))
+        assertTrue(texts(a.root()).contains(a.getString(R.string.setup_all_set)))
+        assertFalse("Nothing left to put off", texts(a.root()).contains(a.getString(R.string.not_now)))
+        val search = openSearch("SEARCH")
+        assertFalse(texts(search.root()).contains(search.getString(R.string.setup_all_set)))
+    }
+
+    @Test fun `a switch asks for its permission and counts once allowed`() {
+        val a = openSearch()
+        val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_find_contacts) }
+        generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
         a.grantLast(Manifest.permission.READ_CONTACTS)
         assertTrue(Prefs.searchContacts)
-        val left = a.resources.getQuantityString(R.plurals.setup_steps_left, 5, 5)
-        assertTrue(texts(a.root()).contains(left))
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_on)))
-        // The switch below follows: its row is the one whose title isn't inside the checklist.
-        val switches = all(a.root()).filterIsInstance<M3Switch>()
-        assertTrue("The Find contacts switch is on", switches.any { it.isChecked && rowTitle(it) == a.getString(R.string.search_find_contacts) })
+        assertTrue(sw.isChecked)
+        assertTrue(texts(a.root()).contains(a.resources.getQuantityString(R.plurals.setup_steps_left, 5, 5)))
     }
 
-    @Test fun `a switch below still asks for its permission`() {
+    @Test fun `Call from Search asks for its permission`() {
         val a = openSearch()
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_calls) }
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
@@ -143,13 +148,14 @@ class SearchChecklistTest {
         assertFalse("Not done until Android allows it", SearchSetup.done(a, Step.FILES))
     }
 
-    @Test fun `with the old opt-in, Turn on switches currency rates on`() {
+    @Test fun `with the old opt-in, the currency rates switch turns them on`() {
         Prefs.currencyRates = false
         val a = openSearch()
-        a.tap(a.getString(R.string.turn_on))
-        assertTrue(Prefs.currencyRates)
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_currency_rates) }
+        generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
+        assertTrue(Prefs.currencyRates)
         assertTrue(sw.isChecked)
+        assertTrue(SearchSetup.done(a, Step.CURRENCY))
     }
 
     @Test fun `a home screen that can't place widgets gets directions instead of a button`() {
@@ -186,10 +192,10 @@ class SearchChecklistTest {
     }
 
     @Test fun `the Look row says Search follows Appearance and opens it`() {
-        val a = openSearch()
+        val a = openSearch("SEARCH")
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_look_desc)))
         a.tap(a.getString(R.string.search_look_open))
-        assertEquals("APPEARANCE", Prefs.settingsSection)
+        assertEquals("APPEARANCE", a.currentPage)
         assertTrue(texts(a.root()).contains(a.getString(R.string.appearance_backdrop)))
     }
 

@@ -261,12 +261,12 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
 - **Header**: the clock and date at the top of the panel, with a settings gear at the end. Tap the
   clock to open your alarms, the date to open your calendar, or the gear to open Android's
   Settings; tapping elsewhere in the header closes the panel.
-  *Settings → Panel → Header* turns the clock off (then only the date shows), sets its size
+  *Settings → Panel → Clock and date* turns the clock off (then only the date shows), sets its size
   (32–64 sp, growing with the system font size), puts the date under or beside the clock (lined
   up at the top, center or bottom), and chooses whether the weekday and year show and whether
   names are full or short, and hides the gear. 12/24-hour time follows Android's setting, and the date's order
   follows your language. A date that doesn't fit beside the clock moves under it.
-- **Tutorial**: *Settings → Tutorial* runs the real panel with made-up notifications, a step at a
+- **Tutorial**: *Settings → Help → Tutorial* runs the real panel with made-up notifications, a step at a
   time, each with Back and Continue: Notifications, then Search, then the Lock screen on a stand-in. Your own notifications are hidden meanwhile and nothing reaches
   an app or counts as a check. The step you left at is kept.
 - **Turn it off**: switch off *Settings → Chronotif is on* to hide the edge handle, status-bar

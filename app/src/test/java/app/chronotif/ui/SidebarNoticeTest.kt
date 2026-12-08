@@ -37,11 +37,10 @@ class SidebarNoticeTest {
     @Before fun setup() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
-        // Setup done, so Settings opens on the page it was last on.
+        // Setup done, so Settings opens on the page it's asked for.
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
             ComponentName(context, ListenerService::class.java).flattenToString())
         ShadowSettings.setCanDrawOverlays(true)
-        Prefs.settingsSection = "PANEL"
     }
 
     private fun sidebar(on: Boolean) =
@@ -72,7 +71,7 @@ class SidebarNoticeTest {
     @Test fun `the Panel page says why Back stays and opens Side toolbox`() {
         ShadowBuild.setVersionIncremental("OS4.0.1.0.XPSIDXM")
         sidebar(true)
-        val controller = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(SetupActivity::class.java, SetupActivity.intent(context, "PANEL")).setup()
         shadowOf(Looper.getMainLooper()).idle()
         val activity = controller.get()
         assertTrue(activity.shownText(R.string.sidebar_back_title) != null)
@@ -91,7 +90,7 @@ class SidebarNoticeTest {
     @Test fun `with the Sidebar off the Panel page has no notice`() {
         ShadowBuild.setVersionIncremental("OS4.0.1.0.XPSIDXM")
         sidebar(false)
-        val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(SetupActivity::class.java, SetupActivity.intent(context, "PANEL")).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.shownText(R.string.sidebar_back_title) == null)
         assertTrue(activity.shownText(R.string.swipe_to_clear) != null)

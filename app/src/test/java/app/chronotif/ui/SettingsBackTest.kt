@@ -25,7 +25,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.time.Duration
 
-/** Leaving settings takes two Backs, so one stray edge swipe doesn't drop the user out. */
+/**
+ * Back goes up one page at a time to the home list. Leaving settings from there takes two Backs,
+ * so one stray edge swipe doesn't drop the user out.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SettingsBackTest {
@@ -37,7 +40,13 @@ class SettingsBackTest {
         ShadowToast.reset()
     }
 
-    private fun open() = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+    /** Settings with setup done, so they open on the home list. */
+    private fun open(): SetupActivity {
+        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(context, app.chronotif.ListenerService::class.java).flattenToString())
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        return Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+    }
 
     private fun SetupActivity.back() {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
@@ -49,6 +58,42 @@ class SettingsBackTest {
 
     private fun all(v: View): List<View> =
         listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+
+    @Test fun `Settings open on the home list`() {
+        assertEquals("HOME", open().currentPage)
+    }
+
+    @Test fun `Back goes up one page at a time, then two Backs leave`() {
+        val activity = open()
+        activity.openPage("HANDLE")
+        activity.back()
+        assertEquals("OPEN", activity.currentPage)
+        activity.back()
+        assertEquals("HOME", activity.currentPage)
+        assertNull("Going up says nothing", ShadowToast.getTextOfLatestToast())
+        activity.back()
+        assertFalse(activity.isFinishing)
+        assertEquals(again, ShadowToast.getTextOfLatestToast())
+        activity.back()
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test fun `a page's row opens the page under it`() {
+        val activity = open()
+        val name = activity.getString(R.string.setup_open)
+        all(activity.window.decorView).first { it.tag == SetupActivity.Page.OPEN }.performClick()
+        assertEquals("OPEN", activity.currentPage)
+        assertTrue(all(activity.window.decorView).any { it is android.widget.TextView && it.isShown && it.text == name })
+        all(activity.window.decorView).first { it.tag == SetupActivity.Page.SWIPE }.performClick()
+        assertEquals("SWIPE", activity.currentPage)
+    }
+
+    @Test fun `while a permission is missing Settings open on General`() {
+        val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+        assertEquals("GENERAL", activity.currentPage)
+        activity.back()
+        assertEquals("HOME", activity.currentPage)
+    }
 
     @Test fun `the first Back says so and stays, the second leaves`() {
         val activity = open()

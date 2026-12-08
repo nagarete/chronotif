@@ -489,8 +489,9 @@ object Updater {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
+        // Without an action of its own, a tap opens Settings → Updates, where the version and status show.
         val open = tap ?: PendingIntent.getActivity(
-            context, 0, Intent(context, SetupActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            context, 0, SetupActivity.intent(context, "UPDATES"), PendingIntent.FLAG_IMMUTABLE,
         )
         nm.notify(
             NOTIF_ID,

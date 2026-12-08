@@ -204,7 +204,7 @@ The plain-language account of what a Stable changed for the people using it, plu
 _Avoid_: Changelog, What's Changed (GitHub's generated list of pull requests)
 
 **Tutorial**:
-A hands-on run through Chronotif in the real Panel, with its own place in Settings above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications are hidden, nothing reaches Android or another app, and nothing counts as a check.
+A hands-on run through Chronotif in the real Panel, with its own page in Settings' Help, above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications are hidden, nothing reaches Android or another app, and nothing counts as a check.
 _Avoid_: Tour, Onboarding, Demo (demo mode is the debug build's setup for recording the promo video)
 
 **What's new**:
@@ -220,9 +220,17 @@ A message a user writes and sends on purpose, from the app or the website, to th
 _Avoid_: Bug report, Issue (an issue is public and lives on GitHub)
 
 **Support**:
-Paying the maintainer by choice, through Ko-fi, outside the app. It unlocks nothing and the app records nothing about it. Its place is the last section of Settings, which the Support sheet points to.
+Paying the maintainer by choice, through Ko-fi, outside the app. It unlocks nothing and the app records nothing about it. Its place is the last row of *Settings → Privacy and about*, which the Support sheet leads to.
 _Avoid_: Donate, Tip, Premium, Pro (nothing is paid for)
 
 **Support sheet**:
-The sheet that now and then slides up over Settings, never over the Panel or the lock screen, asking whether Chronotif is worth supporting and leading to the Support section. Closing it costs nothing.
+The sheet that now and then slides up over Settings, never over the Panel or the lock screen, asking whether Chronotif is worth supporting and leading to Support. Closing it costs nothing.
 _Avoid_: Donation popup, Nag, Toast
+
+**Home list**:
+Where Settings open: every section of Settings, each a row with its name and a line on how it's set. A section opens from it as a page, and a part of a section too long to share that page opens from a row there as a page of its own. Back goes up one page at a time, back to the home list (ADR 0043).
+_Avoid_: Drawer, Menu, Main settings
+
+**Ways to open**:
+The section of Settings for the ways into the Panel that have settings: the edge handle, the status-bar swipe, and the Quick Settings tile with Open panel beside it.
+_Avoid_: Triggers, Launchers, Entry points

@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
 /**
  * The dictionary behind Definitions (ADR 0026): Open English WordNet, built into SQLite by
  * `tools/definitions/build.py` and published as a release asset. Nothing is downloaded until
- * *Settings → Search → Definitions* is turned on, and the request carries nothing typed: it's the
+ * *Settings → Search → What Search finds → Definitions* is turned on, and the request carries nothing typed: it's the
  * same file for everyone, checked against [SHA256] before it's used.
  *
  * Turned on, the download starts at once on any network, since the user just asked for it; a

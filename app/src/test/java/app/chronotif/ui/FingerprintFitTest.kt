@@ -41,10 +41,7 @@ class FingerprintFitTest {
 
     private fun openLockPage(): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
-        val name = activity.getString(R.string.setup_lock)
-        all(activity.window.decorView).filterIsInstance<TextView>()
-            .first { it.text.toString() == name && (it.parent as View).isClickable }
-            .let { (it.parent as View).performClick() }
+        activity.openPage("LOCK")
         return activity
     }
 

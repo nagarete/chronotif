@@ -84,7 +84,7 @@ class SupportSheetTest {
         val activity = open()
         activity.tap(R.string.support_ask_go)
         assertTrue(Prefs.supportTapped)
-        assertEquals("SUPPORT", Prefs.settingsSection)
+        assertEquals("SUPPORT", activity.currentPage)
         assertTrue(activity.shown(R.string.support_kofi))
     }
 

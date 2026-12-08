@@ -45,7 +45,7 @@ class CalendarEvent(val id: Long, val title: String, val begin: Long, val end: L
 
 /**
  * Search's contacts and calendar events (ADR 0008), read on the phone and never stored. Each is
- * read only while its switch in Settings → Search is on and its permission granted; otherwise
+ * read only while its switch in Settings → Search → What Search finds is on and its permission granted; otherwise
  * Search gets an empty list.
  */
 object PersonalData {

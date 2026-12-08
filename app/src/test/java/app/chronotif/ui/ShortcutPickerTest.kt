@@ -46,7 +46,7 @@ class ShortcutPickerTest {
 
     private fun openSheet(slot: Int): android.app.Dialog {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
-        clickText(activity.window.decorView, activity.getString(R.string.setup_lock))
+        activity.openPage("SHORTCUTS")
         clickText(activity.window.decorView, activity.getString(slot))
         return ShadowDialog.getLatestDialog()
     }

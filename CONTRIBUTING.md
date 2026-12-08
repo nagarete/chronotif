@@ -26,7 +26,7 @@ translations and accessibility improvements are always welcome.
   crash reports sent to PostHog, on unless turned off. A new Usage data field is added to
   `docs/usage-data.md` in the same commit, and must not reveal a notification's content or which
   app sent it. The fifth is Feedback (`Feedback.kt`): a message the user writes under
-  *Settings → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately
+  *Settings → Help → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately
   to the maintainer. A PR that adds other network use won't be merged.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
   response to system events. The one exception is the daily update job. Avoid
@@ -80,7 +80,7 @@ Please make sure tests and lint pass before opening a PR (CI runs the same check
 
 ## Reporting bugs
 
-Use the bug report template. People without a GitHub account can use *Settings → Send feedback* in
+Use the bug report template. People without a GitHub account can use *Settings → Help → Send feedback* in
 the app or [chronotif.com/feedback](https://chronotif.com/feedback) instead. That Feedback is emailed
 privately to the maintainer, who files an issue from it when something needs work. It isn't turned
 into issues automatically, because people write private things into it; anything copied into an

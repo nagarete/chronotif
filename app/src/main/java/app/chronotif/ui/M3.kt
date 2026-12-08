@@ -37,8 +37,8 @@ class M3(context: Context) {
     val surface: Int
     /** A group's rows. */
     val item: Int
-    /** The drawer's sheet. */
-    val drawer: Int
+    /** A sheet: the shortcut picker, and the home list beside the page on a wide screen. */
+    val sheet: Int
     /** Tiles and unpicked choices. */
     val high: Int
     /** Off switches and empty slider track. */
@@ -78,7 +78,7 @@ class M3(context: Context) {
                 val n20 = n1(20)
                 surface = blend(n10, 0xFF000000.toInt(), 0.4f)
                 item = blend(n10, n20, 0.25f)
-                drawer = n10
+                sheet = n10
                 high = blend(n10, n20, 0.6f)
                 highest = n20
                 primary = a(80)
@@ -93,7 +93,7 @@ class M3(context: Context) {
                 val v90 = n2(90)
                 surface = v95
                 item = n1(99)
-                drawer = n1(99)
+                sheet = n1(99)
                 high = blend(v95, v90, 0.6f)
                 highest = v90
                 primary = a(40)
@@ -105,13 +105,13 @@ class M3(context: Context) {
                 outline = n2(50)
             }
         } else if (dark) {
-            surface = 0xFF131318.toInt(); item = 0xFF1F1F25.toInt(); drawer = 0xFF1B1B21.toInt()
+            surface = 0xFF131318.toInt(); item = 0xFF1F1F25.toInt(); sheet = 0xFF1B1B21.toInt()
             high = 0xFF2A292F.toInt(); highest = 0xFF35343A.toInt()
             primary = 0xFFC0C1FF.toInt(); onPrimary = 0xFF20218A.toInt()
             primaryContainer = 0xFF37389E.toInt(); onPrimaryContainer = 0xFFE1E0FF.toInt()
             text = 0xFFE4E1E9.toInt(); textSecondary = 0xFFC7C5D0.toInt(); outline = 0xFF918F9A.toInt()
         } else {
-            surface = 0xFFF1EFFA.toInt(); item = 0xFFFDFBFF.toInt(); drawer = 0xFFFDFBFF.toInt()
+            surface = 0xFFF1EFFA.toInt(); item = 0xFFFDFBFF.toInt(); sheet = 0xFFFDFBFF.toInt()
             high = 0xFFE9E7F2.toInt(); highest = 0xFFE3E1EC.toInt()
             primary = 0xFF4F4FC8.toInt(); onPrimary = 0xFFFFFFFF.toInt()
             primaryContainer = 0xFFE1E0FF.toInt(); onPrimaryContainer = 0xFF24247E.toInt()
