@@ -496,6 +496,8 @@ class SetupActivity : Activity() {
         R.string.shape_button to Prefs.SHAPE_BUTTON,
     )
 
+    /** Search's layouts (ADR 0039), in [Prefs.searchMixed]'s order: Grouped, then Mixed. */
+    private val layouts = listOf(R.string.search_layout_grouped, R.string.search_layout_mixed)
     private val engines = listOf(R.string.search_engine_google, R.string.search_engine_duckduckgo,
         R.string.search_engine_bing, R.string.search_engine_brave)
 
@@ -1310,6 +1312,8 @@ class SetupActivity : Activity() {
             }
             tiles(R.string.search_engine, engines.map { getString(it) to null }, columns = 2, selected = Prefs.searchEngine,
                 note = getString(R.string.search_engine_desc)) { Prefs.searchEngine = it }
+            tiles(R.string.search_layout, layouts.map { getString(it) to null }, columns = 2, selected = if (Prefs.searchMixed) 1 else 0,
+                note = getString(R.string.search_layout_desc)) { Prefs.searchMixed = it == 1 }
         }
         group(R.string.search_finds) {
             permissionToggle(R.string.search_find_contacts, R.string.search_find_contacts_desc,
@@ -1873,6 +1877,7 @@ class SetupActivity : Activity() {
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
             R.string.search_engine -> engines.getOrNull(Prefs.searchEngine)?.let(::getString)
+            R.string.search_layout -> getString(layouts[if (Prefs.searchMixed) 1 else 0])
             R.string.search_find_contacts -> onOff(Prefs.searchContacts && granted(android.Manifest.permission.READ_CONTACTS))
             R.string.search_calls -> onOff(Prefs.searchCalls && granted(android.Manifest.permission.CALL_PHONE))
             R.string.search_currency_rates -> onOff(Prefs.currencyRates)

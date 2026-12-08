@@ -28,6 +28,7 @@ class SearchActivityTest {
 
     @Before fun setup() {
         Prefs.init(context)
+        Prefs.searchMixed = false
     }
 
     // A destroyed controller never stops its activity, so Search stays marked as shown in the
@@ -252,6 +253,77 @@ class SearchActivityTest {
         } finally {
             controller.destroy()
         }
+    }
+
+    // --- Layout: Grouped and Mixed (ADR 0039) ---
+
+    /** An app named like the event, so both kinds match "dentist": the event's whole title, the app's start. */
+    private fun dentistAppAndEvent() {
+        Prefs.searchCalendar = true
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        Robolectric.setupContentProvider(OneEvent::class.java, android.provider.CalendarContract.AUTHORITY)
+        // Robolectric names an app by its package.
+        launcherApp("Dentist Finder", pkg = "dentist.finder")
+    }
+
+    private fun shownOnceBothLoad(): List<String> {
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "dentist")
+            idleUntil { texts(search).let { "Dentist" in it && "dentist.finder" in it } }
+            return texts(search).filter { it.isNotBlank() && it != "Suggestions" }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun groupedPutsEachKindUnderItsHeadingInAFixedOrder() {
+        dentistAppAndEvent()
+        val shown = shownOnceBothLoad()
+        val apps = shown.indexOf("Apps")
+        val calendar = shown.indexOf("Calendar")
+        assertTrue("Apps, then Calendar: $shown",
+            apps >= 0 && shown.indexOf("dentist.finder") == apps + 1 && calendar > apps && shown.indexOf("Dentist") == calendar + 1)
+    }
+
+    @Test fun mixedPutsTheBestMatchFirstWithoutHeadings() {
+        Prefs.searchMixed = true
+        dentistAppAndEvent()
+        val shown = shownOnceBothLoad()
+        assertTrue("The event's whole title beats the app's start: $shown", shown.indexOf("Dentist") < shown.indexOf("dentist.finder"))
+        assertTrue("No headings: $shown", "Apps" !in shown && "Calendar" !in shown)
+        assertTrue("The web is still last: $shown", shown.indexOfFirst { it.startsWith("Search the web for") } > shown.indexOf("dentist.finder"))
+    }
+
+    @Test fun mixedGoOpensTheTopRowWhateverItsKind() {
+        Prefs.searchMixed = true
+        dentistAppAndEvent()
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "dentist")
+            idleUntil { texts(search).let { "Dentist" in it && "dentist.finder" in it } }
+            val field = generateSequence(listOf<android.view.View>(search)) { level ->
+                level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
+            }.flatten().filterIsInstance<android.widget.EditText>().single()
+            field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO)
+            shadowOf(Looper.getMainLooper()).idle()
+            val started = shadowOf(controller.get()).nextStartedActivity ?: shadowOf(context as Application).nextStartedActivity
+            assertEquals("The event, not the app", android.content.Intent.ACTION_VIEW, started!!.action)
+            assertTrue("${started.data}", started.data.toString().startsWith(android.provider.CalendarContract.Events.CONTENT_URI.toString()))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun mixedAlsoWaitsForUnlockWhenTheLockScreenHidesContent() {
+        Prefs.searchMixed = true
+        val shown = shownWith(locked = true, hideContent = true)
+        assertTrue("Locked, content hidden: asks to unlock, before the web row: $shown",
+            shown.indexOf("Unlock to see all results") == shown.lastIndex - 1)
     }
 
     @Test fun currencyOffersToTurnOnRatesFirst() {

@@ -4,6 +4,7 @@
     "headline": "Settings take the colour you pick for the panel.",
     "notes": [
       "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours.",
+      "Search can list everything it finds in one list, best match first, instead of under Apps, Contacts, Settings, Calendar and Files: pick Mixed under Settings → Search → Results. Answers stay on top and the web at the bottom.",
       "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
     ]
   },

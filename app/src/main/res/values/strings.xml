@@ -344,6 +344,7 @@
     <string name="settings_keywords_search_setup_tile">quick settings</string>
     <string name="settings_keywords_setup_tutorial">learn guide how practice try</string>
     <string name="settings_keywords_search_engine">google duckduckgo bing brave web browser</string>
+    <string name="settings_keywords_search_layout">results sections categories group mix list order sort</string>
     <string name="settings_keywords_update_auto">upgrade install</string>
     <string name="settings_keywords_update_channel_label">beta nightly stable</string>
     <string name="value_on">On</string>
@@ -576,6 +577,10 @@
     <string name="search_engine_bing">Bing</string>
     <string name="search_engine_brave">Brave</string>
     <string name="search_engine_desc">Anything Search can\'t answer goes to your default browser with this engine. Chronotif itself sends nothing you type.</string>
+    <string name="search_layout">Results</string>
+    <string name="search_layout_grouped">Grouped</string>
+    <string name="search_layout_mixed">Mixed</string>
+    <string name="search_layout_desc">Grouped puts apps, contacts, Settings, calendar and Files each under its own heading. Mixed lists them together, best match first. Answers stay on top and the web at the bottom either way.</string>
     <string name="settings_wifi">Wi-Fi</string>
     <string name="settings_bluetooth">Bluetooth</string>
     <string name="settings_mobile">Mobile network</string>

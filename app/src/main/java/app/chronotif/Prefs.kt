@@ -692,6 +692,14 @@ object Prefs {
         get() = sp.getBoolean("app_search", true)
         set(v) = sp.edit().putBoolean("app_search", v).apply()
 
+    /**
+     * Search lays results out as one Mixed list ranked by match ([app.chronotif.core.SearchMix])
+     * instead of Grouped sections, the default (ADR 0039).
+     */
+    var searchMixed: Boolean
+        get() = sp.getBoolean("search_mixed", false)
+        set(v) = sp.edit().putBoolean("search_mixed", v).apply()
+
     /** Search's web row: an index into [app.chronotif.core.WebQuery.Engine], Google by default. */
     var searchEngine: Int
         get() = sp.getInt("search_engine", 0)

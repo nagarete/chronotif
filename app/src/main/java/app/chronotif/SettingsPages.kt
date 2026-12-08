@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import app.chronotif.core.AppMatch
+import app.chronotif.core.SearchMix
 
 /**
  * The Settings pages Search can open (ADR 0008). Android offers no way to search Settings, so this
@@ -98,12 +99,19 @@ object SettingsPages {
      * then in the list's order. A match in the middle of a word doesn't count: "s" would find them all.
      * Call off the main thread: the first call finds the pages (see [available]).
      */
-    fun search(context: Context, query: String): List<Page> {
+    fun search(context: Context, query: String): List<Page> = ranked(context, query).map { it.first }
+
+    /**
+     * [search], each page with its [SearchMix.tier], for Search's Mixed layout: a page whose name
+     * or one of its words is the query ranks above one that only starts with it.
+     */
+    fun ranked(context: Context, query: String): List<Pair<Page, Int>> {
         val q = AppMatch.fold(query)
         if (q.isEmpty()) return emptyList()
+        // Tier 3 is a match inside a word, which doesn't count here.
         return available(context).mapNotNull { f ->
-            f.keys.mapNotNull { AppMatch.tier(it, q) }.filter { it < 2 }.minOrNull()?.let { it to f.page }
-        }.sortedBy { it.first }.map { it.second }.take(SHOWN)
+            SearchMix.best(f.keys, q)?.takeIf { it < 3 }?.let { f.page to it }
+        }.sortedBy { it.second }.take(SHOWN)
     }
 
     fun open(context: Context, page: Page) {

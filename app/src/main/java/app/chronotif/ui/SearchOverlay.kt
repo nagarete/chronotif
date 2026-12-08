@@ -46,6 +46,7 @@ import app.chronotif.core.Definitions
 import app.chronotif.core.Money
 import app.chronotif.core.Numbers
 import app.chronotif.core.PersonalMatch
+import app.chronotif.core.SearchMix
 import app.chronotif.core.TypedNumber
 import app.chronotif.core.Usage
 import app.chronotif.core.WebQuery
@@ -54,8 +55,9 @@ import app.chronotif.core.WebQuery
  * Search (ADR 0008, ADR 0023, ADR 0026), laid over the panel, the lock-screen view or its own
  * window. Before typing: the apps that notified most recently. Typing: an answer (math, units, time
  * in a place, a timer or alarm, a `define …`), apps, contacts or a typed number, Settings pages,
- * calendar events, Files, a bare word's Definition and, last, the web with the hand-off rows. It
- * never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
+ * calendar events, Files, a bare word's Definition and, last, the web with the hand-off rows. With
+ * the Mixed layout (ADR 0039), apps, contacts, pages, events and Files are one list ranked by
+ * [SearchMix] instead of sections. It never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
  * lock screen it unlocks first; copying an answer, setting a timer or alarm and reading a
  * Definition don't. Contacts, events and Files show while locked, unless the lock screen hides
  * content; Definitions always show.
@@ -91,7 +93,10 @@ class SearchOverlay private constructor(
     private val suggestionsBlock = LinearLayout(context)
     private val suggestionsRow = LinearLayout(context)
     private val resultsScroll = ScrollView(context)
-    /** Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
+    /**
+     * Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its
+     * own card, in that order; in the Mixed layout, one card of ranked rows stands for the five in between.
+     */
     private val results = LinearLayout(context)
     private val numbers = Numbers(context.resources.configuration.locales[0])
     private val spacer = View(context)
@@ -118,6 +123,8 @@ class SearchOverlay private constructor(
     private var progressLabel: TextView? = null
     /** Apps showing for this query; "Show more" adds [AppMatch.MORE]. */
     private var appsShown = AppMatch.SHOWN
+    /** Rows of the Mixed list showing for this query; "Show more" adds [SearchMix.MORE]. */
+    private var mixedShown = SearchMix.SHOWN
     private var shownQuery = ""
     private var closing = false
     /** Data arrived while off screen; shown once back on it. */
@@ -139,6 +146,8 @@ class SearchOverlay private constructor(
         /** What the query asks to define, if it's a word at all, and what the dictionary has for it. */
         val ask: Definitions.Ask?,
         val definition: Definitions.Found?,
+        /** In the Mixed layout, the apps, contacts, pages, events and Files above as one ranked list; null in Grouped. */
+        val mixed: List<SearchMix.Hit<Any>>?,
     )
 
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
@@ -215,7 +224,7 @@ class SearchOverlay private constructor(
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) = refresh()
             })
-            // Go sets a typed timer or alarm, else opens the top app, or goes to the web when no app matches.
+            // Go sets a typed timer or alarm, else opens the top app (in Mixed, the top row), or goes to the web when none matches.
             setOnEditorActionListener { _, id, _ ->
                 if (id != EditorInfo.IME_ACTION_GO) return@setOnEditorActionListener false
                 val q = text.toString()
@@ -223,9 +232,15 @@ class SearchOverlay private constructor(
                 if (clock != null) {
                     setClock(clock)
                 } else if (AppMatch.fold(q).isNotEmpty()) {
-                    val top = shown?.takeIf { it.query == q }?.apps?.firstOrNull()
-                        ?: AppMatch.search(apps, q) { it.label }.firstOrNull()
-                    top?.let(::open) ?: openWeb(q)
+                    val current = shown?.takeIf { it.query == q }
+                    // In the Mixed layout Go opens the top row, whatever its kind.
+                    val topMixed = current?.mixed?.firstOrNull()
+                    if (topMixed != null) {
+                        openHit(topMixed)
+                    } else {
+                        val top = current?.apps?.firstOrNull() ?: AppMatch.search(apps, q) { it.label }.firstOrNull()
+                        top?.let(::open) ?: openWeb(q)
+                    }
                 }
                 true
             }
@@ -305,18 +320,23 @@ class SearchOverlay private constructor(
     /** Matches [query] on [lane]; null once a newer query has been typed. */
     private fun find(c: Context, query: String, ask: Int): Found? {
         val folded = AppMatch.fold(query)
-        val matched = AppMatch.rank(appKeys, folded) { it.key }.map { it.app }
+        val mixed = Prefs.searchMixed
+        val rankedApps = AppMatch.rank(appKeys, folded) { it.key }
+        val matched = rankedApps.map { it.app }
         if (ask != asked) return null
         // While locked, contacts, events and Files show unless the lock screen hides content.
         val hidePersonal = locked(c) && app.chronotif.LockPolicy.hidesContent(c) &&
             (PersonalData.contactsOn(c) || PersonalData.calendarOn(c) || Files.on(c))
-        val people = if (hidePersonal) emptyList()
-        else PersonalMatch.rankContacts(contactKeys, query, { it.key }, { it.digits }).map { it.contact }
+        val rankedPeople = if (hidePersonal) emptyList()
+        else PersonalMatch.rankContacts(contactKeys, query, { it.key }, { it.digits })
+        val people = rankedPeople.map { it.contact }
         if (ask != asked) return null
-        val pages = runCatching { SettingsPages.search(c, query) }.getOrDefault(emptyList())
-        val upcoming = if (hidePersonal) emptyList()
+        val rankedPages = runCatching { SettingsPages.ranked(c, query) }.getOrDefault(emptyList())
+        val pages = rankedPages.map { it.first }
+        val rankedEvents = if (hidePersonal) emptyList()
         else PersonalMatch.rankEvents(eventKeys, query, System.currentTimeMillis(), { it.event.id }, { it.key },
-            { it.event.begin }, { it.event.end }).map { it.event }
+            { it.event.begin }, { it.event.end })
+        val upcoming = rankedEvents.map { it.event }
         if (ask != asked) return null
         // Asked of Android's file index for each query: it can hold tens of thousands of files, too many to keep.
         val files = if (hidePersonal) emptyList() else Files.search(c, query)
@@ -324,7 +344,20 @@ class SearchOverlay private constructor(
         // A dictionary entry is nobody's, so it shows while locked whatever the lock screen hides.
         val define = Definitions.ask(query)
         val definition = define?.let { Dictionary.lookup(c, it.word) }
-        return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition)
+        // Mixed ranks only what Grouped would show after its Show more taps, so both list the same results.
+        val hits = if (!mixed) null else SearchMix.mix(
+            rankedApps.map { SearchMix.Hit(SearchMix.Kind.APP, SearchMix.tier(it.key, folded) ?: SearchMix.OTHER, it.app) } +
+                rankedPeople.take(PersonalMatch.CONTACTS_MAX).map {
+                    SearchMix.Hit(SearchMix.Kind.CONTACT, SearchMix.tier(it.key, folded) ?: SearchMix.OTHER, it.contact)
+                } +
+                rankedPages.map { SearchMix.Hit(SearchMix.Kind.SETTING, it.second, it.first) } +
+                rankedEvents.map { SearchMix.Hit(SearchMix.Kind.EVENT, SearchMix.tier(it.key, folded) ?: SearchMix.OTHER, it.event) } +
+                files.map { f ->
+                    val names = listOfNotNull(f.name, f.name.substringBeforeLast('.'), f.title).map(AppMatch::Key)
+                    SearchMix.Hit(SearchMix.Kind.FILE, SearchMix.best(names, folded) ?: SearchMix.OTHER, f)
+                },
+        )
+        return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition, hits)
     }
 
     /** Lays out what [find] matched, under the answer and over the web row. */
@@ -339,6 +372,7 @@ class SearchOverlay private constructor(
             allFiles = false
             allSenses = false
             appsShown = AppMatch.SHOWN
+            mixedShown = SearchMix.SHOWN
         }
         shownQuery = query
         results.removeAllViews()
@@ -356,6 +390,18 @@ class SearchOverlay private constructor(
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
             }
         }
+        if (found.mixed != null) showMixed(found) else showGrouped(found)
+        // A bare word's Definition sits low, so a word that's also an app's name (camera, clock) keeps the app first.
+        val bare = found.definition?.takeIf { found.ask?.explicit == false }
+        if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
+        if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
+        results.addView(card(null, listOf(webRow(query)) + handoffRows(query)), cardLp())
+        resultsScroll.scrollTo(0, 0)
+    }
+
+    /** Grouped: apps, contacts or a typed number, Settings pages, events and Files, each a card with its heading. */
+    private fun showGrouped(found: Found) {
+        val query = found.query
         // A short query can match hundreds of apps: a few show, and "Show more" adds the next ones.
         val apps = found.apps
         if (apps.isNotEmpty()) {
@@ -382,12 +428,37 @@ class SearchOverlay private constructor(
                 listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true } else null)
             results.addView(card(R.string.search_files, rows), cardLp())
         }
-        // A bare word's Definition sits low, so a word that's also an app's name (camera, clock) keeps the app first.
-        val bare = found.definition?.takeIf { found.ask?.explicit == false }
-        if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
-        if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
-        results.addView(card(null, listOf(webRow(query)) + handoffRows(query)), cardLp())
-        resultsScroll.scrollTo(0, 0)
+    }
+
+    /**
+     * Mixed (ADR 0039): one card without headings, best match first by [SearchMix]. A typed number
+     * no contact has sits above it, as it's the query itself; each row's look says what it is.
+     */
+    private fun showMixed(found: Found) {
+        val typed = TypedNumber.of(found.query)
+        if (typed != null && found.people.isEmpty()) results.addView(card(null, listOf(numberRow(typed))), cardLp())
+        val hits = found.mixed.orEmpty()
+        if (hits.isEmpty()) return
+        val rows = hits.take(mixedShown).map(::hitRow) +
+            listOfNotNull(if (hits.size > mixedShown) showMoreRow(hits.size - mixedShown) { mixedShown += SearchMix.MORE } else null)
+        results.addView(card(null, rows), cardLp())
+    }
+
+    private fun hitRow(h: SearchMix.Hit<Any>): View = when (h.kind) {
+        SearchMix.Kind.APP -> row(h.item as Launchable)
+        SearchMix.Kind.CONTACT -> contactRow(h.item as Contact)
+        SearchMix.Kind.SETTING -> settingsRow(h.item as SettingsPages.Page)
+        SearchMix.Kind.EVENT -> eventRow(h.item as CalendarEvent)
+        SearchMix.Kind.FILE -> fileRow(h.item as FoundFile)
+    }
+
+    /** What tapping [h]'s row does; Go does it for the top row. */
+    private fun openHit(h: SearchMix.Hit<Any>) = when (h.kind) {
+        SearchMix.Kind.APP -> open(h.item as Launchable)
+        SearchMix.Kind.CONTACT -> openContact(h.item as Contact)
+        SearchMix.Kind.SETTING -> openPage(h.item as SettingsPages.Page)
+        SearchMix.Kind.EVENT -> openEvent(h.item as CalendarEvent)
+        SearchMix.Kind.FILE -> openFile(h.item as FoundFile)
     }
 
     private fun cardLp() = Ui.lp().apply { bottomMargin = dp(10) }
@@ -684,8 +755,11 @@ class SearchOverlay private constructor(
             scaleType = ImageView.ScaleType.CENTER
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
         addView(Ui.text(context, 16f, pal.text, lines = 1).apply { setText(p.label) }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) } }
+        setOnClickListener { openPage(p) }
     }
+
+    private fun openPage(p: SettingsPages.Page) =
+        launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) }
 
     /** A row with [icon] in the leading 40dp slot, the way every result row lines up, and an optional second line. */
     private fun iconRow(icon: Int, title: CharSequence, detail: String? = null, onClick: () -> Unit): View = LinearLayout(context).apply {
@@ -745,8 +819,10 @@ class SearchOverlay private constructor(
                 PersonalData.call(host.context, c)
             })
         }
-        setOnClickListener { launch(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) } }
+        setOnClickListener { openContact(c) }
     }
+
+    private fun openContact(c: Contact) = launch(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) }
 
     private fun actionButton(icon: Int, label: String, action: () -> Unit): View = ImageView(context).apply {
         setImageResource(icon)
@@ -863,12 +939,12 @@ class SearchOverlay private constructor(
                 text = listOfNotNull(music ?: f.folder, changed).joinToString(" · ")
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener {
-            launchIf(Usage.Count.SEARCH_FILE, f.name) {
-                Files.open(host.context, f).also { opened ->
-                    if (!opened) android.widget.Toast.makeText(context, R.string.search_file_no_app, android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
+        setOnClickListener { openFile(f) }
+    }
+
+    private fun openFile(f: FoundFile) = launchIf(Usage.Count.SEARCH_FILE, f.name) {
+        Files.open(host.context, f).also { opened ->
+            if (!opened) android.widget.Toast.makeText(context, R.string.search_file_no_app, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -899,10 +975,11 @@ class SearchOverlay private constructor(
             context, java.util.Formatter(StringBuilder(), numbers.locale), e.begin, e.end, flags,
             if (e.allDay) "UTC" else null,
         ).toString()
-        return iconRow(R.drawable.ic_event, e.title, time) {
-            launch(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
-        }
+        return iconRow(R.drawable.ic_event, e.title, time) { openEvent(e) }
     }
+
+    private fun openEvent(e: CalendarEvent) =
+        launch(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
 
     private fun sameYear(t: Long): Boolean {
         val zone = java.time.ZoneId.systemDefault()

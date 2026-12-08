@@ -126,6 +126,7 @@
         </group>
         <setting title="@string/search_pull_down" summary="@string/search_pull_down_desc" />
         <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
+        <setting title="@string/search_layout" summary="@string/search_layout_desc" keywords="@string/settings_keywords_search_layout" />
         <group heading="@string/search_finds">
             <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
             <setting title="@string/search_calls" summary="@string/search_calls_desc" />
