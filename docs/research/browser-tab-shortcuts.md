@@ -49,4 +49,5 @@ Each private tab was told apart from a normal one by `FLAG_SECURE` on the browse
 - Firefox, `VIEW https://www.google.com/search?q=newjeans` to `IntentReceiverActivity` with `--ez private_browsing_mode true`: private tab with the search, secure. The same without the extra: normal tab, not secure.
 - Chrome and Brave, `OPEN_PRIVATE_TAB` with no data: `ChromeTabbedActivity` in front, secure. With `-d https://…`: nothing opened. `VIEW` with `EXTRA_OPEN_NEW_INCOGNITO_TAB`: normal window, not secure.
 - Through Chronotif's debug build: Search for `newjeans` showed *Search “newjeans” in a private tab* under the web row. Tapping it started `VIEW https://www.google.com/…` with extras for `org.mozilla.firefox/org.mozilla.fenix.IntentReceiverActivity` and opened a secure Firefox window. The web row opened a normal one. `wikipedia.org` opened in a private tab.
-- Not checked on the phone: the Chrome-as-default row through Chronotif, since that would mean changing the phone's default browser, and the lock-screen unlock prompt.
+- With Chrome as the default (set by the user), the row opened an empty Incognito tab without the search, as expected. Search now copies the search first, ready to paste.
+- Not checked on the phone: the lock-screen unlock prompt.

@@ -682,6 +682,14 @@ class SearchOverlay private constructor(
         if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.search_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    private fun copyPrivately(text: String) {
+        val clip = android.content.ClipData.newPlainText(text, text)
+        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
     private fun settingsRow(p: SettingsPages.Page): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -900,7 +908,8 @@ class SearchOverlay private constructor(
 
     /**
      * Under the web row, the same search or address in the default browser's private tab (ADR 0038).
-     * A browser that takes no address opens an empty private tab, and the row says so.
+     * A browser that takes no address opens an empty private tab, and the row says so. It copies
+     * what was typed first, so the browser offers it when its address bar is tapped.
      */
     private fun privateRow(query: String): View? {
         val tab = privateTab ?: return null
@@ -915,14 +924,18 @@ class SearchOverlay private constructor(
             addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
             val q = query.trim()
             val label = when {
-                !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label)
-                !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label)
+                !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label, q)
+                !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label, q)
                 WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
                 else -> context.getString(R.string.search_web_private, q)
             }
             addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
             setOnClickListener {
-                launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) { tab.open(host.context, webUrl(query)) }
+                launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
+                    // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
+                    if (!tab.carriesQuery) copyPrivately(q)
+                    tab.open(host.context, webUrl(query))
+                }
             }
         }
     }

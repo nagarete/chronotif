@@ -168,7 +168,7 @@ Opened by pulling down at the top of the Panel or the lock-screen view, or from 
 _Avoid_: Spotlight, App search
 
 **Private row**:
-The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead (ADR 0038).
+The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead, with the search copied to paste (ADR 0038).
 _Avoid_: Incognito row, Tab row
 
 **Files**:
