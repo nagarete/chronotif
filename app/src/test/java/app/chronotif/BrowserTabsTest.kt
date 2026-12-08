@@ -8,9 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import app.chronotif.core.TabMatch.Kind.NEW
-import app.chronotif.core.TabMatch.Kind.PRIVATE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,14 +26,13 @@ class BrowserTabsTest {
     private val pm get() = shadowOf(context.packageManager)
 
     private fun activity(pkg: String, cls: String, vararg filters: IntentFilter) {
-        val c = ComponentName(pkg, cls)
         pm.addOrUpdateActivity(ActivityInfo().apply {
             packageName = pkg
             name = cls
             exported = true
             applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg }
         })
-        filters.forEach { pm.addIntentFilterForActivity(c, it) }
+        filters.forEach { pm.addIntentFilterForActivity(ComponentName(pkg, cls), it) }
     }
 
     private fun web() = IntentFilter(Intent.ACTION_VIEW).apply {
@@ -41,45 +41,50 @@ class BrowserTabsTest {
         addDataScheme("https")
     }
 
-    private fun action(a: String) = IntentFilter(a).apply { addCategory(Intent.CATEGORY_DEFAULT) }
-
     private fun chromium(pkg: String, incognitoOn: Boolean = true) {
         activity(pkg, "com.google.android.apps.chrome.IntentDispatcher", web())
-        activity(pkg, "org.chromium.chrome.browser.searchwidget.SearchActivity", action(Intent.ACTION_WEB_SEARCH))
         if (incognitoOn) activity(pkg, "org.chromium.chrome.browser.incognito.IncognitoTabLauncher",
-            action("org.chromium.chrome.browser.incognito.OPEN_PRIVATE_TAB"))
+            IntentFilter(BrowserTabs.CHROMIUM_PRIVATE).apply { addCategory(Intent.CATEGORY_DEFAULT) })
     }
 
-    private fun rows() = BrowserTabs.find(context).map { "${it.pkg} ${it.kind}${if (it.incognito) " incognito" else ""}" }.toSet()
+    private fun started() = shadowOf(context as Application).nextStartedActivity
 
-    @Test fun chromiumBrowsersOfferTheSearchBoxAndTheIncognitoLauncher() {
-        chromium("com.android.chrome")
-        chromium("com.brave.browser")
-        assertEquals(setOf(
-            "com.android.chrome $NEW incognito", "com.android.chrome $PRIVATE incognito",
-            "com.brave.browser $NEW", "com.brave.browser $PRIVATE",
-        ), rows())
-    }
-
-    @Test fun incognitoTurnedOffLosesOnlyThatRow() {
-        chromium("com.android.chrome", incognitoOn = false)
-        assertEquals(setOf("com.android.chrome $NEW incognito"), rows())
-    }
-
-    @Test fun firefoxGoesThroughItsFilterlessAlias() {
+    @Test fun firefoxSearchesInAPrivateTab() {
         activity("org.mozilla.firefox", "org.mozilla.fenix.IntentReceiverActivity", web())
-        activity("org.mozilla.firefox", "org.mozilla.gecko.BrowserApp")
-        assertEquals(setOf("org.mozilla.firefox $NEW", "org.mozilla.firefox $PRIVATE"), rows())
-        val private = BrowserTabs.find(context).single { it.kind == PRIVATE }
-        private.open(context)
-        val started = shadowOf(context as Application).nextStartedActivity
-        assertEquals("org.mozilla.fenix.OPEN_PRIVATE_TAB", started.action)
-        assertEquals(ComponentName("org.mozilla.firefox", "org.mozilla.gecko.BrowserApp"), started.component)
+        val tab = BrowserTabs.private(context)!!
+        assertTrue(tab.carriesQuery)
+        tab.open(context, "https://www.google.com/search?q=newjeans")
+        val i = started()
+        assertEquals(Intent.ACTION_VIEW, i.action)
+        assertEquals("https://www.google.com/search?q=newjeans", i.dataString)
+        assertEquals(ComponentName("org.mozilla.firefox", "org.mozilla.fenix.IntentReceiverActivity"), i.component)
+        assertTrue(i.getBooleanExtra("private_browsing_mode", false))
     }
 
-    @Test fun aFirefoxWithoutTheAliasAndOtherBrowsersGetNoRow() {
-        activity("org.mozilla.fenix", "org.mozilla.fenix.IntentReceiverActivity", web())
+    @Test fun chromeOpensAnEmptyIncognitoTab() {
+        chromium("com.android.chrome")
+        val tab = BrowserTabs.private(context)!!
+        assertFalse(tab.carriesQuery)
+        assertTrue(tab.incognito)
+        tab.open(context, "https://www.google.com/search?q=newjeans")
+        val i = started()
+        assertEquals(BrowserTabs.CHROMIUM_PRIVATE, i.action)
+        assertEquals("com.android.chrome", i.`package`)
+        assertNull("The launcher's filter has no data, so an address would stop it matching", i.data)
+    }
+
+    @Test fun braveIsPrivateNotIncognito() {
+        chromium("com.brave.browser")
+        assertFalse(BrowserTabs.private(context)!!.incognito)
+    }
+
+    @Test fun incognitoTurnedOffOrAnotherBrowserMeansNoRow() {
+        chromium("com.android.chrome", incognitoOn = false)
+        assertNull(BrowserTabs.private(context))
+    }
+
+    @Test fun aBrowserWithNoWayInMeansNoRow() {
         activity("company.thebrowser.arc", "company.thebrowser.arc.Main", web())
-        assertEquals(emptySet<String>(), rows())
+        assertNull(BrowserTabs.private(context))
     }
 }

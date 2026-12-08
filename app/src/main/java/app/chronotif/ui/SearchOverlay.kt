@@ -25,8 +25,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import app.chronotif.BrowserTab
 import app.chronotif.BrowserTabs
+import app.chronotif.PrivateTab
 import app.chronotif.CalendarEvent
 import app.chronotif.Contact
 import app.chronotif.ClockActions
@@ -48,7 +48,6 @@ import app.chronotif.core.Definitions
 import app.chronotif.core.Money
 import app.chronotif.core.Numbers
 import app.chronotif.core.PersonalMatch
-import app.chronotif.core.TabMatch
 import app.chronotif.core.TypedNumber
 import app.chronotif.core.Usage
 import app.chronotif.core.WebQuery
@@ -56,8 +55,8 @@ import app.chronotif.core.WebQuery
 /**
  * Search (ADR 0008, ADR 0023, ADR 0026, ADR 0038), laid over the panel, the lock-screen view or its own
  * window. Before typing: the apps that notified most recently. Typing: an answer (math, units, time
- * in a place, a timer or alarm, a `define …`), Tab rows, apps, contacts or a typed number, Settings pages,
- * calendar events, Files, a bare word's Definition and, last, the web with the hand-off rows. It
+ * in a place, a timer or alarm, a `define …`), apps, contacts or a typed number, Settings pages,
+ * calendar events, Files, a bare word's Definition and, last, the web row, the private row and the hand-off rows. It
  * never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
  * lock screen it unlocks first; copying an answer, setting a timer or alarm and reading a
  * Definition don't. Contacts, events and Files show while locked, unless the lock screen hides
@@ -94,7 +93,7 @@ class SearchOverlay private constructor(
     private val suggestionsBlock = LinearLayout(context)
     private val suggestionsRow = LinearLayout(context)
     private val resultsScroll = ScrollView(context)
-    /** Answer, Tab rows, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
+    /** Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
     private val results = LinearLayout(context)
     private val numbers = Numbers(context.resources.configuration.locales[0])
     private val spacer = View(context)
@@ -105,8 +104,8 @@ class SearchOverlay private constructor(
     private var appKeys: List<AppKey> = emptyList()
     private var contactKeys: List<ContactKey> = emptyList()
     private var eventKeys: List<EventKey> = emptyList()
-    /** What each installed browser lets Search open as a Tab row. Only read and written on [lane]. */
-    private var browserTabs: List<BrowserTab> = emptyList()
+    /** The default browser's private tab, under the web row; null when it has none other apps can open. */
+    private var privateTab: PrivateTab? = null
     /** The latest query handed to [lane]; a match for an older one is dropped. */
     @Volatile private var asked = 0
     /** What's on screen now, for "Show more" and Go. */
@@ -135,8 +134,6 @@ class SearchOverlay private constructor(
     /** What matched one query, found on [lane]. */
     private class Found(
         val query: String,
-        /** Tab rows, with the browser each opens in. */
-        val tabs: List<Pair<BrowserTab, Launchable>>,
         val apps: List<Launchable>,
         val people: List<Contact>,
         val pages: List<SettingsPages.Page>,
@@ -254,8 +251,11 @@ class SearchOverlay private constructor(
         val app = context.applicationContext
         // Settings pages are looked up before the first letter, not on it.
         lane.run { runCatching { SettingsPages.prepare(app) } }
-        // Which browsers take which Tab row is asked of the package manager once per opening.
-        lane.run { browserTabs = runCatching { BrowserTabs.find(app) }.getOrDefault(emptyList()) }
+        // The default browser can change between openings, so it's asked once per opening.
+        lane.run({ runCatching { BrowserTabs.private(app) }.getOrNull() }) { tab ->
+            privateTab = tab
+            if (tab != null && shown != null) refreshWhenShown()
+        }
         loadApps()
         PersonalData.contacts(context) { list ->
             if (list.isEmpty()) return@contacts
@@ -315,12 +315,6 @@ class SearchOverlay private constructor(
     private fun find(c: Context, query: String, ask: Int): Found? {
         val folded = AppMatch.fold(query)
         val matched = AppMatch.rank(appKeys, folded) { it.key }.map { it.app }
-        val tabs = TabMatch.ask(query)?.let { t ->
-            browserTabs.filter { it.kind in t.kinds }.mapNotNull { tab ->
-                val browser = appKeys.firstOrNull { it.app.mine && it.app.component.packageName == tab.pkg }?.app
-                browser?.takeIf { t.names(it.label) }?.let { tab to it }
-            }.sortedWith(compareBy({ !it.first.isDefault }, { AppMatch.fold(it.second.label) }, { it.first.kind }))
-        }.orEmpty()
         if (ask != asked) return null
         // While locked, contacts, events and Files show unless the lock screen hides content.
         val hidePersonal = locked(c) && app.chronotif.LockPolicy.hidesContent(c) &&
@@ -339,7 +333,7 @@ class SearchOverlay private constructor(
         // A dictionary entry is nobody's, so it shows while locked whatever the lock screen hides.
         val define = Definitions.ask(query)
         val definition = define?.let { Dictionary.lookup(c, it.word) }
-        return Found(query, tabs, matched, people, pages, upcoming, files, hidePersonal, define, definition)
+        return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition)
     }
 
     /** Lays out what [find] matched, under the answer and over the web row. */
@@ -371,8 +365,6 @@ class SearchOverlay private constructor(
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
             }
         }
-        // Asked for by name ("incognito"), a Tab row comes before the browser's own app row.
-        if (found.tabs.isNotEmpty()) results.addView(card(null, found.tabs.map { (t, b) -> tabRow(t, b) }), cardLp())
         // A short query can match hundreds of apps: a few show, and "Show more" adds the next ones.
         val apps = found.apps
         if (apps.isNotEmpty()) {
@@ -403,7 +395,7 @@ class SearchOverlay private constructor(
         val bare = found.definition?.takeIf { found.ask?.explicit == false }
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
-        results.addView(card(null, listOf(webRow(query)) + handoffRows(query)), cardLp())
+        results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
         resultsScroll.scrollTo(0, 0)
     }
 
@@ -906,23 +898,33 @@ class SearchOverlay private constructor(
         }
     }
 
-    /** A Tab row: a new tab or a new private tab in [browser], with its icon. */
-    private fun tabRow(tab: BrowserTab, browser: Launchable): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        val icon = ImageView(context)
-        Launchables.icon(context, browser) { icon.setImageDrawable(RoundedIcon(it)) }
-        addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-        val label = when {
-            tab.kind == TabMatch.Kind.NEW -> R.string.search_new_tab
-            tab.incognito -> R.string.search_new_incognito_tab
-            else -> R.string.search_new_private_tab
+    /**
+     * Under the web row, the same search or address in the default browser's private tab (ADR 0038).
+     * A browser that takes no address opens an empty private tab, and the row says so.
+     */
+    private fun privateRow(query: String): View? {
+        val tab = privateTab ?: return null
+        val browser = apps.firstOrNull { it.mine && it.component.packageName == tab.pkg } ?: return null
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.pressable(0, 0f, pal.ripple)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            val icon = ImageView(context)
+            Launchables.icon(context, browser) { icon.setImageDrawable(RoundedIcon(it)) }
+            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+            val q = query.trim()
+            val label = when {
+                !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label)
+                !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label)
+                WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
+                else -> context.getString(R.string.search_web_private, q)
+            }
+            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
+            setOnClickListener {
+                launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) { tab.open(host.context, webUrl(query)) }
+            }
         }
-        addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = context.getString(label, browser.label) },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { launchIf(Usage.Count.SEARCH_HANDOFF, browser.label) { tab.open(host.context) } }
     }
 
     private fun eventRow(e: CalendarEvent): View {
@@ -999,9 +1001,14 @@ class SearchOverlay private constructor(
         setOnClickListener { openWeb(query) }
     }
 
-    private fun openWeb(query: String) {
+    /** An address as typed, anything else searched with the chosen engine. */
+    private fun webUrl(query: String): String {
         val engine = WebQuery.Engine.entries.getOrElse(Prefs.searchEngine) { WebQuery.Engine.GOOGLE }
-        val url = if (WebQuery.isAddress(query)) WebQuery.address(query) else WebQuery.search(engine, query)
+        return if (WebQuery.isAddress(query)) WebQuery.address(query) else WebQuery.search(engine, query)
+    }
+
+    private fun openWeb(query: String) {
+        val url = webUrl(query)
         launch(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
             runCatching {
                 host.context.startActivity(

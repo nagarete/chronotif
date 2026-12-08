@@ -1,6 +1,14 @@
 # Opening a browser's new tab or private tab from another app
 
-Asked in Feedback: "allow shortcuts in search like chrome new tab and new incognito tab shortcuts." These are the long-press shortcuts on the browser's icon. This note records what an ordinary app such as Chronotif can do about them. It was checked on 2026-12-08 against Chromium `main`, Firefox for Android (Fenix) `main`, and a phone with Chrome 158, Brave 1.100, Firefox 161 and Arc installed. ADR 0038 is the decision built on it.
+Asked in Feedback: "allow shortcuts in search like chrome new tab and new incognito tab shortcuts." These are the long-press shortcuts on the browser's icon. This note records what an ordinary app such as Chronotif can do about them. It covers a new tab, an empty private tab, and a private tab that opens a given search or address. It was checked on 2026-12-08 against Chromium `main`, Firefox for Android (Fenix) `main`, and a Xiaomi 17T Pro (HyperOS 4, Android 17) with Chrome 158, Brave 1.100, Firefox 161 (the default browser) and Arc installed. ADR 0038 is the decision built on it.
+
+## Summary
+
+| Browser | New tab with a link | Private tab with a link | Empty private tab |
+|---|---|---|---|
+| Chrome | Yes, any `VIEW` intent | No | Yes, `OPEN_PRIVATE_TAB` |
+| Brave | Yes, any `VIEW` intent | No | Yes, `OPEN_PRIVATE_TAB` |
+| Firefox | Yes, any `VIEW` intent | Yes, `private_browsing_mode` extra | Yes in source, `OPEN_PRIVATE_TAB` action via alias (not tried) |
 
 ## Launcher shortcuts can't be listed or started
 
@@ -14,7 +22,11 @@ The shortcuts on a long-pressed icon come from `ShortcutManager`. Only the defau
 
 **A blank new tab: not reachable. The search box is.** Chrome's own "New tab" shortcut opens the New Tab Page with a trusted intent (`createTrustedOpenNewTabIntent(context, false)`), which another app can't forge. The NTP's `chrome-native://` address is also refused from untrusted callers (`isUrlUnsafe`). `Browser.EXTRA_CREATE_NEW_TAB` on a `VIEW` intent does open a new tab (`getTabOpenType`), but only for a web address, never the NTP. What any app can open is Chrome's search box. Its `SearchActivity` is exported for `android.intent.action.WEB_SEARCH`. With no query it shows the address bar with the keyboard up, and what's typed there opens in a new tab (`SearchActivity.openChromeBrowser`) ([SearchActivity.java](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/android/java/src/org/chromium/chrome/browser/searchwidget/SearchActivity.java), [SearchActivityUtils.java](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/android/java/src/org/chromium/chrome/browser/searchwidget/SearchActivityUtils.java)). Chrome's home-screen search widget opens the same box. Brave ships the same activity.
 
-**Incognito Custom Tabs** (`EXTRA_ENABLE_EPHEMERAL_BROWSING` and friends) open a private page inside the calling app, not a tab in the browser, so they don't answer the request.
+**A link into Incognito: not possible.** `IncognitoTabLauncher` ignores the intent's data and always opens the Incognito New Tab Page. Its filter declares no data, so an intent carrying an address doesn't even match it, and on the phone `am start -a …OPEN_PRIVATE_TAB -d https://…` did nothing. The `EXTRA_OPEN_NEW_INCOGNITO_TAB` extra is dropped, as above. On the phone, `VIEW` with that extra opened Chrome in a normal window, with no `FLAG_SECURE`. Brave behaved the same, and its build also showed Android's *set as default browser* dialog.
+
+**Incognito Custom Tabs** would carry a link, but `IncognitoCustomTabIntentDataProvider.isValidIncognitoIntent` accepts a third-party caller only while `kCCTIncognitoAvailableToThirdParty` is on. It's `FEATURE_DISABLED_BY_DEFAULT` in [chrome_feature_list.cc](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/flags/android/chrome_feature_list.cc). Otherwise the caller must be Google-signed (`isTrustedCustomTab`). They would also open inside the calling app, not as a tab in the browser.
+
+**A new tab with a link: the plain `VIEW` intent already does it.** `IntentHandler.getTabOpenType` returns `OPEN_NEW_TAB` when the intent has no `Browser.EXTRA_APPLICATION_ID`, which Search's web row doesn't set.
 
 **While locked**, Chrome can ignore intents (`ChromeFeatureList.sBlockIntentsWhileLocked` in `shouldIgnoreIntentUrl`). Chronotif asks to unlock before opening anything, so this doesn't apply.
 
@@ -22,16 +34,19 @@ The shortcuts on a long-pressed icon come from `ShortcutManager`. Only the defau
 
 Firefox's "New tab" and "New private tab" shortcuts send the actions `org.mozilla.fenix.OPEN_TAB` and `org.mozilla.fenix.OPEN_PRIVATE_TAB`. `IntentReceiverActivity` handles them through `NewTabShortcutIntentProcessor`, which opens the search bar in a new normal or private tab (or the homepage, if *Homepage as new tab* is on), and it doesn't check who sent them ([NewTabShortcutIntentProcessor.kt](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/shortcut/NewTabShortcutIntentProcessor.kt), [IntentReceiverActivity.kt](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/IntentReceiverActivity.kt)).
 
-No intent filter declares those actions, and Android 13 blocks an explicit intent that matches none of the target component's filters ([Android 13 behaviour changes](https://developer.android.com/about/versions/13/behavior-changes-13#intent-filters)). So sending them straight to `IntentReceiverActivity`, which has `VIEW` filters, would be blocked. That rule skips components with no intent filters at all. Firefox keeps `org.mozilla.gecko.BrowserApp`, an exported `activity-alias` of `IntentReceiverActivity` from the old Fennec days, with no filters ([AndroidManifest.xml](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/AndroidManifest.xml)). Explicit intents with either action go through that alias. The alias resolves in Firefox 161 on the test phone.
+**A link in a private tab: works.** `IntentReceiverActivity.processIntent` reads the `private_browsing_mode` extra (`HomeActivity.PRIVATE_BROWSING_MODE`) from any intent and, when it's true, hands the intent to `privateIntentProcessor`. That is a `TabIntentProcessor` with `isPrivate = true`, which opens a `VIEW` link in a private tab ([IntentProcessors.kt](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/IntentProcessors.kt), [TabIntentProcessor.kt](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/android-components/components/feature/intent/src/main/java/mozilla/components/feature/intent/processing/TabIntentProcessor.kt)). An explicit `VIEW` intent for an `https` address matches the activity's own filter, so Android 13's filter rule doesn't block it. Without the extra, a `VIEW` link opens in a new tab, or switches to the tab already showing that page (`selectOrAddTab`).
+
+No intent filter declares the new-tab actions, and Android 13 blocks an explicit intent that matches none of the target component's filters ([Android 13 behaviour changes](https://developer.android.com/about/versions/13/behavior-changes-13#intent-filters)). So sending them straight to `IntentReceiverActivity`, which has `VIEW` filters, would be blocked. That rule skips components with no intent filters at all. Firefox keeps `org.mozilla.gecko.BrowserApp`, an exported `activity-alias` of `IntentReceiverActivity` from the old Fennec days, with no filters ([AndroidManifest.xml](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/AndroidManifest.xml)). Explicit intents with either action could go through that alias, which resolves in Firefox 161 on the test phone. Chronotif doesn't need it, since the extra above carries the link.
 
 ## Not checked
 
-Samsung Internet, Edge, Opera, DuckDuckGo and Vivaldi weren't checked one by one. Any Chromium browser that keeps `IncognitoTabLauncher` or `SearchActivity` gets the matching row, as Brave does, and any Fenix build (Beta, Nightly, forks) with the alias gets Firefox's. A browser with neither gets no row. Arc (`company.thebrowser.arc`) has neither.
+Samsung Internet, Edge, Opera, DuckDuckGo and Vivaldi weren't checked one by one. As the default browser, any Chromium browser that keeps `IncognitoTabLauncher` gets the empty private tab, as Brave does. Any Fenix build (Beta, Nightly, forks) whose link receiver is `org.mozilla.fenix.IntentReceiverActivity` gets the private search. A browser with neither gets no row. Arc (`company.thebrowser.arc`) has neither.
 
-## Still to confirm on a phone
+## Checked on the phone
 
-The test phone was locked during this research, so none of the rows were opened. Before release, check on a phone:
+Each private tab was told apart from a normal one by `FLAG_SECURE` on the browser's window (`dumpsys window windows`). Firefox, Chrome and Brave all set it in private mode by default, and not otherwise.
 
-- Chrome: *New Incognito tab* opens an Incognito tab, and *New tab* opens the search box, where typing an address opens it in a new tab.
-- Brave: both rows, the same way.
-- Firefox: both rows open a new tab through the alias, which confirms Android 13's filter rule lets it through.
+- Firefox, `VIEW https://www.google.com/search?q=newjeans` to `IntentReceiverActivity` with `--ez private_browsing_mode true`: private tab with the search, secure. The same without the extra: normal tab, not secure.
+- Chrome and Brave, `OPEN_PRIVATE_TAB` with no data: `ChromeTabbedActivity` in front, secure. With `-d https://…`: nothing opened. `VIEW` with `EXTRA_OPEN_NEW_INCOGNITO_TAB`: normal window, not secure.
+- Through Chronotif's debug build: Search for `newjeans` showed *Search “newjeans” in a private tab* under the web row. Tapping it started `VIEW https://www.google.com/…` with extras for `org.mozilla.firefox/org.mozilla.fenix.IntentReceiverActivity` and opened a secure Firefox window. The web row opened a normal one. `wikipedia.org` opened in a private tab.
+- Not checked on the phone: the Chrome-as-default row through Chronotif, since that would mean changing the phone's default browser, and the lock-screen unlock prompt.
