@@ -4,6 +4,7 @@
     "headline": "Settings take the colour you pick for the panel.",
     "notes": [
       "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours.",
+      "Sleep from the edge handle now locks the phone at once when the status-bar swipe is on, so the fingerprint sensor unlocks it straight away. On some phones, such as TCL's, it needed a press of the power button first.",
       "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
     ]
   },
