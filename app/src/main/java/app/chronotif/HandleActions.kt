@@ -24,7 +24,7 @@ object HandleActions {
 
     /**
      * With the status-bar swipe's accessibility service already on, Sleep locks the phone as the
-     * power button does (ADR 0038): the screen goes off at once and the fingerprint sensor stays
+     * power button does (ADR 0039): the screen goes off at once and the fingerprint sensor stays
      * armed. Waiting out the screen timeout instead leaves some phones, such as TCL's, asleep but
      * not yet locked, and their sensor then ignores a finger until a button press wakes them.
      * Without the service, Sleep blacks out and lets Android time out (ADR 0014).
