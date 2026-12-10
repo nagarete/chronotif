@@ -1287,25 +1287,56 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Where the lock-screen view's clock rests and how big it is (ADR 0036), over a preview that follows. */
+    /**
+     * Which parts of the Clock face show (ADR 0046), and where the lock-screen view's clock rests
+     * and how big it is (ADR 0036), over a preview that follows.
+     */
     private fun lockClock() {
         val preview = LockClockPreview(this)
+        lateinit var position: View
+        lateinit var size: View
+        // Position places whatever part shows; Size only sizes the time. Each keeps its value while greyed out.
+        fun grey() {
+            available(position, Prefs.lockShowTime || Prefs.lockShowDate)
+            available(size, Prefs.lockShowTime)
+        }
         group(R.string.lock_clock) {
+            toggle(R.string.lock_show_time, R.string.lock_show_time_desc, { Prefs.lockShowTime }) {
+                Prefs.lockShowTime = it
+                preview.refresh()
+                grey()
+            }
+            toggle(R.string.lock_show_date, null, { Prefs.lockShowDate }) {
+                Prefs.lockShowDate = it
+                preview.refresh()
+                grey()
+            }
             item(null, content = FrameLayout(this).apply {
                 addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
             })
-            slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
+            position = slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
                 label = { lockClockPositionLabel(it * LockClock.POSITION_STEP) }) {
                 Prefs.lockClockPosition = it * LockClock.POSITION_STEP
                 preview.refresh()
             }
-            slider(R.string.lock_clock_size, LockClock.SIZE_MAX - LockClock.SIZE_MIN, Prefs.lockClockSize - LockClock.SIZE_MIN,
+            size = slider(R.string.lock_clock_size, LockClock.SIZE_MAX - LockClock.SIZE_MIN, Prefs.lockClockSize - LockClock.SIZE_MIN,
                 label = { getString(R.string.lock_clock_size, LockClock.SIZE_MIN + it) }) {
                 Prefs.lockClockSize = LockClock.SIZE_MIN + it
                 preview.refresh()
             }
             item(null, getString(R.string.lock_clock_desc))
         }
+        grey()
+    }
+
+    /** Greys out a slider row whose setting has nothing to change right now, or brings it back. */
+    private fun available(row: View, on: Boolean) {
+        fun set(v: View) {
+            v.isEnabled = on
+            if (v is ViewGroup) for (i in 0 until v.childCount) set(v.getChildAt(i))
+        }
+        set(row)
+        row.alpha = if (on) 1f else 0.38f
     }
 
     private fun lockClockPositionLabel(position: Int) =
@@ -2071,6 +2102,8 @@ class SetupActivity : Activity() {
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
+            R.string.lock_show_time -> onOff(Prefs.lockShowTime)
+            R.string.lock_show_date -> onOff(Prefs.lockShowDate)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
             R.string.search_suggestions_switch -> onOff(Prefs.searchSuggestions)
             R.string.search_engine -> engines.getOrNull(Prefs.searchEngine)?.let(::getString)

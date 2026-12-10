@@ -647,6 +647,48 @@ class NotificationBehaviorTest {
         }
     }
 
+    private fun LockActivity.shownClocks() = views(window.decorView).filterIsInstance<TextClock>().filter { it.isShown }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun withTimeAndDateHiddenNoClockShowsAndThePileStaysAtTheBottom() {
+        Prefs.markChecked(1000)
+        plain("Lunch?", 4000, 2, "example.chat")
+        val (pileAt, clockSpot) = withLockView { it.onScreenTop("Lunch?") to it.clockSpot() }
+        Prefs.lockShowTime = false
+        Prefs.lockShowDate = false
+        withLockView { activity ->
+            assertTrue("Neither the time nor the date shows", activity.shownClocks().isEmpty())
+            assertEquals("The Pile rests where it did", pileAt, activity.onScreenTop("Lunch?"))
+            activity.doubleTapAt(clockSpot.first, clockSpot.second)
+            assertTrue("Where the clock was is empty space", activity.isDark())
+            assertFalse(unlockAsked)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun withOnlyTheDateHiddenTheTimeTakesItsPlaceAndWithOnlyTheTimeHiddenTheDateShows() {
+        Prefs.markChecked(1000)
+        plain("Lunch?", 4000, 2, "example.chat")
+        val dateTop = withLockView { activity ->
+            val date = activity.shownClocks().minBy { it.textSize }
+            IntArray(2).also { date.getLocationOnScreen(it) }[1]
+        }
+        Prefs.lockShowDate = false
+        withLockView { activity ->
+            assertEquals("Only the time shows", 1, activity.shownClocks().size)
+            assertEquals("at the top, where the date was", dateTop, activity.clockSpan().first)
+        }
+        Prefs.lockShowDate = true
+        Prefs.lockShowTime = false
+        withLockView { activity ->
+            val shown = activity.shownClocks()
+            assertEquals("Only the date shows", 1, shown.size)
+            assertEquals(activity.resources.displayMetrics.scaledDensity * 18, shown.single().textSize, 0.5f)
+        }
+    }
+
     private fun song(title: String, playing: Boolean, id: Int = 9): Entry {
         val art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888)
             .apply { eraseColor(0xFF2E7D32.toInt()) }

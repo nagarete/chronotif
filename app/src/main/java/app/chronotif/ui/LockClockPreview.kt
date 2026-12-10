@@ -19,10 +19,10 @@ import app.chronotif.R
 import app.chronotif.core.LockClock
 
 /**
- * A small lock-screen view for *Settings → Lock screen*: the date and the clock over a stand-in
+ * A small lock-screen view for *Settings → Lock screen*: the Clock face over a stand-in
  * wallpaper, resting with nothing New (an "N earlier" line) above Tap to unlock, so the clock can
  * go as low as the slider takes it. It's placed by the same rule as the real view (ADR 0036)
- * and redrawn as Clock position and Clock size move. It's laid out at the screen's real size and
+ * and redrawn as Show time, Show date (ADR 0046), Clock position and Clock size change. It's laid out at the screen's real size and
  * drawn scaled down, so text and gaps keep the proportions they have when the phone is locked.
  * The real wallpaper isn't drawn: reading it needs a storage permission.
  */
@@ -49,7 +49,7 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
     private val clockBox = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        addView(date, Ui.lp(-2).apply { topMargin = dp(28) })
+        addView(date, Ui.lp(-2))
         addView(clock, Ui.lp(-2))
     }
     /** The "N earlier" line the view rests with when nothing is New. */
@@ -106,8 +106,9 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         refresh()
     }
 
-    /** Draws the current Clock position and Clock size. Cheap enough to run on every slider step. */
+    /** Draws the current Clock face, Clock position and Clock size. Cheap enough to run on every slider step. */
     fun refresh() {
+        showClockFace(clockBox, date, clock, Prefs.lockShowDate, Prefs.lockShowTime)
         clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, Prefs.lockClockSize.toFloat())
         // A new size lays the stage out again, which places the clock; a new position only moves it.
         if (!stage.isLayoutRequested) place()
@@ -142,3 +143,18 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         const val WIDTH_DP = 150
     }
 }
+
+/**
+ * Shows the parts of the Clock face that are on (ADR 0046), in the real view and the preview
+ * alike. Whichever part is on top keeps the gap under the status bar; with both off the box is
+ * gone, so it takes no room above the list and no taps.
+ */
+internal fun showClockFace(box: LinearLayout, date: View, clock: View, showDate: Boolean, showTime: Boolean) {
+    date.visibility = if (showDate) View.VISIBLE else View.GONE
+    clock.visibility = if (showTime) View.VISIBLE else View.GONE
+    box.visibility = if (showDate || showTime) View.VISIBLE else View.GONE
+    box.setPadding(0, box.dp(CLOCK_FACE_TOP_DP), 0, 0)
+}
+
+/** The gap between the status bar and the top of the Clock face. */
+private const val CLOCK_FACE_TOP_DP = 28

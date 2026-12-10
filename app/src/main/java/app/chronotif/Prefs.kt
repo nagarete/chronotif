@@ -624,6 +624,16 @@ object Prefs {
         get() = sp.getBoolean("lock_double_tap_sleep", true)
         set(v) = sp.edit().putBoolean("lock_double_tap_sleep", v).apply()
 
+    /** The lock-screen view shows the time, part of the Clock face (ADR 0046). */
+    var lockShowTime: Boolean
+        get() = sp.getBoolean("lock_show_time", true)
+        set(v) = sp.edit().putBoolean("lock_show_time", v).apply()
+
+    /** The lock-screen view shows the date, part of the Clock face (ADR 0046). */
+    var lockShowDate: Boolean
+        get() = sp.getBoolean("lock_show_date", true)
+        set(v) = sp.edit().putBoolean("lock_show_date", v).apply()
+
     /** How far down the lock-screen view's clock rests, 0 (top) to [LockClock.POSITION_MAX] (ADR 0036). */
     var lockClockPosition: Int
         get() = sp.getInt("lock_clock_position", LockClock.POSITION_DEFAULT).coerceIn(0, LockClock.POSITION_MAX)
