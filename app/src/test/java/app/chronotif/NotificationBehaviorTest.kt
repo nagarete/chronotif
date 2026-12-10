@@ -1528,7 +1528,7 @@ class NotificationBehaviorTest {
     }
 
     @Test
-    fun mediaPlayerShowsAtTopAndKeepsTitlesOffAPrivateLockScreen() {
+    fun mediaPlayerShowsFirstAndKeepsTitlesOffAPrivateLockScreen() {
         post(notification("hello"), id = 1)
         post(Notification.Builder(context, "media").setContentTitle("Secret song").setContentText("Artist")
             .setStyle(Notification.MediaStyle()).build(), 2000, id = 2)
@@ -1548,7 +1548,9 @@ class NotificationBehaviorTest {
 
             Prefs.lockHideContent = true
             val lock = list(onLock = true)
-            assertTrue(lock.getChildAt(0) is MediaPlayerView)
+            // On the lock screen the room under the clock comes first, so the player rests on the Pile.
+            assertFalse(lock.getChildAt(0) is MediaPlayerView)
+            assertTrue(lock.getChildAt(1) is MediaPlayerView)
             assertFalse(texts(lock).any { it.contains("Secret song") || it == "Artist" })
         } finally {
             controller.pause().stop().destroy()
