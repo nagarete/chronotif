@@ -10,6 +10,7 @@ The Panel lists notifications newest first. Cards that arrived since the user la
 - `panel-earlier` moves checked cards to `EARLIER` after the Panel closes and reopens.
 - `panel-app-stack` gathers one app's neighbouring Earlier cards within 30 minutes into an App stack.
 - `panel-clear` clears a section with its `Clear` chip.
+- `panel-header` shows the clock, date and gear at the top, each with a switch under Settings → Panel → Header; with all three off the header is gone.
 - `panel-empty` *(no step yet)* shows "No notifications" and "You're all caught up." with nothing posted.
 
 ## How to get to it (user POV)
@@ -32,6 +33,7 @@ Preconditions:
 - **New over Earlier.** With the Panel open, run `emu.sh post coffee "Your order is ready" "Coffee"`. The header group reads `"NEW 1, EARLIER"`, Coffee sits above Parcel and Maya. Save `03-arrival`.
 - **Handle entry.** Run `$AD back --settle`, `$AD home`, then `$AD swipe 1050 520 1050 900` (the handle's frame, see `edge-handle.md`). The Panel opens over the launcher under `"EARLIER"`: Coffee and Parcel, both from Shell and minutes apart, join one App stack (`"Coffee, now, …"` with a `"1 more"` chip), and Maya's Conversation stays its own stack. Save `04-handle`.
 - **Clear.** Run `$AD press 'text="Clear"'`. Only the header and the `"2 running"` pill stay, and `adb -s <serial> shell cmd notification list` no longer lists `com.android.shell`. Save `05-cleared`.
+- **Header.** In Settings → Panel, press the `"Header"` Tab chip, then the switch row `"Date"`. Weekday, year, short names and Date position leave the page. Open the Panel: the clock and the `"Open settings"` gear show, no date. Save `06-no-date`. Back in Header, turn off `"Clock"` and `"Settings button"`, and open the Panel: the first card sits right under the status bar. Save `07-no-header`. Turn the three back on.
 
 ## Gotchas
 

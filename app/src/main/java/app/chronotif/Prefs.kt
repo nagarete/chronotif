@@ -668,6 +668,11 @@ object Prefs {
         get() = sp.getInt("header_clock_size", 48).coerceIn(CLOCK_SIZE_MIN, CLOCK_SIZE_MAX)
         set(v) = sp.edit().putInt("header_clock_size", v.coerceIn(CLOCK_SIZE_MIN, CLOCK_SIZE_MAX)).apply()
 
+    /** The date line, hidden to give the cards its room (ADR 0044). */
+    var headerDate: Boolean
+        get() = sp.getBoolean("header_date", true)
+        set(v) = sp.edit().putBoolean("header_date", v).apply()
+
     /** The date beside the clock instead of under it. */
     var headerDateBeside: Boolean
         get() = sp.getBoolean("header_date_beside", false)
