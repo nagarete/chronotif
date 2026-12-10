@@ -135,6 +135,8 @@
         </tab>
         <tab title="@string/lock_clock">
             <group heading="@string/lock_clock">
+                <setting title="@string/lock_show_time" summary="@string/lock_show_time_desc" keywords="@string/settings_keywords_lock_show_time" />
+                <setting title="@string/lock_show_date" keywords="@string/settings_keywords_lock_show_date" />
                 <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
                 <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
             </group>

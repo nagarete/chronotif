@@ -280,6 +280,18 @@ class TutorialTest {
     }
 
     @Test
+    fun theLockScreenStandInKeepsTheTimeAndDateWhenTheyAreHidden() {
+        Prefs.lockShowTime = false
+        Prefs.lockShowDate = false
+        Tutorial.start(context, Tutorial.Part.LOCK_SCREEN)
+        val a = Robolectric.buildActivity(app.chronotif.ui.LockActivity::class.java,
+            app.chronotif.ui.LockActivity.practice(context)).setup().get()
+        idle(1_500)
+        val clocks = views(a.window.decorView).filterIsInstance<android.widget.TextClock>().filter { it.isShown }
+        assertEquals("Its clock step needs them", 2, clocks.size)
+    }
+
+    @Test
     fun theLockScreenStandInRunsUnlockedOnTheSamplesAndUnlocksNothing() {
         postReal("Real secret")
         val r = Tutorial.start(context, Tutorial.Part.LOCK_SCREEN)
