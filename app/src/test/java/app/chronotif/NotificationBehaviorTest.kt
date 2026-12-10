@@ -61,6 +61,7 @@ class NotificationBehaviorTest {
         // What's new keeps the notes and install time it read for the process; each test installs afresh.
         app.chronotif.ui.WhatsNewSheet.forget()
         LockSession.reset()
+        LockWake.screenOff()
         ranking = ReflectionHelpers.callConstructor(RankingMap::class.java,
             ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
         NotifStore.connect(emptyArray(), ranking)
@@ -1107,6 +1108,97 @@ class NotificationBehaviorTest {
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    /** The keyguard as a face or fingerprint unlock in the dark leaves it, with a PIN set. */
+    private fun phone(locked: Boolean) {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).apply {
+            setIsDeviceSecure(true)
+            setKeyguardLocked(locked)
+        }
+    }
+
+    private fun lockViewStarted(): Boolean {
+        val app = shadowOf(context as android.app.Application)
+        var started = false
+        while (true) {
+            val next = app.nextStartedActivity ?: break
+            if (next.component?.className == LockActivity::class.java.name) started = true
+        }
+        return started
+    }
+
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun withStayTheViewComesUpAfterFaceUnlockOpenedThePhoneWhileTheScreenWasOff() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        phone(locked = false)
+        LockWake.unlocked(context)
+        assertFalse("Not while the screen is still off", lockViewStarted())
+        after(300)
+        LockWake.screenOn(context)
+        assertTrue(lockViewStarted())
+    }
+
+    @Test
+    fun withStayTheViewComesUpWhenTheUnlockLandsJustAfterScreenOn() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        phone(locked = false)
+        LockWake.screenOn(context)
+        assertFalse(lockViewStarted())
+        after(400)
+        LockWake.unlocked(context)
+        assertTrue(lockViewStarted())
+    }
+
+    @Test
+    fun withoutStayAFaceUnlockInTheDarkBringsNothingUp() {
+        plain("Parcel", 2000, 1, "example.shop")
+        phone(locked = false)
+        LockWake.unlocked(context)
+        LockWake.screenOn(context)
+        assertFalse(lockViewStarted())
+    }
+
+    @Test
+    fun anUnlockLongAfterTheWakeBringsNothingUp() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        // The screen comes on over a phone already open (no keyguard), then an unlock seconds later.
+        phone(locked = false)
+        LockWake.screenOn(context)
+        after(app.chronotif.core.WakeUnlock.WINDOW_MS + 500)
+        LockWake.unlocked(context)
+        assertFalse(lockViewStarted())
+    }
+
+    @Test
+    fun aViewThatCameUpLockedIsntLaunchedAgainByTheUnlock() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        phone(locked = true)
+        LockWake.screenOn(context)
+        assertTrue("The usual way, while locked", lockViewStarted())
+        phone(locked = false)
+        after(300)
+        LockWake.unlocked(context)
+        assertFalse("No second launch", lockViewStarted())
+    }
+
+    @Test
+    fun withoutAScreenLockNothingComesUpAfterTheUnlock() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).apply {
+            setIsDeviceSecure(false)
+            setKeyguardLocked(false)
+        }
+        LockWake.unlocked(context)
+        LockWake.screenOn(context)
+        assertFalse("A swipe-only lock opens without face or fingerprint", lockViewStarted())
     }
 
     @Test

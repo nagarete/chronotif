@@ -11,8 +11,6 @@ import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
-import app.chronotif.ui.LockActivity
 
 /**
  * Bound by the system while notification access is granted; purely event-driven (no polling, timers, wakelocks or foreground service).
@@ -36,14 +34,14 @@ class ListenerService : NotificationListenerService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> if (LockPolicy.shouldShow(context)) showLockView()
+                Intent.ACTION_SCREEN_ON -> LockWake.screenOn(this@ListenerService)
                 Intent.ACTION_SCREEN_OFF -> {
+                    LockWake.screenOff()
                     LockSession.reset()
                     UsageData.flush()
                     Prefs.flushNotified()
                 }
-                // A lock-screen view staying up after the unlock checks New itself when it closes (ADR 0047).
-                Intent.ACTION_USER_PRESENT -> if (!LockSession.held) LockSession.unlocked()
+                Intent.ACTION_USER_PRESENT -> LockWake.unlocked(this@ListenerService)
             }
         }
     }
@@ -134,17 +132,5 @@ class ListenerService : NotificationListenerService() {
     /** The lock-screen view stays up over the unlocked phone, or has gone (ADR 0047). */
     fun lockViewOverUnlocked(up: Boolean) {
         handle?.underLockView = up
-    }
-
-    private fun showLockView() {
-        // Allowed from the background because the user granted "display over other apps".
-        try {
-            startActivity(
-                Intent(this, LockActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-            )
-        } catch (e: RuntimeException) {
-            Log.w("ListenerService", "Couldn't show the lock-screen view", e)
-        }
     }
 }

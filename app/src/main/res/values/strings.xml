@@ -650,7 +650,7 @@
     <string name="lock_new">When something is new</string>
     <string name="lock_any">Whenever there are notifications</string>
     <string name="lock_stay_unlocked">Stay after face or fingerprint unlock</string>
-    <string name="lock_stay_unlocked_desc">When face or fingerprint unlock opens the phone as the screen wakes, Chronotif stays up until you tap or swipe up, instead of going straight to your last app. Android doesn\'t say which one was used, so this covers both.</string>
+    <string name="lock_stay_unlocked_desc">When face or fingerprint unlock opens the phone as the screen wakes, Chronotif shows your notifications and stays until you tap or swipe up, instead of going straight to your last app. If the phone opens before Chronotif is up, your last app shows for a moment first. Fingerprint works the same way, because Android doesn\'t tell apps which one was used.</string>
     <string name="lock_privacy">Hide sensitive content</string>
     <string name="lock_privacy_desc">Always hide content on the lock screen. When off, Chronotif follows the system setting and each app\'s privacy choice. Replies and buttons that don\'t open an app work without unlocking, unless the app asks for it. Opening an app always requires unlocking. Hiding content also hides contacts, events and files in Search while locked.</string>
     <string name="lock_double_tap">Double-tap to sleep</string>

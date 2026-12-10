@@ -60,15 +60,25 @@ object LockPolicy {
         return secure && !systemAllowsPrivate(context)
     }
 
-    fun shouldShow(context: Context): Boolean {
+    /**
+     * Whether the lock-screen view comes up as the screen wakes. [afterUnlock]: face or fingerprint
+     * already opened the phone as it woke (see [LockWake]); then only with Stay after face or
+     * fingerprint unlock on and a secure lock, since nothing else unlocks that fast (ADR 0047).
+     */
+    fun shouldShow(context: Context, afterUnlock: Boolean = false): Boolean {
         val mode = Prefs.lockMode
-        val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val km = context.getSystemService(KeyguardManager::class.java)
+        val locked = km.isKeyguardLocked
         if (BuildConfig.DEBUG) {
             android.util.Log.d("Chronotif", "lock? enabled=${Prefs.enabled} mode=$mode connected=${NotifStore.connected} locked=$locked " +
-                "system=${systemShowsNotifications(context)} busy=${busy(context)} new=${NotifStore.newCount()}")
+                "afterUnlock=$afterUnlock system=${systemShowsNotifications(context)} busy=${busy(context)} new=${NotifStore.newCount()}")
         }
         if (!Prefs.enabled || mode == Prefs.LOCK_OFF || !NotifStore.connected) return false
-        if (!locked) return false
+        if (afterUnlock) {
+            if (!Prefs.lockStayUnlocked || !km.isDeviceSecure) return false
+        } else if (!locked) {
+            return false
+        }
         if (!systemShowsNotifications(context)) return false
         if (busy(context)) return false
 
@@ -132,6 +142,47 @@ object LockPolicy {
         Settings.Secure.getInt(context.contentResolver, name, default)
     } catch (_: Exception) {
         unreadable
+    }
+}
+
+/**
+ * Brings the lock-screen view up as the screen wakes, from the screen and unlock broadcasts
+ * [ListenerService] receives. With Stay after face or fingerprint unlock on, it also comes up
+ * right after face or fingerprint opened the phone as it woke, which on HyperOS usually happens
+ * while the screen is still off, before the usual check sees a locked phone (ADR 0047). The home
+ * screen or last app shows for a moment first; Android gives an app no earlier signal.
+ */
+object LockWake {
+    private val wake = app.chronotif.core.WakeUnlock()
+
+    fun screenOn(context: Context) {
+        val shown = LockPolicy.shouldShow(context)
+        if (shown) show(context)
+        if (wake.screenOn(android.os.SystemClock.elapsedRealtime(), shown)) showAfterUnlock(context)
+    }
+
+    fun screenOff() = wake.screenOff()
+
+    fun unlocked(context: Context) {
+        // A lock-screen view staying up after the unlock checks New itself when it closes.
+        if (!LockSession.held) LockSession.unlocked()
+        if (wake.unlocked(android.os.SystemClock.elapsedRealtime())) showAfterUnlock(context)
+    }
+
+    private fun showAfterUnlock(context: Context) {
+        if (LockPolicy.shouldShow(context, afterUnlock = true)) show(context)
+    }
+
+    private fun show(context: Context) {
+        // Allowed from the background because the user granted "display over other apps".
+        try {
+            context.startActivity(
+                android.content.Intent(context, app.chronotif.ui.LockActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            )
+        } catch (e: RuntimeException) {
+            android.util.Log.w("LockWake", "Couldn't show the lock-screen view", e)
+        }
     }
 }
 

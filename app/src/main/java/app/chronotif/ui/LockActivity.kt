@@ -288,8 +288,8 @@ class LockActivity : Activity(), NotifList.Host {
     override fun onResume() {
         super.onResume()
         if (!practice && !unlocking && !handingOff && !stayingUnlocked && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            // Unlocked by face or fingerprint as the screen woke, before this view had the
-            // screen-on unlock broadcast registered.
+            // Unlocked by face or fingerprint as the screen woke: before this view had the unlock
+            // broadcast registered, or before it was launched at all (LockWake).
             if (!mayStay) {
                 finish()
                 return
