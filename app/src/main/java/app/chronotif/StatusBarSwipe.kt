@@ -14,7 +14,10 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -36,6 +39,10 @@ import kotlin.math.abs
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
  * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
  *
+ * Android 16, and TCL's Android 15, take a downward swipe on the status bar for the system shade
+ * even so, and cancel the strip's touch; Chronotif then closes that shade and opens the panel
+ * (ADR 0042).
+ *
  * Shown only while Chronotif and this feature are on, overlays are allowed, the screen is on and
  * unlocked, in portrait, and none of Chronotif's own screens are open. Touches pass through while
  * the status bar is hidden (fullscreen apps), including while it is only revealed temporarily.
@@ -43,6 +50,10 @@ import kotlin.math.abs
 class StatusBarSwipe : AccessibilityService() {
     companion object {
         private const val TAG = "StatusBarSwipe"
+
+        /** How often, and for at most how long, a taken swipe's system shade is told to close (ADR 0042). */
+        private const val DISMISS_EVERY_MS = 100L
+        private const val DISMISS_FOR_MS = 1500L
 
         /** The connected service, or null when accessibility access is off or not yet bound. */
         var instance: StatusBarSwipe? = null
@@ -68,6 +79,9 @@ class StatusBarSwipe : AccessibilityService() {
     private var probe: View? = null
     private var barVisible = true
     private var receiverRegistered = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var dismissUntil = 0L
+    private var shadeSeen = false
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -245,7 +259,7 @@ class StatusBarSwipe : AccessibilityService() {
                 view = null
             }
         }
-        val v = SwipeView(this, ::open, ::pull, ::refresh)
+        val v = SwipeView(this, ::open, ::pull, ::refresh, ::taken)
         try {
             wm.addView(v, params)
             view = v
@@ -267,6 +281,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        handler.removeCallbacks(closeShadeThenOpen)
         hide()
         if (receiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -288,6 +303,48 @@ class StatusBarSwipe : AccessibilityService() {
         }
     }
 
+    /**
+     * The system cancelled the strip's swipe to open its own shade (ADR 0042): close that shade,
+     * then open the panel. A panel opened behind the shade doesn't get the focus back when the
+     * shade closes, so it waits. Back isn't used as in [dismissShade]: once the shade has closed,
+     * Back would reach the app underneath.
+     */
+    private fun taken() {
+        // allowed(), not eligible(): a pull's own panel is still sliding back. barVisible: a strip
+        // turned untouchable for a fullscreen app cancels its touch too.
+        if (Build.VERSION.SDK_INT < 31 || !barVisible || !allowed()) return
+        Log.i(TAG, "The system took the swipe; closing its shade for the panel")
+        shadeSeen = false
+        dismissUntil = SystemClock.uptimeMillis() + DISMISS_FOR_MS
+        handler.removeCallbacks(closeShadeThenOpen)
+        // Posted: the strip is still handling this touch, and opening the panel removes it.
+        handler.post(closeShadeThenOpen)
+    }
+
+    /**
+     * Android 16's SystemUI offers the dismiss action only while its shade is open, so it succeeding
+     * means the shade is still there: open, opening, or still under the finger, which can undo
+     * a close. Failing after it succeeded means it has closed. A system that always accepts the
+     * action, or never does, gets the panel when the time runs out.
+     */
+    private val closeShadeThenOpen = object : Runnable {
+        override fun run() {
+            if (Build.VERSION.SDK_INT < 31) return
+            val shadeOpen = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            if (shadeOpen) shadeSeen = true
+            if ((shadeSeen && !shadeOpen) || SystemClock.uptimeMillis() >= dismissUntil) {
+                if (!allowed()) return
+                try {
+                    Panel.open(this@StatusBarSwipe)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Couldn't open the panel", e)
+                }
+            } else {
+                handler.postDelayed(this, DISMISS_EVERY_MS)
+            }
+        }
+    }
+
     /** Starts a pull the panel follows; null if it can't, and the swipe then just opens it. */
     private fun pull(): Panel.Pull? {
         if (!eligible()) return null
@@ -302,7 +359,8 @@ class StatusBarSwipe : AccessibilityService() {
     /**
      * A tap opens the panel. A mostly downward single-finger swipe pulls it in under the finger,
      * like the system shade; letting go opens it or lets it slide back. Anything else does nothing.
-     * The window keeps the whole gesture, even once the panel is over it.
+     * The window keeps the whole gesture, even once the panel is over it, unless the system
+     * cancels it to open its own shade: then a pull slides back, and [onTaken] runs.
      */
     @SuppressLint("ViewConstructor")
     private class SwipeView(
@@ -310,6 +368,7 @@ class StatusBarSwipe : AccessibilityService() {
         private val onOpen: (View) -> Unit,
         private val onPull: () -> Panel.Pull?,
         private val onPullEnd: () -> Unit,
+        private val onTaken: () -> Unit,
     ) : View(context) {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
         private var downX = 0f
@@ -341,9 +400,15 @@ class StatusBarSwipe : AccessibilityService() {
                     velocity?.recycle()
                     velocity = VelocityTracker.obtain().also { it.addMovement(e) }
                 }
-                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_POINTER_DOWN -> {
                     tracking = false
                     letGo(e, cancelled = true)
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    val taken = swipeTaken(tracking, pull != null, e.rawX - downX, e.rawY - downY)
+                    tracking = false
+                    letGo(e, cancelled = true)
+                    if (taken) onTaken()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
@@ -392,3 +457,14 @@ class StatusBarSwipe : AccessibilityService() {
         }
     }
 }
+
+/**
+ * Whether a cancelled touch on the strip was a swipe the system took for its own shade
+ * (ADR 0042): already a pull, or still short of the touch slop but moving down more than
+ * sideways. A sideways start is the back gesture from the left edge taking it, and a touch that
+ * never moved is a palm or the screen turning off. Android cancels a window's touch when a system
+ * gesture claims it. Android 16 cancels the strip's swipe 70 to 130 px down, often after the pull
+ * has started; a TCL 50 Pro (Android 15) does it before the panel starts to follow.
+ */
+internal fun swipeTaken(tapOrPending: Boolean, pulling: Boolean, dx: Float, dy: Float): Boolean =
+    pulling || (tapOrPending && dy > 0f && dy >= abs(dx))

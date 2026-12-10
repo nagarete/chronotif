@@ -28,10 +28,11 @@ Each feature file has an H1 and a one-paragraph description, then exactly four H
 
 ## Features
 
-Proven end to end on chronotif36 on 2026-12-10: every Panel step. Also checked by hand that day: Search's handle tap and `= 36` answer, and the lock-screen view appearing on wake. The other recipes are written from the source and haven't been run yet; the first run that drives one fixes what it gets wrong. A sub-feature marked *(no step yet)* has no recipe step: write and run one before reporting it verified.
+Proven end to end on chronotif36 on 2026-12-10: every Panel step, and every Status-bar swipe step. Also checked by hand that day: Search's handle tap and `= 36` answer, and the lock-screen view appearing on wake. The other recipes are written from the source and haven't been run yet; the first run that drives one fixes what it gets wrong. A sub-feature marked *(no step yet)* has no recipe step: write and run one before reporting it verified.
 
 - [Panel](./panel.md): cards newest first, New and Earlier, Conversation stacks, Clear, reopening.
 - [Search](./search.md): opening from the handle, answers, the web row, app rows.
 - [Lock-screen view](./lock-screen.md): what shows when the screen wakes on the keyguard.
 - [Edge handle](./edge-handle.md): the handle's gestures, including Sleep.
 - [Settings](./settings.md): sections, Tabs, the settings search bar, the master switch.
+- [Status-bar swipe](./status-bar-swipe.md): the touch strip over the status bar, and the system shade it closes when Android takes the swipe.

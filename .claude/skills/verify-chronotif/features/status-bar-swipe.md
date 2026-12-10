@@ -1,0 +1,32 @@
+# Status-bar swipe
+
+A tap or downward swipe on the left half of the status bar opens the Panel, through the accessibility service's touch strip. Android 16, as on this AVD, takes a downward swipe there for its own shade and cancels the strip's touch; Chronotif then closes the system shade and opens the Panel (ADR 0042). The right half keeps the system shade.
+
+## Sub-features
+
+- `swipe-tap` opens the Panel at once from a tap on the left half.
+- `swipe-taken` opens the Panel after a downward swipe the system took: its shade shows for about half a second, closes, and the Panel slides in.
+- `swipe-right-half` leaves the right half to the system shade.
+- `swipe-not-taken` *(no step yet on the AVD)*: on a phone that doesn't take the swipe (HyperOS), the Panel follows the finger and opens on release. Android 16 always takes it here, so this needs the phone.
+
+## How to get to it (user POV)
+
+- Setup → *Status-bar swipe* → Grant, then turn on Chronotif's service in Android's Accessibility settings. *Use status-bar swipe* is on by default.
+
+## Driving it with agent-device
+
+Preconditions:
+
+- Baseline from `README.md`; `DIR=$(emu.sh evidence status-bar-swipe)`.
+- Turn the service on from adb, which is quicker than walking Android's Accessibility settings: `adb -s <serial> shell settings put secure enabled_accessibility_services app.chronotif.debug/app.chronotif.StatusBarSwipe`. `adb -s <serial> shell dumpsys window windows | grep "status bar swipe"` lists the strip.
+- Open an ordinary app, not Settings: Settings hides other apps' overlays, so the Panel can't show over it at all. `$AD open com.google.android.deskclock`.
+
+- **Taken swipe.** Run `$AD swipe 250 30 250 1400`. After about a second the snapshot lists the Panel's section header (`"NEW N"` or `"EARLIER"`), and `emu.sh logs` shows `The system took the swipe; closing its shade for the panel`. Save `01-swipe`.
+- **Tap.** Run `$AD back --settle`, then `$AD click 250 30`. The Panel opens at once, with no log line. Save `02-tap`.
+- **Right half.** Run `$AD back --settle`, then `$AD swipe 850 30 850 1400`. The system shade opens with Quick Settings tiles. Save `03-right-half`, then collapse it with `adb -s <serial> shell cmd statusbar collapse`.
+
+## Gotchas
+
+- `$AD swipe` takes exactly four numbers; a fifth (a duration) fails. For a timed drag use `$AD gesture pan x y dx dy ms`.
+- `agent-device record` saves nothing for this gesture. To see the system shade before the Panel, record with `adb -s <serial> shell screenrecord --time-limit 6 /sdcard/swipe.mp4` and pull it.
+- Set the accessibility setting back after the run (`settings delete secure enabled_accessibility_services`), or let `emu.sh cleanup` shut down the AVD, since `-no-snapshot-save` drops it.

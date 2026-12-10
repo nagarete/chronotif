@@ -190,6 +190,11 @@ lock-screen view is open, and when *Use status-bar swipe* or *Chronotif is on* i
 fullscreen app hides the status bar, touches pass through to the app. It covers the main display
 only.
 
+**Phones that take the swipe** (Android 16, and TCL's Android 15; not HyperOS): the system takes
+a downward swipe on the status bar for its own shade, even over Chronotif's touch area. Chronotif
+notices, closes that shade and then opens its panel, so the system shade shows for about half a
+second first. A tap on the status bar opens Chronotif directly.
+
 **Fullscreen apps** (videos, games): the status-bar swipe doesn't work there. When you swipe the
 status bar in temporarily, the system handles swipes on it itself, so they open the system shade.
 To open Chronotif in fullscreen, use the Quick Settings tile, or turn off the edge handle's

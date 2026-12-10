@@ -3,7 +3,8 @@
     "version": "0.3.5",
     "headline": "The edge handle stays where you put it when you turn the phone.",
     "notes": [
-      "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait."
+      "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait.",
+      "A swipe down on the status bar now opens Chronotif on Android 16 and on TCL phones, where the system took the swipe for its own shade. The system shade still shows for a moment, then closes, and Chronotif's panel comes in. A tap opens it directly, as before."
     ]
   },
   "stable": [
