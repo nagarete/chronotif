@@ -1,0 +1,41 @@
+# Panel
+
+The Panel lists notifications newest first. Cards that arrived since the user last checked sit under New; after the Panel closes they move to Earlier. A Conversation's messages share one stack.
+
+## Sub-features
+
+- `panel-open` opens the Panel from each entry point.
+- `panel-new` shows unseen cards under `NEW  N`, newest first.
+- `panel-stack` shows a Conversation as one card with a count badge and an `N more` chip.
+- `panel-earlier` moves checked cards to `EARLIER` after the Panel closes and reopens.
+- `panel-app-stack` gathers one app's neighbouring Earlier cards within 30 minutes into an App stack.
+- `panel-clear` clears a section with its `Clear` chip.
+- `panel-empty` *(no step yet)* shows "No notifications" and "You're all caught up." with nothing posted.
+
+## How to get to it (user POV)
+
+- Settings → Panel → General → "Open panel now".
+- Swipe down on the edge handle (right edge, about 22% down the screen).
+- The "Chronotif debug" Quick Settings tile.
+- The "Chronotif panel" launcher shortcut (the `app.chronotif.action.OPEN_PANEL` action).
+
+## Driving it with agent-device
+
+Preconditions:
+
+- Baseline from `README.md`; `DIR=$(emu.sh evidence panel)`.
+
+- **Post.** Run `emu.sh chat maya "Maya Chen" "Maya Chen:Are you still coming tonight?" "Maya Chen:I saved you a seat"`, then `emu.sh post parcel "Your parcel is out for delivery" "Parcel update"`. Each prints `posted …`.
+- **Reach Settings → Panel.** Run `$AD snapshot -i`. If it lists `"Open panel now"`, the Panel page is already showing. Otherwise press `"Sections"`, then the drawer row `[group] "Panel"` by its ref, and check the next snapshot lists `"Open panel now"` with the drawer closed (`$AD back --settle` closes a drawer left open).
+- **Open from Settings.** Run `$AD press 'text="Open panel now"'`. The snapshot shows `"NEW 2"`, then `"Parcel update, now, …"` above `"Maya Chen, now, I saved you a seat"`, and a `"1 more"` chip. Save `01-new` (snapshot and screenshot).
+- **Earlier.** Run `$AD back --settle`, then `$AD press 'text="Open panel now"'`. The header reads `"EARLIER"` with a `"Clear"` chip, and the same two cards keep their order. Save `02-earlier`.
+- **New over Earlier.** With the Panel open, run `emu.sh post coffee "Your order is ready" "Coffee"`. The header group reads `"NEW 1, EARLIER"`, Coffee sits above Parcel and Maya. Save `03-arrival`.
+- **Handle entry.** Run `$AD back --settle`, `$AD home`, then `$AD swipe 1050 520 1050 900` (the handle's frame, see `edge-handle.md`). The Panel opens over the launcher under `"EARLIER"`: Coffee and Parcel, both from Shell and minutes apart, join one App stack (`"Coffee, now, …"` with a `"1 more"` chip), and Maya's Conversation stays its own stack. Save `04-handle`.
+- **Clear.** Run `$AD press 'text="Clear"'`. Only the header and the `"2 running"` pill stay, and `adb -s <serial> shell cmd notification list` no longer lists `com.android.shell`. Save `05-cleared`.
+
+## Gotchas
+
+- Settings opens on the last section used. Pressing `text="Panel"` while the drawer is open can hit the page title behind it and leave the drawer open, and the next tap then lands on the drawer. Check the snapshot after each Settings step.
+- The Panel is an overlay window, so agent-device reports "A system surface … covers the app"; the snapshot still lists the Panel's nodes. After Clear it can also report that the tap "escaped the app" to the launcher, because the launcher is the activity underneath. Trust the snapshot and screenshot.
+- New depends on when the Panel last closed. Post, then open; opening first marks everything already present as checked.
+- Every card `emu.sh` posts comes from the one app Shell, so any two of them in Earlier within 30 minutes form an App stack. To show several apps' cards side by side, use the demo apps in `website/video/poster/` (`website/video/README.md`).
