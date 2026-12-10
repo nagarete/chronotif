@@ -330,6 +330,7 @@
     <string name="settings_keywords_handle_opacity">transparent transparency see through faint fade alpha</string>
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
+    <string name="settings_keywords_header_date">day month hide room space</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
     <string name="animation_speed">Animation speed</string>
     <string name="animation_speed_desc">How quickly the panel, Search and Settings move. Android\'s animation scale in Developer options applies on top.</string>
@@ -434,10 +435,11 @@
     <string name="handle_position">Position</string>
     <string name="handle_landscape">Hide in landscape</string>
     <string name="header_title">Header</string>
-    <string name="header_desc">The clock and date at the top of the panel. Tap the clock to open your alarms, the date to open your calendar, or the gear to open your phone\'s settings. 12/24-hour time and the date\'s order follow your phone\'s settings.</string>
+    <string name="header_desc">The clock and date at the top of the panel. Tap the clock to open your alarms, the date to open your calendar, or the gear to open your phone\'s settings. 12/24-hour time and the date\'s order follow your phone\'s settings. Turn off the clock, the date and the gear to give your notifications the whole screen.</string>
     <string name="header_clock">Clock</string>
     <string name="header_clock_size">Clock size: %1$d</string>
-    <string name="header_date_position">Date</string>
+    <string name="header_date">Date</string>
+    <string name="header_date_position">Date position</string>
     <string name="header_date_under">Under the clock</string>
     <string name="header_date_beside">Beside the clock</string>
     <string name="header_date_align">Line up with the clock</string>

@@ -34,6 +34,7 @@ import kotlin.math.min
  * they say (12/24h, the locale's date order); the settings decide what shows, where and how big
  * (ADR 0005). Tapping the clock opens the alarms, the date opens the calendar and the gear opens
  * Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
+ * With the clock, the date and the gear all off, the header is gone and the cards start at the top (ADR 0044).
  */
 internal object PanelHeader {
 
@@ -41,6 +42,10 @@ internal object PanelHeader {
     fun fill(header: LinearLayout, host: NotifList.Host) {
         val ctx = header.context
         header.removeAllViews()
+        // Nothing left to show: the header's padding goes too, so the cards take its room (ADR 0044).
+        val empty = !Prefs.headerClock && !Prefs.headerDate && !Prefs.headerSettings
+        header.visibility = if (empty) View.GONE else View.VISIBLE
+        if (empty) return
         // The clock and date sit at the start and the gear at the end. Space between them isn't
         // a tap target, so a tap there still closes the panel.
         val start = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -54,17 +59,19 @@ internal object PanelHeader {
                 tapTarget(host, R.string.header_open_settings) { listOf(settingsIntent()) }
             }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { gravity = Gravity.TOP })
         }
-        val date = date(ctx).apply {
+        val date = if (!Prefs.headerDate) null else date(ctx).apply {
             tapTarget(host, R.string.header_open_calendar) { listOf(calendarIntent(System.currentTimeMillis())) }
         }
-        if (!Prefs.headerClock) {
-            start.addView(date, Ui.lp(-2))
-            return
-        }
-        val clock = clock(ctx, Prefs.headerClockSize.toFloat()).apply {
+        val clock = if (!Prefs.headerClock) null else clock(ctx, Prefs.headerClockSize.toFloat()).apply {
             tapTarget(host, R.string.header_open_alarms) { alarmsIntents(ctx) }
         }
-        start.addView(ClockDateRow(ctx, clock, date, Prefs.headerDateBeside, Prefs.headerDateAlign))
+        when {
+            clock != null && date != null ->
+                start.addView(ClockDateRow(ctx, clock, date, Prefs.headerDateBeside, Prefs.headerDateAlign))
+            // Wrapped, so only the clock's or the date's own width is a tap target.
+            clock != null -> start.addView(clock, Ui.lp(-2))
+            date != null -> start.addView(date, Ui.lp(-2))
+        }
     }
 
     fun settingsIntent() = Intent(Settings.ACTION_SETTINGS)

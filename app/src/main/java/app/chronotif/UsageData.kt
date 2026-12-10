@@ -403,6 +403,7 @@ object UsageData {
         "has_google_lens" to GoogleLens.installed(app),
         "set_header_clock" to Prefs.headerClock,
         "set_header_clock_size" to Prefs.headerClockSize,
+        "set_header_date" to Prefs.headerDate,
         "set_header_date_beside" to Prefs.headerDateBeside,
         "set_header_date_align" to Prefs.headerDateAlign,
         "set_header_weekday" to Prefs.headerWeekday,
