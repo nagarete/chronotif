@@ -63,7 +63,7 @@ Proof drives the real user path: the button, the handle, the tile. `am start` on
 
 - **Phone-only.** These stay on the user's HyperOS phone (Poco, 17T Pro), because the emulator runs stock Android:
   - the listener reconnect after `adb install` (`cmd notification disallow_listener` then `allow_listener`), which MIUI/HyperOS needs and the emulator doesn't show;
-  - system bars and gesture navigation: HyperOS status and navigation bars, Back over home, the HyperOS Sidebar, the status-bar swipe;
+  - system bars and gesture navigation: HyperOS status and navigation bars, Back over home, the HyperOS Sidebar, the status-bar swipe as HyperOS routes it (the AVD's Android 16 always takes the swipe, see `features/status-bar-swipe.md`);
   - other OEM behaviour: the fingerprint sensor position (Fit), Xiaomi permissions, HyperOS Settings search.
 - The AVD has PIN `1234`, so `isDeviceSecure` is true and the lock-screen view hides message text. The PIN also blocks app launch after every boot; `emu.sh unlock` handles it.
 - `svc power stayon true` keeps the screen on, so Sleep's black page never times out on its own during a run.
