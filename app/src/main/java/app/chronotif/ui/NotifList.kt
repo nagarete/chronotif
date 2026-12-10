@@ -126,8 +126,15 @@ class NotifList(
         get() = (featuredId?.let { views[it] } as? MediaPlayerView)?.takeIf { it.parent === container }
     private var featuredId: String? = null
 
-    /** The row [gap] sizes; the rows after it are the list the Pile unfolds into. */
+    /**
+     * The row [gap] sizes. On the lock screen it comes first; after it the [live] rows rest on the
+     * Pile, and the rows after those are the list the Pile unfolds into.
+     */
     val spacer: View? get() = views["sp"]?.takeIf { it.parent === container }
+
+    /** Calls, the artwork's room and Media players, in list order: whole at rest, never folded. */
+    val live: List<View> get() = liveIds.mapNotNull { id -> views[id]?.takeIf { it.parent === container } }
+    private var liveIds: List<String> = emptyList()
 
     /**
      * The Pile's card: Priority's newest card or stack, else New's newest card or Conversation stack, or
@@ -286,7 +293,11 @@ class NotifList(
             if (!onLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
         }
 
+        // On the lock screen, the room under the clock comes first, so calls and players rest down
+        // on the Pile, within reach of the thumb, and the clock keeps the top (ADR 0043).
+        if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
         // Live state first, like the system shade: calls, then media players.
+        val liveFrom = rows.size
         s.calls.forEach { card(it, CardView.Style.FULL) }
         featuredId = null
         if (onLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
@@ -294,8 +305,7 @@ class NotifList(
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
         s.media.forEach { player(it) }
-        // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
-        if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
+        liveIds = rows.subList(liveFrom, rows.size).map { it.id }
 
         // A conversation that lists its messages is split by message: those since its split (the
         // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack

@@ -31,14 +31,15 @@ import app.chronotif.core.LockClock
  * in for what's folded. Scrolling up unfolds the rest under the finger over [UNFOLD_DP], so
  * nothing is rebuilt mid-gesture. The clock stays put until the list reaches it, then is pushed
  * up and fades. It rests where Clock position puts it, or higher when what rests under it needs
- * the room, and at the top while the artwork shows (ADR 0036).
+ * the room, and at the top while the artwork shows (ADR 0036). Calls and Media players rest whole
+ * just above the Pile, and the room under the clock is above them (ADR 0043).
  *
  * Tapping the Pile's card opens that card in place, and the rest stays folded under it. An opened
  * card too tall for the room under the clock rests scrolled by the difference ([restAt]), so it
  * pushes the clock up as the unfold does, and scrolling back down shows its top.
  *
- * With a Media player that has artwork, the artwork rests large between the clock and the player,
- * and the Pile sits under the player (ADR 0012). Scrolling up shrinks it into the player's
+ * With a Media player that has artwork, the artwork rests large above the player, and the Pile
+ * sits under the player (ADR 0012). Scrolling up shrinks it into the player's
  * thumbnail as the list moves, and a blurred copy stands in for the wallpaper behind everything.
  */
 class LockPile(
@@ -165,6 +166,8 @@ class LockPile(
     private val card = ArrayList<View>()
     private val inCard = HashSet<View>()
     private val after = ArrayList<View>()
+    /** Calls and players between the clock's room and the Pile: they rest whole and don't fold. */
+    private val live = ArrayList<View>()
     /** Where the card's last row is in [after], or -1: the rows past it are clipped under it. */
     private var below = -1
     /** The [NotifList.placed] that [card] and [after] were worked out for. */
@@ -176,11 +179,16 @@ class LockPile(
         card.clear()
         inCard.clear()
         after.clear()
+        live.clear()
         val sp = list.spacer
         if (sp != null) {
             card.addAll(list.pile)
             inCard.addAll(card)
-            for (i in listBox.indexOfChild(sp) + 1 until listBox.childCount) after += listBox.getChildAt(i)
+            live.addAll(list.live)
+            for (i in listBox.indexOfChild(sp) + 1 until listBox.childCount) {
+                val v = listBox.getChildAt(i)
+                if (v !in live) after += v
+            }
         }
         below = card.lastOrNull()?.let(after::indexOf) ?: -1
         moved.retainAll { it.parent === listBox }
@@ -212,16 +220,18 @@ class LockPile(
         var gap = list.gap
         var art = 0
         val sp = list.spacer
-        if (featured != null && artwork != null && sp != null) {
-            // The room left between the clock and what rests at the bottom: the Pile, or the
-            // player itself when there's nothing to unfold. The artwork takes it, up to the width.
-            val target = if (first == null) stage.height - ctx.dp(24) else stage.height - decoHeight() - ctx.dp(8)
-            val at = listBox.top + when {
-                first == null -> sp.top
-                top != null -> first.bottom
-                else -> first.top
-            }
-            val free = target - at + list.artRoom + (if (first == null) 0 else list.gap)
+        // What rests at the bottom: the Pile, or with nothing to unfold the last call or player.
+        val lastLive = live.lastOrNull { it.height > 0 }
+        val target = if (first == null) stage.height - ctx.dp(24) else stage.height - decoHeight() - ctx.dp(8)
+        val at = listBox.top + when {
+            top != null -> top.bottom
+            first != null -> first.top
+            lastLive != null -> lastLive.bottom
+            else -> 0
+        }
+        if (featured != null && artwork != null && sp != null && (first != null || lastLive != null)) {
+            // The room left under the clock, above the player. The artwork takes it, up to the width.
+            val free = target - at + list.artRoom + list.gap
             val iw = artwork.intrinsicWidth.takeIf { it > 0 } ?: 1
             val ih = artwork.intrinsicHeight.takeIf { it > 0 } ?: 1
             val aspect = (iw.toFloat() / ih).coerceIn(1f, 2f)
@@ -231,16 +241,10 @@ class LockPile(
                 artH = h
                 artW = (h * aspect).toInt()
                 art = h + ctx.dp(ART_ABOVE_DP + ART_BELOW_DP)
-                gap = if (first == null) 0 else free - art
+                gap = free - art
             }
         }
-        if (art == 0) {
-            gap = if (first == null) 0 else {
-                val target = stage.height - decoHeight() - ctx.dp(8)
-                val at = listBox.top + (if (top != null) first.bottom else first.top)
-                list.gap + list.artRoom + target - at
-            }
-        }
+        if (art == 0) gap = if (first == null && lastLive == null) 0 else list.gap + list.artRoom + target - at
         // An opened card taller than the room rests scrolled by what doesn't fit.
         val rest = if (top != null && list.pileOpened) maxOf(0, -gap) else 0
         gap = maxOf(0, gap)
