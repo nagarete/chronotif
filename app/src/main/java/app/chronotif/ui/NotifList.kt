@@ -566,7 +566,8 @@ class NotifList(
         rows += Row("as:$stackId", { StackView(ctx, this) }) { v ->
             v as StackView
             v.bind(stack.size)
-            v.card.showCount(0)
+            // Cards, not messages: a one-message chat in the stack counts once, as in the "N earlier" pill (ADR 0048).
+            v.card.showCount(stack.size)
             v.card.tapOverride = {
                 openStacks += stackId
                 render()

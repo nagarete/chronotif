@@ -361,7 +361,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         cb.onSendReply(e, id, replyIndex, text)
     }
 
-    /** The message count on a collapsed Conversation stack's avatar; 0 hides it. */
+    /** A collapsed stack's count on its icon or Avatar: a Conversation stack's messages, an App stack's cards. 0 hides it. */
     fun showCount(n: Int) = iconBox.showCount(n)
 
     /** "+n" on the thumbnail: a collapsed stack's other photos. Reset by every [bind]. */
@@ -408,7 +408,7 @@ class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
     }
 }
 
-/** An app icon, or for a conversation its Avatar badged with the app icon; optionally a message count. */
+/** An app icon, or for a conversation its Avatar badged with the app icon; optionally a collapsed stack's count. */
 @SuppressLint("ViewConstructor")
 class AvatarView(context: Context) : FrameLayout(context) {
     private val pal = Palette(context)
