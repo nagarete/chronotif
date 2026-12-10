@@ -83,8 +83,12 @@ One continuous period from the display waking until it sleeps. Chronotif and the
 Double-tapping empty space on the lock-screen view puts the display to sleep, ending the Wake session, as double-tapping the stock lock screen does on phones that offer it. Like the display timing out, it is not a check.
 _Avoid_: Double-tap to lock (the phone is already locked), screen off
 
+**Clock face**:
+The date and the time together at the top of the lock-screen view. *Show time* and *Show date* in *Settings → Lock screen → Clock* hide either or both (ADR 0046); with both hidden the Clock face takes no room and the list starts under the status bar.
+_Avoid_: Clock widget, lock clock
+
 **Clock position**:
-How far down the lock-screen view's clock rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock rises to clear the Pile, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
+How far down the lock-screen view's Clock face rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock rises to clear the Pile, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
 _Avoid_: Clock style, clock layout
 
 **Lock-screen shortcut**:

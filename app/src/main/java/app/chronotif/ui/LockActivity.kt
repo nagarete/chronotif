@@ -45,7 +45,7 @@ import app.chronotif.core.FingerprintSpot
 import kotlin.math.abs
 
 /**
- * Shown over the (still locked) keyguard when the screen turns on. It rests with the clock big
+ * Shown over the (still locked) keyguard when the screen turns on. It rests with the clock big, unless Show time and Show date hide it (ADR 0046),
  * and New as a Pile at the bottom (ADR 0011), and a Media player's artwork large between them (ADR 0012); scrolling up unfolds the list, New then Earlier,
  * and a tap on the Pile's card opens that card in place (ADR 0018, [LockPile]). Content follows the
  * lock-screen privacy rules. Replies and background buttons work while locked; anything that opens
@@ -122,9 +122,11 @@ class LockActivity : Activity(), NotifList.Host {
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(date, Ui.lp(-2).apply { topMargin = dp(28) })
+            addView(date, Ui.lp(-2))
             addView(clock, Ui.lp(-2))
         }
+        // The Tutorial's stand-in keeps the whole Clock face: one of its steps taps the clock or the date.
+        showClockFace(clockBox, date, clock, showDate = practice || Prefs.lockShowDate, showTime = practice || Prefs.lockShowTime)
         // As in the Panel header: the clock opens the alarms and the date the calendar, after the unlock.
         with(PanelHeader) {
             clock.tapTarget(this@LockActivity, R.string.header_open_alarms) { alarmsIntents(this@LockActivity) }
