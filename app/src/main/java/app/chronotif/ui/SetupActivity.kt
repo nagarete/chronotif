@@ -533,7 +533,6 @@ class SetupActivity : Activity() {
     private val looks = listOf(
         Prefs.LOOK_FROSTED to R.string.fill_frosted,
         Prefs.LOOK_SOLID to R.string.fill_solid,
-        Prefs.LOOK_COUNT to R.string.style_count_short,
     )
     private val usualColours = listOf(
         Prefs.COLOUR_GREY to R.string.colour_grey,
@@ -1125,8 +1124,8 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * Greys out a setting that the Card finish has set aside, leaving its note readable so it
-     * can say why.
+     * Greys out a setting that another choice has set aside (the Card finish, the handle's
+     * Shape), leaving its note readable so it can say why.
      */
     private fun unavailable(row: View) {
         fun off(v: View) {
@@ -1179,15 +1178,24 @@ class SetupActivity : Activity() {
             }
             tiles(R.string.handle_shape, shapes.map { (name, shape) -> getString(name) to { EdgeHandle.preview(this, shape) } },
                 columns = 3, selected = shapes.indexOfFirst { it.second == Prefs.handleShape }) {
+                val wasLine = Prefs.handleShape == Prefs.SHAPE_LINE
                 Prefs.handleShape = shapes[it].second
                 applyHandle()
+                // Style and Show count grey out on the thin line, and come back off it.
+                if (wasLine != (Prefs.handleShape == Prefs.SHAPE_LINE)) reshow()
             }
+            // The thin line is too thin for a count or the bold style, so it takes neither.
+            val line = Prefs.handleShape == Prefs.SHAPE_LINE
             segmented(R.string.handle_fill, looks.map { getString(it.second) }, looks.indexOfFirst { it.first == Prefs.handleLook },
-                note = getString(R.string.fill_count_desc)) {
+                note = if (line) getString(R.string.handle_line_plain) else null) {
                 Prefs.handleLook = looks[it].first
                 applyHandle()
                 reshow()
-            }
+            }.also { if (line) unavailable(it) }
+            toggle(R.string.handle_count, R.string.handle_count_desc, { Prefs.handleCount }) {
+                Prefs.handleCount = it
+                applyHandle()
+            }.also { if (line) unavailable(it.parent.parent as View) }
             // The handle follows the slider live; the shape previews catch up when it's let go.
             slider(R.string.handle_opacity, (Prefs.HANDLE_OPACITY_MAX - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
                 (Prefs.handleOpacity - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
@@ -2055,6 +2063,7 @@ class SetupActivity : Activity() {
             R.string.handle_side -> getString(if (Prefs.handleRight) R.string.side_right else R.string.side_left)
             R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
             R.string.handle_fill -> picked(looks, Prefs.handleLook)
+            R.string.handle_count -> onOff(Prefs.handleCount)
             R.string.handle_colour -> picked(usualColours, Prefs.handleColour)
             R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)

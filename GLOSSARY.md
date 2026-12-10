@@ -151,6 +151,14 @@ _Avoid_: panel shortcut, trampoline
 A small handle on the side of the screen, in a shape, style and opacity the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
 _Avoid_: Edge bar, sidebar, handle strip
 
+**Handle style**:
+How heavily the edge handle is drawn: Subtle or Bold. The thin line has neither (ADR 0045).
+_Avoid_: Fill, width, look
+
+**Handle count**:
+The number of New notifications drawn on the edge handle when *Show count* is on, in either Handle style. It is always the New count, never Earlier (ADR 0045).
+_Avoid_: Badge, With count
+
 **Handle gesture**:
 One of the ways to touch the edge handle that the user can give an action: tap, double-tap, hold, swipe down, swipe up or swipe inward.
 _Avoid_: Trigger, binding, shortcut

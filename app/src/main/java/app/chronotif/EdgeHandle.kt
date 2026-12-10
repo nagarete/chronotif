@@ -134,6 +134,7 @@ class EdgeHandle(service: Context) {
             val handle = HandleView(context, { _, _ -> }, { _, _ -> }, preview = true).apply {
                 this.shape = shape
                 look = Prefs.handleLook
+                showCount = Prefs.handleCount
                 idle = idleColour()
                 lit = newColour(context)
                 alpha = Prefs.handleOpacity / 100f
@@ -200,6 +201,7 @@ class EdgeHandle(service: Context) {
         v.lit = newColour(ctx)
         v.shape = Prefs.handleShape
         v.look = Prefs.handleLook
+        v.showCount = Prefs.handleCount
         v.rest = Prefs.handleOpacity / 100f
         v.newCount = NotifStore.newCount()
         layout()
@@ -290,6 +292,14 @@ class EdgeHandle(service: Context) {
                     invalidate()
                 }
             }
+        /** Shows the New count, in either [look]: see [Prefs.handleCount]. */
+        var showCount = false
+            set(v) {
+                if (field != v) {
+                    field = v
+                    invalidate()
+                }
+            }
         /** The opacity at rest, 0 to 1: see [Prefs.handleOpacity]. */
         var rest = 1f
             set(v) {
@@ -329,6 +339,8 @@ class EdgeHandle(service: Context) {
 
         /** Lit while anything is New, unless the New colour is set to stay unchanged. */
         private val on get() = newCount > 0 && lit != null
+        /** The New count is drawn: Show count is on and anything is New. */
+        private val counting get() = showCount && newCount > 0
         /** The colour to draw in right now, as RGB. */
         private val hue get() = if (on) lit!! else idle
         /** White text on the count badge, black on a light one. */
@@ -357,12 +369,16 @@ class EdgeHandle(service: Context) {
             val r = context.dp(10).toFloat()
             if (right) tab.set(0f, 0f, w + r, h) else tab.set(-r, 0f, w, h)
             canvas.drawRoundRect(tab, r, r, fill)
-            if (solid) return
-            val edge = if (right) 0.5f else w - 0.5f
-            canvas.drawLine(edge, r, edge, h - r, line)
             val cx = w / 2
             val cy = h / 2
-            if (look == Prefs.LOOK_COUNT && newCount > 0) {
+            if (solid) {
+                // The solid tab is its own badge: the number sits straight on it.
+                if (counting) drawCount(canvas, cx, cy, badgeText)
+                return
+            }
+            val edge = if (right) 0.5f else w - 0.5f
+            canvas.drawLine(edge, r, edge, h - r, line)
+            if (counting) {
                 fill.color = tint(hue, 255)
                 canvas.drawCircle(cx, cy, context.dp(9).toFloat(), fill)
                 drawCount(canvas, cx, cy, badgeText)
@@ -378,8 +394,8 @@ class EdgeHandle(service: Context) {
         /**
          * A ring and a dot in the handle's colour, with nothing drawn around them: the rest of
          * the square takes touches but stays clear, so it hides less of what's under it. Lit while
-         * anything is New, the bold style thicker. Subtle with count puts the number inside the
-         * ring instead of the dot.
+         * anything is New, the bold style thicker. With Show count on, the number takes the dot's
+         * place inside the ring.
          */
         private fun drawButton(canvas: Canvas) {
             val solid = look == Prefs.LOOK_SOLID
@@ -395,7 +411,7 @@ class EdgeHandle(service: Context) {
             line.strokeWidth = stroke
             line.color = tint(hue, if (on) 255 else 0xD9)
             canvas.drawCircle(c, c, r, line)
-            if (look == Prefs.LOOK_COUNT && newCount > 0) {
+            if (counting) {
                 drawCount(canvas, c, c, tint(hue, 255))
                 return
             }
@@ -406,7 +422,7 @@ class EdgeHandle(service: Context) {
             canvas.drawCircle(c, c, dot, fill)
         }
 
-        /** A slim line, lit while anything is New. */
+        /** A slim line, lit while anything is New. Too thin for a count or the bold style, it takes neither. */
         private fun drawLine(canvas: Canvas) {
             val w = context.dp(if (on) 5 else 4).toFloat()
             val h = height * 0.62f
@@ -423,7 +439,7 @@ class EdgeHandle(service: Context) {
 
         /**
          * Circles and half circles are only a border, so what's behind shows through: lit while
-         * anything is New, the bold style thicker. Subtle with count puts the number inside.
+         * anything is New, the bold style thicker. With Show count on, the number sits inside.
          * A half circle is a circle centred on the screen edge, its other half off screen.
          */
         private fun drawRing(canvas: Canvas) {
@@ -440,7 +456,7 @@ class EdgeHandle(service: Context) {
             line.strokeWidth = stroke
             line.color = tint(hue, if (on) 255 else if (solid) 0xF2 else 0xD9)
             canvas.drawCircle(c, cy, r, line)
-            if (look == Prefs.LOOK_COUNT && newCount > 0) {
+            if (counting) {
                 val tx = if (!half) c else if (right) width * 0.6f else width * 0.4f
                 drawCount(canvas, tx, cy, tint(hue, 255))
             }
