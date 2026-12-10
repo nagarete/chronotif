@@ -257,4 +257,25 @@ class SettingsSearchTest {
         o.field.setText("zzzz")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.settings_search_none, "zzzz")))
     }
+
+    @Test fun `Show count is its own switch beside Style, set aside on the thin line`() {
+        val root = openSection(R.string.handle_enabled)
+        tabChips(root)[1].performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val count = all(root).first { it.tag == R.string.handle_count && it.isShown }
+        assertTrue(count.isEnabled)
+        count.performClick()
+        assertTrue("Picked with Subtle, and Bold can have it too (ADR 0045)", Prefs.handleCount)
+
+        Prefs.handleShape = Prefs.SHAPE_LINE
+        val line = openSection(R.string.handle_enabled)
+        assertTrue(all(line).any { it.tag == R.string.handle_count && it.isShown && !it.isEnabled })
+        assertTrue(all(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
+    }
+
+    @Test fun `badge finds Show count`() {
+        val o = open()
+        o.field.setText("badge")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.handle_count)))
+    }
 }

@@ -86,6 +86,35 @@ class NewInstallDefaultsTest {
     }
 
     @Test
+    fun aNewInstallsHandleIsSubtleWithoutTheCount() {
+        Prefs.init(context)
+        assertEquals(Prefs.LOOK_FROSTED, Prefs.handleLook)
+        assertFalse(Prefs.handleCount)
+    }
+
+    @Test
+    fun subtleWithCountBecomesSubtleWithShowCountOn() {
+        // Saved before ADR 0045, when the count was a third style.
+        saved.edit().putInt("handle_look", 2).commit()
+        Prefs.init(context)
+        assertEquals(Prefs.LOOK_FROSTED, Prefs.handleLook)
+        assertTrue(Prefs.handleCount)
+        // Bold with count is now possible, and stays as picked.
+        Prefs.handleLook = Prefs.LOOK_SOLID
+        Prefs.init(context)
+        assertEquals(Prefs.LOOK_SOLID, Prefs.handleLook)
+        assertTrue(Prefs.handleCount)
+    }
+
+    @Test
+    fun boldStaysBoldWithoutTheCount() {
+        saved.edit().putInt("handle_look", Prefs.LOOK_SOLID).commit()
+        Prefs.init(context)
+        assertEquals(Prefs.LOOK_SOLID, Prefs.handleLook)
+        assertFalse(Prefs.handleCount)
+    }
+
+    @Test
     fun handleOpacityStaysWithinItsRange() {
         Prefs.init(context)
         Prefs.handleOpacity = 3

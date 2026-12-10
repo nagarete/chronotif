@@ -281,7 +281,6 @@
     <string name="support_ask_title">Enjoying Chronotif?</string>
     <string name="support_ask_later">Not now</string>
     <string name="support_ask_go">Support</string>
-    <string name="style_count_short">With count</string>
     <string name="perm_listener">Notification access</string>
     <string name="perm_listener_desc">Read, open, dismiss and act on notifications.</string>
     <string name="perm_overlay">Display over other apps</string>
@@ -326,7 +325,8 @@
     <string name="settings_keywords_handle_enabled">handle tab button</string>
     <string name="settings_keywords_handle_colour">color</string>
     <string name="settings_keywords_handle_new_colour">color light glow</string>
-    <string name="settings_keywords_handle_fill">count number frosted solid</string>
+    <string name="settings_keywords_handle_fill">subtle bold thin thick width frosted solid</string>
+    <string name="settings_keywords_handle_count">count number badge new how many</string>
     <string name="settings_keywords_handle_opacity">transparent transparency see through faint fade alpha</string>
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
@@ -417,8 +417,9 @@
     <string name="handle_fill">Style</string>
     <string name="fill_frosted">Subtle</string>
     <string name="fill_solid">Bold</string>
-    <string name="fill_count">Subtle with count</string>
-    <string name="fill_count_desc">With count, the handle shows how many notifications are new, to anyone who can see your screen.</string>
+    <string name="handle_count">Show count</string>
+    <string name="handle_count_desc">The handle shows how many notifications are new, to anyone who can see your screen.</string>
+    <string name="handle_line_plain">The thin line is too thin for a count or the Bold style.</string>
     <string name="handle_colour">Usual colour</string>
     <string name="colour_grey">Grey</string>
     <string name="colour_white">White</string>
