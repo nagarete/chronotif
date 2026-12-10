@@ -156,11 +156,13 @@ function ago(state, t) {
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-function card(state, p, extra = "") {
+function card(state, p, extra = "", cards = 1) {
   const app = APPS[p.item.app];
   const body = p.msgs ? p.msgs.at(-1).body : p.item.body;
-  // A collapsed Conversation stack carries its message count on the icon, as the app does on the Avatar.
-  const count = p.msgs?.length > 1 ? `<span class="d-count">${p.msgs.length}</span>` : "";
+  // A collapsed stack carries its count on the icon, as the app does on the Avatar: a Conversation
+  // stack's messages, or an App stack's cards (ADR 0048).
+  const n = cards > 1 ? cards : (p.msgs?.length ?? 0);
+  const count = n > 1 ? `<span class="d-count">${n}</span>` : "";
   return `
     <div class="d-card ${extra}" data-vt="card-${p.key}">
       <span class="d-icon" data-bg="${app.color}" aria-hidden="true">${app.glyph}${count}</span>
@@ -207,7 +209,7 @@ const moreMessages = (n) => `and ${n} more message${n === 1 ? "" : "s"}`;
 // An app stack or a single card or chat, in Priority (cls "d-stack--new", shown in full) or Earlier ("d-receded").
 function stackItem(state, stack, cls) {
   const top = stack[0];
-  const c = card(state, top);
+  const c = card(state, top, "", stack.length);
   if (stack.length > 1) {
     const more = stack.length - 1;
     return stacked(c, stack.length, `and ${more} more from ${APPS[top.item.app].name}`, cls);

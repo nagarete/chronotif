@@ -1800,6 +1800,60 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** One mail as Gmail posts it: a child of the account's group, under an InboxStyle summary. */
+    private fun mail(from: String, subject: String, summary: Boolean = false) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(from).setContentText(subject)
+        .setGroup("maya.chen@example.com").setGroupSummary(summary)
+        .apply { if (summary) setStyle(Notification.InboxStyle().addLine("$from $subject")) }
+        .build()
+
+    /** One SMS as Google Messages posts it: its own MessagingStyle conversation with a single message. */
+    private fun sms(from: String, text: String, time: Long) = Notification.Builder(context, "sms")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setCategory(Notification.CATEGORY_MESSAGE)
+        .setStyle(Notification.MessagingStyle(me).setConversationTitle(from)
+            .addMessage(text, time, Person.Builder().setName(from).setKey(from).build()))
+        .build()
+
+    @Test
+    fun aCollapsedAppStackCountsItsCards() {
+        val minute = 60_000L
+        val base = 100 * minute
+        post(mail("Leo Martin", "Lunch on Friday"), time = base - 4 * minute, id = 1, pkg = "example.mail")
+        post(mail("Maya Chen", "Trip photos"), time = base - 3 * minute, id = 2, pkg = "example.mail")
+        post(mail("Leo Martin", "Re: Lunch"), time = base - 2 * minute, id = 3, pkg = "example.mail")
+        post(mail("Leo Martin", "Re: Lunch", summary = true), time = base - 2 * minute, id = 4, pkg = "example.mail")
+        // One-message chats from different senders: each is one card in the stack, not a Conversation stack.
+        post(sms("Maya Chen", "On my way", base - minute), time = base - minute, id = 5, pkg = "example.sms")
+        post(sms("Leo Martin", "Your code is 4821", base), time = base, id = 6, pkg = "example.sms")
+        Prefs.markChecked(base + 1)
+        withPanelList { list, container ->
+            list.render()
+            val stacks = views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
+            assertEquals(2, stacks.size)
+            assertTrue("The SMS stack counts its two chats", shownTexts(stacks[0]).contains("2"))
+            assertTrue("The mail stack counts its mails, not the summary", shownTexts(stacks[1]).contains("3"))
+
+            // Opened, its cards carry no count.
+            stacks[1].card.performClick()
+            assertTrue(shownTexts(container).none { it == "3" })
+        }
+    }
+
+    @Test
+    fun aPriorityAppStackOnThePileCountsItsCards() {
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.mail"), app.chronotif.core.Level.PRIORITY)
+        post(mail("Maya Chen", "Trip photos"), time = 2000, id = 1, pkg = "example.mail")
+        post(mail("Leo Martin", "Lunch on Friday"), time = 3000, id = 2, pkg = "example.mail")
+        withLockView { activity ->
+            val shown = seen(activity.window.decorView)
+            assertTrue(shown.toString(), shown.contains("Lunch on Friday") && shown.contains("2"))
+        }
+    }
+
     @Test
     fun aConversationWithEveryMessageHiddenIsNotNew() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
