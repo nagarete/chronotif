@@ -3,6 +3,7 @@
 package app.chronotif
 
 import android.annotation.SuppressLint
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -13,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -65,6 +67,20 @@ class EdgeHandle(service: Context) {
     private var barHidden = false
 
     private val onChange: () -> Unit = { view?.newCount = NotifStore.newCount() }
+
+    /** Lays the handle out again for a rotation or another screen size, once [ctx] has the new configuration. */
+    private val onConfig = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) = update()
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
+
+    // From Android 12 the window context hears of a rotation itself, after the service does: read
+    // in the service's callback, ctx still has the old orientation and screen height. Android 11
+    // tells only the application.
+    private val configSource: Context =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ctx else service.applicationContext
 
     companion object {
         /** How long a let-go handle stays at full strength, then how long it takes to fade back, in ms. */
@@ -154,12 +170,14 @@ class EdgeHandle(service: Context) {
                 return
             }
             NotifStore.addListener(onChange)
+            configSource.registerComponentCallbacks(onConfig)
         }
         update()
     }
 
     fun hide() {
         NotifStore.removeListener(onChange)
+        configSource.unregisterComponentCallbacks(onConfig)
         view?.animate()?.cancel()
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         view = null

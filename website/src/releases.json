@@ -1,4 +1,11 @@
 {
+  "next": {
+    "version": "0.3.5",
+    "headline": "The edge handle stays where you put it when you turn the phone.",
+    "notes": [
+      "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait."
+    ]
+  },
   "stable": [
     {
       "version": "0.3.4",

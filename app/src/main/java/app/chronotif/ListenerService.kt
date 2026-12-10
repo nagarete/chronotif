@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.Configuration
 import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -118,11 +117,6 @@ class ListenerService : NotificationListenerService() {
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
         NotifStore.rank(rankingMap)
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        handle?.update()
     }
 
     /** Applies the current edge-handle settings. Called again from setup when they change. */

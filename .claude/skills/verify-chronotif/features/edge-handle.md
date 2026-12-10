@@ -10,6 +10,7 @@ The edge handle is a small tab on the screen edge that opens Chronotif from any 
 - `handle-swipe-in` runs Swipe inward's action (Search).
 - `handle-hold` runs Hold's action (Sleep: a black page that lets the screen time out).
 - `handle-move` moves the handle by hold-and-drag; it snaps to the nearer side. *(no step yet)*
+- `handle-rotate` keeps the handle's height through a turn to landscape and back, and hides it in landscape while Placement → Hide in landscape is on (the default).
 - `handle-look` changes Shape, Style, Side and Opacity from the Look and Placement Tabs. *(no step yet beyond Shape)*
 
 ## How to get to it (user POV)
@@ -27,6 +28,7 @@ Preconditions:
 - **Tap.** Run `$AD home`, then `$AD press 1050 568`. Search opens (`[text-field] "Search" [focused]`). Back out.
 - **Swipe down.** Run `$AD swipe 1050 520 1050 900`. The Panel opens.
 - **Hold.** Run `$AD press 1050 568 --hold-ms 800`. `dumpsys activity activities | grep topResumedActivity` names `app.chronotif.ui.SleepActivity`; the screen is black. `$AD press 540 1200` brings back the launcher.
+- **Rotate.** Open an app that turns, such as `$AD open com.google.android.contacts --relaunch`, not Android Settings. Lock the rotation with `adb -s <serial> shell settings put system accelerometer_rotation 0`, then set `user_rotation` to `0`, `1`, `0`, waiting 3 s after each. At each step, read the frame and screenshot it. With Hide in landscape off, the default handle is at y 495 in portrait, at `[2326,205][2400,352]` in landscape, and back at y 495 in portrait. With it on, the landscape `mAttrs` show `alpha=0.0`. Set `accelerometer_rotation` back to `1` at the end.
 - **Look.** In Settings → Edge handle → Look, pick a Shape; take a screenshot of the edge with `$AD screenshot` and compare the handle's frame from `dumpsys` before and after.
 
 ## Gotchas
@@ -34,4 +36,5 @@ Preconditions:
 - The handle has no accessibility node, so it is reached only by coordinates; read its frame each run because the saved height and side persist across installs.
 - The listener places the handle when it connects; `emu.sh prepare` grants the overlay first and then reconnects the listener for that reason.
 - `emu.sh unlock` keeps the screen on, so Sleep's page stays up instead of timing out.
+- Android's Settings app hides other apps' overlays while it's open, so the handle never shows over it (`Surface: shown=false`). Use another app as the backdrop.
 - A stable `app.chronotif` on the AVD has its own handle in the same spot; `emu.sh prepare` pauses it. Check `package=app.chronotif.debug` in the frame lookup.
