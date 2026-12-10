@@ -57,6 +57,8 @@
     <string name="snooze_until">Snooze until %1$s</string>
     <string name="snooze_until_tomorrow">Snooze until tomorrow, %1$s</string>
     <string name="swipe_to_clear">Swipe to clear</string>
+    <string name="stack_chats">Stack chats from different people</string>
+    <string name="stack_chats_desc">On: an app\'s one-message chats fold into one stack in Earlier and Priority. Off: each chat keeps its own card or stack.</string>
     <string name="swipe_to_clear_desc">Swipe a card sideways to clear it. When this is off, press and hold a card and tap Clear in its Preview, or use a section\'s Clear.</string>
     <string name="earlier_count">%d earlier</string>
     <string name="running_count">%d running</string>
@@ -331,6 +333,7 @@
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
     <string name="settings_keywords_header_date">day month hide room space</string>
+    <string name="settings_keywords_stack_chats">stack stacking group grouping fold chats conversations messages sms</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
     <string name="animation_speed">Animation speed</string>
     <string name="animation_speed_desc">How quickly the panel, Search and Settings move. Android\'s animation scale in Developer options applies on top.</string>

@@ -962,6 +962,9 @@ class SetupActivity : Activity() {
             toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
                 Prefs.swipeToClear = it
             }
+            toggle(R.string.stack_chats, R.string.stack_chats_desc, { Prefs.stackChats }) {
+                Prefs.stackChats = it
+            }
             segmented(R.string.animation_speed,
                 listOf(getString(R.string.animation_quick), getString(R.string.animation_normal), getString(R.string.animation_relaxed)),
                 Prefs.animationSpeed, note = getString(R.string.animation_speed_desc)) {
@@ -2080,6 +2083,7 @@ class SetupActivity : Activity() {
             R.string.header_short_names -> onOff(Prefs.headerShortNames)
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.stack_chats -> onOff(Prefs.stackChats)
             R.string.priority_limit -> priorityLimits.getOrNull(Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours))?.let(::getString)
             R.string.appearance_style -> styleName()
             R.string.appearance_finish -> picked(finishes, Prefs.finish)
