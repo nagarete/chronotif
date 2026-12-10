@@ -1,0 +1,38 @@
+# Search
+
+Search is a field over whatever is on screen. It answers sums and conversions in place, lists matching apps, and offers rows that hand the query to the web, Maps or YouTube.
+
+## Sub-features
+
+- `search-open` opens Search with the keyboard up and the field focused.
+- `search-answer` shows a sum's result as `= N` with "Tap to copy".
+- `search-copy` copies the answer on tap.
+- `search-web` offers "Search the web for “query”" and app hand-off rows.
+- `search-apps` lists matching apps under "Apps" for an app name.
+- `search-close` closes on Back and returns to the screen underneath.
+
+## How to get to it (user POV)
+
+- Tap the edge handle (the new-install default).
+- Swipe inward on the edge handle.
+- The "Chronotif Search" Quick Settings tile, widgets, and launcher shortcut.
+- Pull down at the top of the Panel or the lock-screen view.
+
+## Driving it with agent-device
+
+Preconditions:
+
+- Baseline from `README.md`; `DIR=$(emu.sh evidence search)`.
+- The edge handle is on screen: `adb -s <serial> shell dumpsys window windows | grep -A25 'Chronotif handle}' | grep frame=` prints a frame on the right edge, by default `[1006,495][1080,642]`.
+
+- **Open.** Run `$AD home`, then `$AD press 1050 568`. The snapshot is one node, `[text-field] "Search" [focused] [editable]`. Save `01-open`.
+- **Answer.** Run `$AD fill @eN "12*3" --settle` on that field. The snapshot shows `"12*3, = 36, Tap to copy"` and `"Search the web for “12*3”"`. Save `02-answer`.
+- **Copy.** Press the answer row. `$AD clipboard read` returns `36`; on API 33+ Android shows its own clipboard preview instead of Chronotif's "Copied" toast.
+- **Apps.** Replace the text with `Clock`. An "Apps" group lists Clock.
+- **Close.** Run `$AD back --settle` until the launcher shows (the first Back can only hide the keyboard).
+
+## Gotchas
+
+- The handle's position follows its saved settings; read the frame from `dumpsys window` rather than trusting the default.
+- The Suggestions bar for an empty query lists recently notifying apps, so it depends on what the run posted.
+- Contacts, Calendar and Files rows appear only with those permissions granted and the rows on in Settings → Search.

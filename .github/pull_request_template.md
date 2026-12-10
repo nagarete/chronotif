@@ -6,7 +6,7 @@
 
 ## How I tested it
 
-<!-- Device(s) and Android/OS version(s). Screenshots or a short recording for UI changes. -->
+<!-- Device(s) and Android/OS version(s). Screenshots or a short recording for UI changes; agents capture these with the verify-chronotif skill on the emulator. -->
 
 ## Checklist
 
