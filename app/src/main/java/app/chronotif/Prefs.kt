@@ -34,9 +34,10 @@ object Prefs {
     const val NEW_PURPLE = 5
     /** The handle keeps its usual colour when something is New. */
     const val NEW_UNCHANGED = 6
+    /** The edge handle's Subtle style. */
     const val LOOK_FROSTED = 0
+    /** The edge handle's Bold style. */
     const val LOOK_SOLID = 1
-    const val LOOK_COUNT = 2
     const val LOCK_OFF = 0
     const val LOCK_WHEN_NEW = 1
     const val LOCK_ALWAYS = 2
@@ -59,6 +60,7 @@ object Prefs {
         keepOldDefaults(old)
         keepOldGestures(old)
         keepOldOpacity(old)
+        splitCountFromLook()
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
         if (!sp.contains(SUPPORT_SINCE)) sp.edit().putLong(SUPPORT_SINCE, System.currentTimeMillis()).apply()
     }
@@ -121,6 +123,15 @@ object Prefs {
     }
 
     private const val OPACITY_SETTLED = "defaults_handle_opacity"
+
+    /**
+     * Before 0.3.5 the count was a third handle style, Subtle with count, saved as 2 in
+     * handle_look. It is now Subtle with Show count on (ADR 0045), so the handle looks the same.
+     */
+    private fun splitCountFromLook() {
+        if (sp.getInt("handle_look", LOOK_FROSTED) != 2) return
+        sp.edit().putInt("handle_look", LOOK_FROSTED).putBoolean("handle_count", true).apply()
+    }
 
     /** Wall-clock time up to which the user has seen notifications. */
     val lastCheck: Long get() = sp.getLong("last_check", 0L)
@@ -560,10 +571,15 @@ object Prefs {
         get() = sp.getInt("handle_new_colour", NEW_ACCENT)
         set(v) = sp.edit().putInt("handle_new_colour", v).apply()
 
-    /** The edge handle's style: one of the LOOK_ constants (subtle, bold, subtle with the New count). */
+    /** The edge handle's style: [LOOK_FROSTED] (Subtle) or [LOOK_SOLID] (Bold). */
     var handleLook: Int
         get() = sp.getInt("handle_look", LOOK_FROSTED)
         set(v) = sp.edit().putInt("handle_look", v).apply()
+
+    /** The edge handle shows the New count, in either style (ADR 0045). */
+    var handleCount: Boolean
+        get() = sp.getBoolean("handle_count", false)
+        set(v) = sp.edit().putBoolean("handle_count", v).apply()
 
     /** What each Handle gesture does (ADR 0022); unset, a new install's default (ADR 0024). */
     fun handleAction(g: app.chronotif.core.HandleGesture): app.chronotif.core.HandleAction =
