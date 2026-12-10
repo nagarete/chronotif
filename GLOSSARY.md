@@ -79,6 +79,10 @@ _Avoid_: Remind me, later
 **Wake session**:
 One continuous period from the display waking until it sleeps. Chronotif and the stock lock screen share this period.
 
+**Stay after face or fingerprint unlock**:
+A lock-screen view setting, off by default (ADR 0047). When face or fingerprint opens the phone while the view is coming up or up, the view stays over the open phone, showing *Tap to open*, until the person taps, swipes up, presses Back or Home, or the screen turns off. Leaving it is the unlock that checks New.
+_Avoid_: Stay on lock screen (the phone's own setting, which keeps the stock lock screen), Skip lock screen, Face unlock mode
+
 **Double-tap to sleep**:
 Double-tapping empty space on the lock-screen view puts the display to sleep, ending the Wake session, as double-tapping the stock lock screen does on phones that offer it. Like the display timing out, it is not a check.
 _Avoid_: Double-tap to lock (the phone is already locked), screen off

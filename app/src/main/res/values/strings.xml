@@ -67,6 +67,7 @@
     <string name="open_setup">Open setup</string>
     <string name="hidden_content">Notification</string>
     <string name="tap_to_unlock">Tap to unlock</string>
+    <string name="tap_to_open">Tap to open</string>
     <string name="reply_hint">Reply</string>
     <string name="send">Send</string>
     <string name="expand">Expand</string>
@@ -342,6 +343,7 @@
     <string name="settings_keywords_priority_limit" translatable="false">priority time limit how long stays expire hours days</string>
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
+    <string name="settings_keywords_lock_stay_unlocked">face unlock biometric fingerprint skip lock screen stay read</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>
     <string name="settings_keywords_lock_show_time">clock hide hidden remove off time</string>
     <string name="settings_keywords_lock_show_date">clock hide hidden remove off day weekday</string>
@@ -647,6 +649,8 @@
     <string name="lock_off">Off</string>
     <string name="lock_new">When something is new</string>
     <string name="lock_any">Whenever there are notifications</string>
+    <string name="lock_stay_unlocked">Stay after face or fingerprint unlock</string>
+    <string name="lock_stay_unlocked_desc">When face or fingerprint unlock opens the phone as the screen wakes, Chronotif stays up until you tap or swipe up, instead of going straight to your last app. Android doesn\'t say which one was used, so this covers both.</string>
     <string name="lock_privacy">Hide sensitive content</string>
     <string name="lock_privacy_desc">Always hide content on the lock screen. When off, Chronotif follows the system setting and each app\'s privacy choice. Replies and buttons that don\'t open an app work without unlocking, unless the app asks for it. Opening an app always requires unlocking. Hiding content also hides contacts, events and files in Search while locked.</string>
     <string name="lock_double_tap">Double-tap to sleep</string>

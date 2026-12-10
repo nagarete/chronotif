@@ -142,6 +142,12 @@ object LockPolicy {
 object LockSession {
     private var seenUpTo = 0L
 
+    /**
+     * Set while a lock-screen view that may stay up after a face or fingerprint unlock is showing
+     * (ADR 0047). The unlock then doesn't check New; the view does, once it closes.
+     */
+    var held = false
+
     fun seen(upTo: Long) {
         if (BuildConfig.DEBUG) android.util.Log.d("Chronotif", "lock seen upTo=$upTo")
         seenUpTo = maxOf(seenUpTo, upTo)

@@ -1265,11 +1265,14 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** When the lock-screen view shows, what it hides, Double-tap to sleep and the fingerprint fit. */
+    /** When the lock-screen view shows, whether it stays after a biometric unlock, what it hides, Double-tap to sleep and the fingerprint fit. */
     private fun lockGeneral() {
         group {
             tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
                 columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            toggle(R.string.lock_stay_unlocked, R.string.lock_stay_unlocked_desc, { Prefs.lockStayUnlocked }) {
+                Prefs.lockStayUnlocked = it
+            }
             toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
                 Prefs.lockHideContent = it
             }
@@ -2100,6 +2103,7 @@ class SetupActivity : Activity() {
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
+            R.string.lock_stay_unlocked -> onOff(Prefs.lockStayUnlocked)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
             R.string.lock_show_time -> onOff(Prefs.lockShowTime)

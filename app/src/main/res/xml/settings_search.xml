@@ -128,6 +128,7 @@
     <section name="LOCK">
         <tab title="@string/settings_tab_general">
             <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
+            <setting title="@string/lock_stay_unlocked" summary="@string/lock_stay_unlocked_desc" keywords="@string/settings_keywords_lock_stay_unlocked" />
             <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
             <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
             <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->

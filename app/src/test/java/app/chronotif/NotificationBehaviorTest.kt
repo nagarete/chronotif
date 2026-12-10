@@ -1047,6 +1047,80 @@ class NotificationBehaviorTest {
         }
     }
 
+    // --- Stay after face or fingerprint unlock (ADR 0047)
+
+    /** Face or fingerprint opens the phone while the view is up: the keyguard goes, then USER_PRESENT. */
+    private fun biometricUnlock() {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+        context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aFaceOrFingerprintUnlockClosesTheLockViewByDefault() {
+        plain("Parcel", 2000, 1, "example.shop")
+        withLockView { activity ->
+            biometricUnlock()
+            assertTrue(activity.isFinishing)
+        }
+    }
+
+    @Test
+    fun withStayOnTheLockViewStaysOpenAfterAFaceOrFingerprintUnlockUntilTapped() {
+        Prefs.lockStayUnlocked = true
+        Prefs.lockHideContent = true
+        plain("Parcel", 2000, 1, "example.shop")
+        withLockView { activity ->
+            var shown = seen(activity.window.decorView)
+            assertFalse("Locked, the card's text is hidden", shown.contains("Parcel text"))
+            assertTrue(shown.contains("Tap to unlock"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            biometricUnlock()
+            assertFalse("The view stays up over the open phone", activity.isFinishing)
+            shown = seen(activity.window.decorView)
+            assertTrue("It says the phone is open", shown.contains("Tap to open") && !shown.contains("Tap to unlock"))
+            assertTrue("and shows what the Panel would", shown.contains("Parcel text"))
+            assertEquals("Not checked while it's still being read", 1, NotifStore.newCount())
+            val spot = activity.emptySpot()
+            activity.tapAt(spot, spot)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("A tap goes to the phone", activity.isFinishing)
+            assertFalse("without asking to unlock again", unlockAsked)
+        }
+        assertEquals("Leaving checks what was shown", 0, NotifStore.newCount())
+        assertFalse(LockSession.held)
+    }
+
+    @Test
+    fun withStayTheLockViewStaysWhenTheUnlockBeatItToTheScreen() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        // Face unlock finished between Chronotif deciding to show and the view's first resume.
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+        val controller = Robolectric.buildActivity(LockActivity::class.java).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(controller.get().isFinishing)
+            assertTrue(seen(controller.get().window.decorView).contains("Tap to open"))
+            controller.get().back()
+            assertTrue("Back goes to the phone", controller.get().isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun withStayTheScreenTurningOffStillClosesTheLockView() {
+        Prefs.lockStayUnlocked = true
+        plain("Parcel", 2000, 1, "example.shop")
+        withLockView { activity ->
+            biometricUnlock()
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(activity.isFinishing)
+        }
+    }
+
     // --- Double-tap to sleep (ADR 0014)
 
     private fun LockActivity.tapAt(x: Float, y: Float) {

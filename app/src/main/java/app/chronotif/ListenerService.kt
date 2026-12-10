@@ -42,7 +42,8 @@ class ListenerService : NotificationListenerService() {
                     UsageData.flush()
                     Prefs.flushNotified()
                 }
-                Intent.ACTION_USER_PRESENT -> LockSession.unlocked()
+                // A lock-screen view staying up after the unlock checks New itself when it closes (ADR 0047).
+                Intent.ACTION_USER_PRESENT -> if (!LockSession.held) LockSession.unlocked()
             }
         }
     }
@@ -128,6 +129,11 @@ class ListenerService : NotificationListenerService() {
             handle?.hide()
             handle = null
         }
+    }
+
+    /** The lock-screen view stays up over the unlocked phone, or has gone (ADR 0047). */
+    fun lockViewOverUnlocked(up: Boolean) {
+        handle?.underLockView = up
     }
 
     private fun showLockView() {

@@ -615,6 +615,11 @@ object Prefs {
         get() = sp.getInt("lock_mode", LOCK_ALWAYS)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
 
+    /** The lock-screen view stays up after face or fingerprint unlock opens the phone as it wakes (ADR 0047). */
+    var lockStayUnlocked: Boolean
+        get() = sp.getBoolean("lock_stay_unlocked", false)
+        set(v) = sp.edit().putBoolean("lock_stay_unlocked", v).apply()
+
     var lockHideContent: Boolean
         get() = sp.getBoolean("lock_hide_content", false)
         set(v) = sp.edit().putBoolean("lock_hide_content", v).apply()

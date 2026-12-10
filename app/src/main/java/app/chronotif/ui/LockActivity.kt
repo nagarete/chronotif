@@ -54,7 +54,9 @@ import kotlin.math.abs
  * clock or the date to unlock into the alarms or the calendar; back
  * folds the list back into the Pile, then reveals the system lock screen. Pulling down opens Search. Left alone, the display sleeps after the keyguard's short timeout, with
  * Chronotif still showing (see [useKeyguardTimeout]). Double-tapping empty space turns the screen
- * black and lets Android put the display to sleep (ADR 0014, see [sleep]).
+ * black and lets Android put the display to sleep (ADR 0014, see [sleep]). A face or fingerprint
+ * unlock closes the view, or with Stay after face or fingerprint unlock on, leaves it up over the
+ * open phone until the user leaves (ADR 0047, see [stayUnlocked]).
  */
 class LockActivity : Activity(), NotifList.Host {
 
@@ -73,6 +75,15 @@ class LockActivity : Activity(), NotifList.Host {
     private var unlocking = false
     /** Unlocked, and staying up until an action that finishes later hands off (see [guardedUntil]). */
     private var handingOff = false
+    /**
+     * Unlocked by face or fingerprint while up, and staying until the user leaves, with
+     * Stay after face or fingerprint unlock on (ADR 0047). Leaving needs no second unlock.
+     */
+    private var stayingUnlocked = false
+    /** Whether a biometric unlock may leave the view up; read once, as the view comes up. */
+    private var mayStay = false
+    private lateinit var hintIcon: ImageView
+    private lateinit var hintText: android.widget.TextView
     private val shortcuts by lazy { LockShortcuts(this, practice) { then -> unlock(then) } }
 
     /**
@@ -84,9 +95,15 @@ class LockActivity : Activity(), NotifList.Host {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // Screen off: start fresh next time. Unlocked by biometrics: step aside —
-            // unless we asked for the unlock ourselves and still have something to run.
-            if (intent.action == Intent.ACTION_SCREEN_OFF || !unlocking) finish()
+            // Screen off: start fresh next time. Unlocked by biometrics: step aside, or stay
+            // when the user asked for that — unless we asked for the unlock ourselves and still
+            // have something to run.
+            when {
+                intent.action == Intent.ACTION_SCREEN_OFF -> finish()
+                unlocking -> Unit
+                mayStay -> stayUnlocked()
+                else -> finish()
+            }
         }
     }
 
@@ -95,6 +112,8 @@ class LockActivity : Activity(), NotifList.Host {
         setShowWhenLocked(true)
         Ui.edgeToEdge(window)
         if (!practice) useKeyguardTimeout()
+        mayStay = !practice && Prefs.lockStayUnlocked
+        LockSession.held = mayStay
         val pal = Palette(this)
 
         val root = FrameLayout(this)
@@ -164,14 +183,16 @@ class LockActivity : Activity(), NotifList.Host {
         val hint = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(ImageView(context).apply {
+            hintIcon = ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint)
                 imageTintList = ColorStateList.valueOf(pal.onScrimSecondary)
-            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(4) })
-            addView(Ui.text(context, 13f, pal.onScrimSecondary).apply {
+            }
+            addView(hintIcon, LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(4) })
+            hintText = Ui.text(context, 13f, pal.onScrimSecondary).apply {
                 setText(R.string.tap_to_unlock)
                 Ui.shadow(this)
-            }, Ui.lp(-2))
+            }
+            addView(hintText, Ui.lp(-2))
             setOnClickListener { unlock(null) }
         }
         // The Tutorial's card, between the list and Tap to unlock.
@@ -233,7 +254,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     /**
      * Back folds the open list back into the Pile, then closes the Pile's card if it was opened,
-     * then shows the stock lock screen. Not while dark.
+     * then shows the stock lock screen, or the phone once it's unlocked. Not while dark.
      */
     internal fun back() {
         if (dark != null) return
@@ -266,9 +287,14 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onResume() {
         super.onResume()
-        if (!practice && !unlocking && !handingOff && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            finish()
-            return
+        if (!practice && !unlocking && !handingOff && !stayingUnlocked && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            // Unlocked by face or fingerprint as the screen woke, before this view had the
+            // screen-on unlock broadcast registered.
+            if (!mayStay) {
+                finish()
+                return
+            }
+            stayUnlocked()
         }
         list.source.addListener(render)
         list.render()
@@ -304,6 +330,8 @@ class LockActivity : Activity(), NotifList.Host {
     }
 
     override fun onDestroy() {
+        if (mayStay) LockSession.held = false
+        if (stayingUnlocked) app.chronotif.ListenerService.instance?.lockViewOverUnlocked(false)
         main.removeCallbacks(tapUnlocks)
         unregisterReceiver(receiver)
         super.onDestroy()
@@ -351,6 +379,23 @@ class LockActivity : Activity(), NotifList.Host {
         } catch (e: ReflectiveOperationException) {
             if (BuildConfig.DEBUG) android.util.Log.w("Chronotif", "screen timeout unavailable", e)
         }
+    }
+
+    /**
+     * The phone was opened by face or fingerprint while the view was up: stay, as the stock lock
+     * screen does with its "stay on lock screen" setting, until the user leaves (ADR 0047). The
+     * view says it's open, shows what the Panel would, and keeps the edge handle off it. A tap or
+     * the swipe up goes straight to the phone through [unlock], which finds nothing to unlock;
+     * Back and Home close the view as they always do, which now shows the phone.
+     */
+    private fun stayUnlocked() {
+        if (stayingUnlocked) return
+        stayingUnlocked = true
+        hintIcon.setImageResource(R.drawable.ic_lock_open)
+        hintText.setText(R.string.tap_to_open)
+        list.unlocked = true
+        list.render()
+        app.chronotif.ListenerService.instance?.lockViewOverUnlocked(true)
     }
 
     /**

@@ -203,6 +203,12 @@ class NotifList(
      */
     private val animates = !onLock
 
+    /**
+     * The lock-screen view stays up after a face or fingerprint unlock (ADR 0047): the phone is
+     * open, so cards show what they would in the Panel.
+     */
+    var unlocked = false
+
     init {
         if (animates) container.layoutTransition = transition
     }
@@ -229,7 +235,7 @@ class NotifList(
     fun render() {
         val today = Ui.Today()
         val vis = HashMap<String, LockPolicy.Vis>()
-        val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
+        val lock = if (onLock && !unlocked) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)

@@ -66,6 +66,13 @@ class EdgeHandle(service: Context) {
     /** Reported by the window's insets: a fullscreen app has hidden the status bar. */
     private var barHidden = false
 
+    /** The lock-screen view stays up over the unlocked phone (ADR 0047); the handle would sit on it. */
+    var underLockView = false
+        set(v) {
+            field = v
+            update()
+        }
+
     private val onChange: () -> Unit = { view?.newCount = NotifStore.newCount() }
 
     /** Lays the handle out again for a rotation or another screen size, once [ctx] has the new configuration. */
@@ -187,7 +194,7 @@ class EdgeHandle(service: Context) {
     fun update() {
         val v = view ?: return
         val landscape = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val away = (landscape && Prefs.handleHideLandscape) || barHidden
+        val away = (landscape && Prefs.handleHideLandscape) || barHidden || underLockView
         // Stepped aside, the window stays (so it keeps hearing about the status bar) but draws
         // nothing and takes no touches; at no opacity it doesn't block touches below it.
         params.alpha = if (away) 0f else 1f
