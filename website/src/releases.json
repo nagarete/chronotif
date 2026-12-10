@@ -8,7 +8,8 @@
       "A swipe down on the status bar now opens Chronotif on Android 16 and on TCL phones, where the system took the swipe for its own shade. The system shade still shows for a moment, then closes, and Chronotif's panel comes in. A tap opens it directly, as before.",
       "A new Date switch under Settings → Panel → Header hides the date at the top of the panel. Turn off the clock, the date and the Settings button together, and the header goes away so your notifications start at the very top.",
       "The edge handle's count is now its own switch: Settings → Edge handle → Look → Show count. A Bold handle can show it too. If you had Subtle with count, nothing changes.",
-      "Hide the time, the date or both from the lock screen under Settings → Lock screen → Clock. Your notifications stay at the bottom, and the status bar still shows the time."
+      "Hide the time, the date or both from the lock screen under Settings → Lock screen → Clock. Your notifications stay at the bottom, and the status bar still shows the time.",
+      "A stack of one app's notifications now shows how many it holds on its icon, as chats already did, so three Gmail mails or SMS from two people show 3 or 2. This holds in Earlier, in Priority and on the lock screen."
     ]
   },
   "stable": [
