@@ -1,5 +1,7 @@
 # Header settings choose what shows, not how the time and date read
 
+Superseded in part by [ADR 0044](0044-the-panel-header-date-can-be-turned-off.md): the date as a whole can be turned off; when it shows, its day and month still always show.
+
 A contributor (issue #42) built a customizable panel header: the title on or off, a large clock with its own size, the date beside or under it, full or short names, the year, and a manual 24-hour switch. The user wanted the customization, but not settings that compete with Android's. We drew the line here: Android decides what the time and date say, and Chronotif's settings decide what shows, where and how big. So 12/24-hour follows Android's setting, and the date's order, punctuation and spelling come from the locale. The settings only pick the parts (weekday, year, full or short names), and the locale arranges them. The "Chronotif" title was dropped from the header with no setting, and the clock takes its place by default.
 
 ## Considered Options

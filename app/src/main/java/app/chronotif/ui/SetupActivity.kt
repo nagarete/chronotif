@@ -1646,15 +1646,20 @@ class SetupActivity : Activity() {
     private fun header() {
         group(R.string.header_title) {
             item(null, getString(R.string.header_desc))
-            // Hidden with the clock, or unless the date sits beside it.
+            // Hidden with the clock or the date they set up; the line-up only matters beside the clock.
             val clockOptions = ArrayList<View>()
+            val dateOptions = ArrayList<View>()
+            val positionOptions = ArrayList<View>()
             val besideOptions = ArrayList<View>()
             fun refresh() {
-                clockOptions.forEach { it.visibility = if (Prefs.headerClock) View.VISIBLE else View.GONE }
-                besideOptions.forEach {
-                    it.visibility = if (Prefs.headerClock && Prefs.headerDateBeside) View.VISIBLE else View.GONE
-                }
+                fun show(views: List<View>, on: Boolean) = views.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
+                show(clockOptions, Prefs.headerClock)
+                show(dateOptions, Prefs.headerDate)
+                show(positionOptions, Prefs.headerClock && Prefs.headerDate)
+                show(besideOptions, Prefs.headerClock && Prefs.headerDate && Prefs.headerDateBeside)
             }
+            // A switch's row is its parent's parent: see item().
+            fun M3Switch.row() = parent.parent as View
             toggle(R.string.header_clock, null, { Prefs.headerClock }) {
                 Prefs.headerClock = it
                 refresh()
@@ -1663,7 +1668,11 @@ class SetupActivity : Activity() {
                 Prefs.headerClockSize - Prefs.CLOCK_SIZE_MIN, label = { clockSizeLabel(Prefs.CLOCK_SIZE_MIN + it) }) {
                 Prefs.headerClockSize = Prefs.CLOCK_SIZE_MIN + it
             }
-            clockOptions += segmented(R.string.header_date_position,
+            toggle(R.string.header_date, null, { Prefs.headerDate }) {
+                Prefs.headerDate = it
+                refresh()
+            }
+            positionOptions += segmented(R.string.header_date_position,
                 listOf(getString(R.string.header_date_under), getString(R.string.header_date_beside)),
                 if (Prefs.headerDateBeside) 1 else 0) {
                 Prefs.headerDateBeside = it == 1
@@ -1671,9 +1680,9 @@ class SetupActivity : Activity() {
             }
             besideOptions += segmented(R.string.header_date_align, dateAligns.map { getString(it) },
                 Prefs.headerDateAlign) { Prefs.headerDateAlign = it }
-            toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) { Prefs.headerWeekday = it }
-            toggle(R.string.header_year, null, { Prefs.headerYear }) { Prefs.headerYear = it }
-            toggle(R.string.header_short_names, null, { Prefs.headerShortNames }) { Prefs.headerShortNames = it }
+            dateOptions += toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) { Prefs.headerWeekday = it }.row()
+            dateOptions += toggle(R.string.header_year, null, { Prefs.headerYear }) { Prefs.headerYear = it }.row()
+            dateOptions += toggle(R.string.header_short_names, null, { Prefs.headerShortNames }) { Prefs.headerShortNames = it }.row()
             toggle(R.string.header_settings, null, { Prefs.headerSettings }) { Prefs.headerSettings = it }
             refresh()
         }
@@ -2024,6 +2033,7 @@ class SetupActivity : Activity() {
             R.string.enabled -> onOff(Prefs.enabled)
             R.string.settings_theme -> getString(themes[themeIndex()].second)
             R.string.header_clock -> onOff(Prefs.headerClock)
+            R.string.header_date -> onOff(Prefs.headerDate)
             R.string.header_date_position -> getString(if (Prefs.headerDateBeside) R.string.header_date_beside else R.string.header_date_under)
             R.string.header_date_align -> dateAligns.getOrNull(Prefs.headerDateAlign)?.let(::getString)
             R.string.header_weekday -> onOff(Prefs.headerWeekday)

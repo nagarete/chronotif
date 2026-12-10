@@ -2117,6 +2117,34 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun withTheDateOffThePanelHeaderShowsOnlyTheClock() {
+        Prefs.headerDate = false
+        withPanelHeader { _, header ->
+            assertEquals(1, header.childCount)
+            val clock = header.getChildAt(0) as android.widget.TextClock
+            assertEquals("H:mm", clock.format24Hour)
+            assertTrue(clock.performClick())
+        }
+    }
+
+    @Test
+    fun withTheClockTheDateAndTheGearOffThePanelHeaderIsGone() {
+        Prefs.headerClock = false
+        Prefs.headerDate = false
+        Prefs.headerSettings = false
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).create()
+        try {
+            val root = controller.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+            val scroll = (0 until root.childCount).map { root.getChildAt(it) }
+                .filterIsInstance<android.widget.ScrollView>().single()
+            val header = (scroll.getChildAt(0) as ViewGroup).getChildAt(0)
+            assertEquals(View.GONE, header.visibility)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun aDateBesideTheClockMovesUnderItWhenItDoesNotFit() {
         Prefs.headerDateBeside = true
         Prefs.headerDateAlign = Prefs.DATE_ALIGN_BOTTOM

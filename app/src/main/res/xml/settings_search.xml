@@ -50,6 +50,7 @@
             <group heading="@string/header_title">
                 <setting title="@string/header_clock" />
                 <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" />
+                <setting title="@string/header_date" keywords="@string/settings_keywords_header_date" />
                 <setting title="@string/header_date_position" />
                 <setting title="@string/header_date_align" />
                 <setting title="@string/header_weekday" />
