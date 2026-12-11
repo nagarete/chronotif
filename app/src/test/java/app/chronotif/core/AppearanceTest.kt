@@ -196,4 +196,17 @@ class AppearanceTest {
         val tinted = Appearance.tone(blue, 90, Appearance.Neutral.VARIANT)
         assertTrue(Integer.toHexString(tinted), (tinted and 0xFF) > (tinted shr 16 and 0xFF))
     }
+
+    @Test fun `a dim handed to the window keeps the screen as dark`() {
+        for (d in listOf(0.2f, 0.85f, 0.9f)) {
+            for (step in 0..10) {
+                val w = d * step / 10
+                val s = Appearance.dimAbove(d, w)
+                assertEquals("d=$d w=$w", d, 1 - (1 - w) * (1 - d * s), 1e-5f)
+            }
+            assertEquals(1f, Appearance.dimAbove(d, 0f), 1e-5f)
+            assertEquals(0f, Appearance.dimAbove(d, d), 1e-5f)
+        }
+        assertEquals(0f, Appearance.dimAbove(0f, 0f), 0f)
+    }
 }

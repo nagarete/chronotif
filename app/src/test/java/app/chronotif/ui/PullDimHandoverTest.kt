@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.chronotif.ui
+
+import android.app.Application
+import android.content.Context
+import android.animation.ValueAnimator
+import android.os.Looper
+import android.view.Choreographer
+import android.view.ViewGroup
+import android.view.WindowManager
+import app.chronotif.Prefs
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import org.robolectric.shadows.ShadowWindowManagerImpl
+
+/**
+ * Without a blur, a settled pull hands its dim from the panel to the window as a cross-fade, so
+ * the screen behind never blinks brighter or darker.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PullDimHandoverTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    @Before fun setup() {
+        Prefs.init(context)
+        ShadowSettings.setCanDrawOverlays(true)
+        // Robolectric runs animations at once unless told otherwise; this one is about its frames.
+        durationScale(1f)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        // Robolectric offers no cross-window blur, as at Blur 0 or under Battery saver.
+        assertFalse(Backdrop.blurs(context))
+    }
+
+    @After fun tearDown() {
+        Panel.reset()
+        ShadowSettings.setCanDrawOverlays(false)
+        durationScale(0f)
+        ShadowChoreographer.reset()
+    }
+
+    /** Android's animator duration scale, which Developer options sets on a phone. */
+    private fun durationScale(scale: Float) = ReflectionHelpers.callStaticMethod<Unit>(
+        ValueAnimator::class.java, "setDurationScale", ClassParameter(Float::class.javaPrimitiveType, scale),
+    )
+
+    private fun root(): ViewGroup {
+        val wm = context.getSystemService(WindowManager::class.java)
+        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
+            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
+    }
+
+    @Test fun theScreenStaysAsDarkWhileTheDimMovesToTheWindow() {
+        val d = Backdrop.dim(false)
+        val pull = Panel.pull(context)!!
+        val root = root()
+        val panel = root.getChildAt(0) as PanelView
+        val params = root.layoutParams as WindowManager.LayoutParams
+        // Robolectric runs every frame in one go, so each frame is looked at as it's drawn.
+        val frames = mutableListOf<Pair<Float, Float>>()
+        val choreographer = Choreographer.getInstance()
+        choreographer.postFrameCallback(object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                frames += params.dimAmount to panel.dimShown
+                if (frames.size < 200) choreographer.postFrameCallback(this)
+            }
+        })
+        assertTrue(pull.release(0f, 10_000f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("The pull dims through the panel first", frames.any { it.first == 0f && it.second > 0f })
+        val handover = frames.filter { it.first > 0f }
+        for ((w, s) in handover) {
+            assertEquals("window dim $w, panel's $s", d, 1 - (1 - w) * (1 - d * s), 0.01f)
+        }
+        val steps = handover.map { it.first }.distinct()
+        assertTrue("It cross-fades rather than swapping at once: $steps", steps.size >= 3)
+        // It ends with the whole dim on the window. (The panel later closes on its own, as a
+        // window that never gets focus does.)
+        val (w, s) = handover.last()
+        assertEquals(d, w, 1e-5f)
+        assertEquals(0f, s, 0f)
+    }
+}

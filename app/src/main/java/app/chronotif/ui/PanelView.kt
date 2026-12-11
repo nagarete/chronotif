@@ -269,6 +269,9 @@ class PanelView(
         if (windowDims) scrim.alpha = amount
     }
 
+    /** How much of its own dim it shows now, 0 to 1. */
+    internal val dimShown: Float get() = scrim.alpha
+
     /** A status-bar pull was let go far enough: the panel is open like any other. */
     fun settle() {
         settled = true

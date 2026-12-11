@@ -283,6 +283,18 @@ object Appearance {
     fun dim(blurs: Boolean, dimBlurred: Int, dimPlain: Int): Float = (if (blurs) dimBlurred else dimPlain) / 100f
 
     /**
+     * How much of a [dim] drawn above a window dim of [windowDim] (both 0 to 1) keeps the two
+     * together at [dim]: one darkening what the other let through, (1 − w)(1 − s) = 1 − d. A
+     * dim handed from one to the other through this never changes how dark the screen is.
+     */
+    fun dimAbove(dim: Float, windowDim: Float): Float {
+        if (dim <= 0f) return 0f
+        val through = 1f - windowDim
+        if (through <= 0f) return 0f
+        return ((1f - (1f - dim) / through) / dim).coerceIn(0f, 1f)
+    }
+
+    /**
      * A colour at a Material 3 [tone] (L*, 0 black to 100 white) in [seed]'s hue, for Settings'
      * palette when it's built from the Accent colour (ADR 0037). The tone fixes the luminance, so
      * two roles' contrast depends only on their tones, never on the seed: a light or dark accent

@@ -31,6 +31,7 @@ import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Tutorial
+import app.chronotif.core.Appearance
 
 /**
  * Opens the panel. It's an overlay window, like the system shade, so the app underneath keeps
@@ -163,6 +164,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         const val PULL_OPENS = 1 / 3f
         /** The blur fading in after a pull, updated at 30 per second. */
         const val BLUR_IN_MS = 160L
+        /** A settled pull's dim moving from the panel to the window, with no blur. */
+        const val DIM_HANDOVER_MS = 160L
         const val WINDOW_UPDATE_MS = 32L
         /** While hidden between opens. */
         const val HIDDEN_FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -391,13 +394,33 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
      * A settled pull hands its dim to the window. Changing the window lays it out again, which
      * costs a slow phone most of a frame, so it waits until nothing else moves. With a blur, the
      * panel's own dim stays (it's the same light tint) and the blur fades in, unless Instant blur
-     * already gave it the blur; without one, the window's dim takes over at once so the status
-     * bar gets light icons over it.
+     * already gave it the blur. Without one, the window's dim takes over so the status bar gets
+     * light icons over it. It cross-fades: the window's dim and the panel's own change on
+     * different frames, so swapping them in one step blinks the app behind, bright or doubly dark,
+     * for a frame or two. Stepped, with the panel's dim always matched to the window dim last
+     * sent, the screen stays as dark as before, apart from one small step at most.
      */
     private fun dimWindow() {
         if (!blur) {
-            window(1f)
-            view.dim(0f)
+            val full = Backdrop.dim(false)
+            settling = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = Motion.ms(DIM_HANDOVER_MS)
+                addUpdateListener {
+                    // Closing takes the panel's dim with it from here.
+                    if (view.isClosing) {
+                        settling = null
+                        it.cancel()
+                        return@addUpdateListener
+                    }
+                    if (window(it.animatedValue as Float)) view.dim(Appearance.dimAbove(full, params.dimAmount))
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (settling === animation) settling = null
+                    }
+                })
+                start()
+            }
             return
         }
         if (blurredAtStart) return
@@ -413,16 +436,21 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         }
     }
 
-    /** The window's dim (unless [dim] is false) and blur, [amount] of the way in. */
-    private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true) {
+    /**
+     * The window's dim (unless [dim] is false) and blur, [amount] of the way in. Sent at most
+     * 30 times a second, apart from the ends; true when this one was sent. Between sends the
+     * params keep what was last sent, so they always say what the window shows.
+     */
+    private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val send = apply && attached
+        if (send && amount != 0f && amount != 1f && now - windowUpdatedAt < WINDOW_UPDATE_MS) return false
         params.dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
         if (blur) params.blurBehindRadius = (blurRadius * amount).toInt()
-        if (!apply || !attached) return
-        val now = SystemClock.uptimeMillis()
-        if (amount == 0f || amount == 1f || now - windowUpdatedAt >= WINDOW_UPDATE_MS) {
-            windowUpdatedAt = now
-            runCatching { wm.updateViewLayout(root, params) }
-        }
+        if (!send) return false
+        windowUpdatedAt = now
+        runCatching { wm.updateViewLayout(root, params) }
+        return true
     }
 
     fun remove() {
