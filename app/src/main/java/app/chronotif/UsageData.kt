@@ -375,6 +375,7 @@ object UsageData {
     private fun settings(): Map<String, Any?> = mapOf(
         "set_enabled" to Prefs.enabled,
         "set_swipe_to_clear" to Prefs.swipeToClear,
+        "set_stack_chats" to Prefs.stackChats,
         // How many, never which (ADR 0016).
         "set_priority_apps" to Prefs.appLevels.values.count { it.level == Level.PRIORITY },
         "set_quiet_apps" to Prefs.appLevels.values.count { it.level == Level.QUIET },

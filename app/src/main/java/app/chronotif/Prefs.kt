@@ -314,6 +314,11 @@ object Prefs {
         get() = sp.getBoolean("enabled", true)
         set(v) = sp.edit().putBoolean("enabled", v).apply()
 
+    /** One app's one-message chats from different people fold into one App stack; off, each chat stands alone (ADR 0049). */
+    var stackChats: Boolean
+        get() = sp.getBoolean("stack_chats", true)
+        set(v) = sp.edit().putBoolean("stack_chats", v).apply()
+
     /** Swiping a card sideways clears it; off, cards clear from their Preview or a section's Clear. */
     var swipeToClear: Boolean
         get() = sp.getBoolean("swipe_to_clear", true)
