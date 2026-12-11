@@ -24,6 +24,10 @@ _Avoid_: Preset, theme, Look (the edge handle's group)
 What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper, and Search opened from it lays only the dim kept for no blur. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
 _Avoid_: Scrim, background
 
+**Instant blur**:
+The Appearance switch that gives a status-bar pull the Backdrop's blur from its start, rather than fading it in once the Panel has opened (ADR 0053). Off unless turned on. Other ways of opening the Panel blur at once either way.
+_Avoid_: Fast blur, blur animation
+
 **Stock**:
 The Style that copies the look of the phone's own notification shade, worked out again each time the Panel is built, so it follows a system update. Only looks checked on a real phone are copied: on HyperOS 4 it's Glass. Elsewhere it's Classic with the phone's system card colours.
 _Avoid_: System style, native, default

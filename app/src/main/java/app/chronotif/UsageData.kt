@@ -439,6 +439,7 @@ object UsageData {
         "set_dim_blurred" to Prefs.dimBlurred,
         "set_dim_plain" to Prefs.dimPlain,
         "set_card_opacity" to Prefs.cardOpacity,
+        "set_instant_blur" to Prefs.instantBlur,
         "set_card_colour" to Prefs.cardColour.key,
         "set_card_finish" to Prefs.finish.key,
         "set_accent" to Prefs.accent.key,

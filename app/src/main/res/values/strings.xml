@@ -795,6 +795,9 @@
     <string name="appearance_blur_none">Blur: off</string>
     <string name="appearance_blur_off">Your phone isn\'t blurring right now, often because Battery saver is on. The panel uses the dim below instead, and blurs again once your phone does.</string>
     <string name="appearance_blur_old">Blur needs Android 12 or newer. The panel uses the dim below instead.</string>
+    <string name="instant_blur">Instant blur</string>
+    <string name="instant_blur_desc">Blur the screen behind the panel from the start of a status-bar swipe, rather than once it has opened. On a slower phone the swipe can be a little less smooth.</string>
+    <string name="settings_keywords_instant_blur">fast delay late swipe pull animation backdrop</string>
     <string name="appearance_dim">Dim: %1$d%%</string>
     <string name="appearance_dim_blurred">This is the dim over the blur. A separate one is kept for when there\'s no blur, so the list stays readable over a busy screen.</string>
     <string name="appearance_dim_plain">This is the dim without a blur. A separate one is kept for when there\'s a blur.</string>

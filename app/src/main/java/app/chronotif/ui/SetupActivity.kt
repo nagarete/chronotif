@@ -1024,8 +1024,11 @@ class SetupActivity : Activity() {
                 preview.refresh()
             }
             if (!offered) item(null, getString(if (Build.VERSION.SDK_INT >= 31) R.string.appearance_blur_off else R.string.appearance_blur_old))
-            // One slider for the dim in use: the blurred one, or the one kept for no blur.
             val blurs = Backdrop.blurs(this)
+            // Kept while there's no blur, for when the phone blurs again (ADR 0053).
+            toggle(R.string.instant_blur, R.string.instant_blur_desc, { Prefs.instantBlur }) { Prefs.instantBlur = it }
+                .also { if (!blurs) unavailable(it.parent.parent as View) }
+            // One slider for the dim in use: the blurred one, or the one kept for no blur.
             slider(R.string.appearance_dim, Appearance.DIM_MAX / Appearance.DIM_STEP, dimNow() / Appearance.DIM_STEP,
                 label = { getString(R.string.appearance_dim, it * Appearance.DIM_STEP) }, onDone = ::reshow) {
                 if (blurs) Prefs.dimBlurred = it * Appearance.DIM_STEP else Prefs.dimPlain = it * Appearance.DIM_STEP
@@ -2076,6 +2079,7 @@ class SetupActivity : Activity() {
             R.string.settings_theme -> getString(themes[themeIndex()].second)
             R.string.header_clock -> onOff(Prefs.headerClock)
             R.string.header_date -> onOff(Prefs.headerDate)
+            R.string.instant_blur -> onOff(Prefs.instantBlur)
             R.string.header_date_position -> getString(if (Prefs.headerDateBeside) R.string.header_date_beside else R.string.header_date_under)
             R.string.header_date_align -> dateAligns.getOrNull(Prefs.headerDateAlign)?.let(::getString)
             R.string.header_weekday -> onOff(Prefs.headerWeekday)

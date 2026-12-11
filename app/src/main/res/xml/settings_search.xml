@@ -73,6 +73,7 @@
         <tab title="@string/appearance_backdrop">
             <group heading="@string/appearance_backdrop">
                 <setting title="@string/appearance_blur" />
+                <setting title="@string/instant_blur" summary="@string/instant_blur_desc" keywords="@string/settings_keywords_instant_blur" />
                 <setting title="@string/appearance_dim" />
             </group>
         </tab>
