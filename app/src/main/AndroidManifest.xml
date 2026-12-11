@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Three uses: the updater (Updater.kt) reads GitHub Releases, Search's currency rates
-         (ExchangeRates.kt) read the ECB's daily rates, and Usage data (UsageData.kt) sends what
+         (ExchangeRates.kt) read the ECB's daily rates, Wider rates and live coin prices (ADR 0052), and Usage data (UsageData.kt) sends what
          docs/usage-data.md lists. Nothing from a notification is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 16 requires it for the update jobs' network constraints; the updater also reads whether the network is metered. -->

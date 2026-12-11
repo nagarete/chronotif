@@ -1,5 +1,7 @@
 # Search does what Android allows, opens without accessibility, and fetches only exchange rates
 
+Extended by [ADR 0052](0052-wider-rates-cover-what-the-ecb-does-not-publish.md): currencies the ECB doesn't publish, and ten cryptocurrencies, convert with Wider rates from currency-api.
+
 Superseded in part by [ADR 0013](0013-the-lock-screen-view-does-what-the-panel-does.md): contacts and calendar events show while locked unless the lock screen hides content.
 
 Superseded in part by [ADR 0015](0015-currency-rates-are-on-for-new-installs.md): currency rates are on for new installs.

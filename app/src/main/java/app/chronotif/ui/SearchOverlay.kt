@@ -148,6 +148,12 @@ class SearchOverlay private constructor(
 
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
 
+    /** Told when exchange rates arrive; one object, so [ExchangeRates.cancel] can forget it. */
+    private val ratesArrived: () -> Unit = ::refreshWhenShown
+
+    /** The answer on screen is a coin's, which wants live prices (ADR 0052). */
+    private var liveWanted = false
+
     init {
         // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
         // blurred window, else the one kept for none, as over the lock-screen view's sharp wallpaper.
@@ -303,6 +309,7 @@ class SearchOverlay private constructor(
             suggestionsBlock.visibility = if (picks.isEmpty()) GONE else VISIBLE
             suggestionsRow.removeAllViews()
             for (a in picks) suggestionsRow.addView(cell(a), LinearLayout.LayoutParams(0, -2, 1f))
+            ExchangeRates.cancelLive(ratesArrived)
             // Keep four columns, so fewer suggestions don't stretch apart.
             repeat(AppMatch.SUGGESTIONS - picks.size) {
                 suggestionsRow.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
@@ -358,6 +365,7 @@ class SearchOverlay private constructor(
         results.removeAllViews()
         dictionaryState = Dictionary.state()
         progressLabel = null
+        liveWanted = false
         Answer.of(query, numbers)?.let { a ->
             val card = when (a) {
                 is Answer.Currency -> currencyCard(a.query)
@@ -370,6 +378,7 @@ class SearchOverlay private constructor(
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
             }
         }
+        if (!liveWanted) ExchangeRates.cancelLive(ratesArrived)
         // A short query can match hundreds of apps: a few show, and "Show more" adds the next ones.
         val apps = found.apps
         if (apps.isNotEmpty()) {
@@ -465,28 +474,73 @@ class SearchOverlay private constructor(
     }
 
     /**
-     * Currency (ADR 0008). Off, the card offers to turn on the daily rates; on, it converts with
-     * the saved rates and fetches newer ones in the background once the ECB should have published them.
+     * Currency (ADR 0008, ADR 0052). Off, the card offers to turn on the daily rates; on, it
+     * converts with the saved rates of the one source the pair needs, and fetches newer ones in the
+     * background once that source should have them. The note names the source and its date. A pair
+     * with a coin answers from live prices, the fiat side from the day's rates, and falls back to
+     * the day's Wider rates when those are newer than the saved live prices (ADR 0052).
      */
     private fun currencyCard(q: Money.Query): View? {
         val to = Money.target(q, ExchangeRates.localCurrency(context))
         if (q.from == to) return null
-        val amount = numbers.money(q.amount, Money.fractionDigits(q.from)) + " " + q.from + " ="
+        val (fewest, most) = Money.decimals(q.from, q.amount)
+        val amount = numbers.money(q.amount, most, fewest) + " " + q.from + " ="
         if (!Prefs.currencyRates) {
             return resultCard(amount, context.getString(R.string.search_currency_off_title),
                 context.getString(R.string.search_currency_off_desc)) { turnOnRates() }
         }
-        ExchangeRates.refreshIfStale(::refreshWhenShown)
-        val rates = ExchangeRates.rates
+        if (q.from in Money.CRYPTO || to in Money.CRYPTO) liveCurrencyCard(q, to, amount)?.let { return it }
+        val source = ExchangeRates.source(q.from, to)
+        ExchangeRates.refreshIfStale(source, ratesArrived)
+        val rates = ExchangeRates.rates(source)
         if (rates == null) {
-            val state = if (ExchangeRates.failed) R.string.search_currency_failed else R.string.search_currency_loading
+            val state = when {
+                ExchangeRates.liveFetching -> R.string.search_currency_loading_live
+                ExchangeRates.failed(source) -> R.string.search_currency_failed
+                source == Money.Source.ECB -> R.string.search_currency_loading
+                else -> R.string.search_currency_loading_wider
+            }
             return resultCard(amount, "… $to", context.getString(state)) {}
         }
         val result = rates.convert(q.amount, q.from, to) ?: return null
-        val digits = Money.fractionDigits(to)
+        val (toFewest, toMost) = Money.decimals(to, result)
         val date = rates.date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(numbers.locale))
-        return resultCard(amount, numbers.money(result, digits) + " " + to,
-            context.getString(R.string.search_currency_note, date)) { copy(numbers.plainMoney(result, digits)) }
+        val note = if (source == Money.Source.ECB) R.string.search_currency_note else R.string.search_currency_note_wider
+        return resultCard(amount, numbers.money(result, toMost, toFewest) + " " + to,
+            context.getString(note, date)) { copy(numbers.plainMoney(result, toMost, toFewest)) }
+    }
+
+    /** The day's rate as a card's note says it: "European Central Bank rate, 10 Dec 2026". */
+    private fun dailyNote(source: Money.Source, rates: Money.Rates): String {
+        val date = rates.date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(numbers.locale))
+        return context.getString(if (source == Money.Source.ECB) R.string.search_rate_ecb else R.string.search_rate_wider, date)
+    }
+
+    /**
+     * A coin priced live (ADR 0052), or null for the day's rates to answer: no saved live prices,
+     * a day's Wider rate newer than them, or no day's rate for the fiat side. Asks for new prices
+     * once typing pauses.
+     */
+    private fun liveCurrencyCard(q: Money.Query, to: String, amount: String): View? {
+        liveWanted = true
+        ExchangeRates.refreshLive(ratesArrived)
+        val live = ExchangeRates.liveRates() ?: return null
+        val daily = ExchangeRates.rates(Money.Source.WIDER)?.takeIf { it.has(q.from) && it.has(to) }
+        if (!Money.liveIsNewer(live, daily)) return null
+        val fiatCode = Money.fiatSide(q.from, to)
+        val fiatSource = fiatCode?.let { ExchangeRates.source(it, it) }
+        val fiat = fiatSource?.let {
+            ExchangeRates.refreshIfStale(it, ratesArrived)
+            ExchangeRates.rates(it) ?: return null
+        }
+        val result = Money.convertLive(q.amount, q.from, to, live, fiat) ?: return null
+        val (toFewest, toMost) = Money.decimals(to, result)
+        val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(live.at!!.toEpochMilli()))
+        val note = if (fiatSource == null || fiat == null) context.getString(R.string.search_currency_note_live, time)
+        else context.getString(R.string.search_currency_note_live_with, time, dailyNote(fiatSource, fiat))
+        return resultCard(amount, numbers.money(result, toMost, toFewest) + " " + to, note) {
+            copy(numbers.plainMoney(result, toMost, toFewest))
+        }
     }
 
     /**
@@ -1097,6 +1151,7 @@ class SearchOverlay private constructor(
     override fun close() {
         if (closing) return
         closing = true
+        ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
         animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
             (parent as? ViewGroup)?.removeView(this)
@@ -1141,6 +1196,8 @@ class SearchOverlay private constructor(
         blurred.clear()
         if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
         Dictionary.unwatch(onDictionary)
+        // Rates still on their way would keep this view alive; redraw on return instead.
+        if (ExchangeRates.cancel(ratesArrived)) stale = true
         super.onDetachedFromWindow()
 
     }
