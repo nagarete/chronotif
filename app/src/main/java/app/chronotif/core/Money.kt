@@ -41,15 +41,16 @@ object Money {
 
     /**
      * Current ISO 4217 currencies the ECB doesn't publish, converted with Wider rates (ADR 0052).
-     * Codes that are also words or units Search reads (CUP and KGS, ALL, TOP, PEN, MAD, SOS, BOB)
-     * are left out, since currency is read before units; so are metals and retired currencies.
+     * Codes that are also words or units Search reads (CUP and KGS, ALL, TOP, PEN, MAD, SOS, BOB, and
+     * MNT, Indonesian for minutes) are left out, since currency is read before units; so are metals
+     * and retired currencies.
      */
     private val WIDER_FIAT = setOf(
         "AED", "AFN", "AMD", "AOA", "ARS", "AWG", "AZN", "BAM", "BBD", "BDT", "BHD", "BIF", "BMD", "BND",
         "BSD", "BTN", "BWP", "BYN", "BZD", "CDF", "CLP", "COP", "CRC", "CVE", "DJF", "DOP", "DZD", "EGP",
         "ERN", "ETB", "FJD", "FKP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HNL", "HTG", "IQD",
         "IRR", "JMD", "JOD", "KES", "KHR", "KMF", "KPW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD",
-        "LSL", "LYD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRU", "MUR", "MVR", "MWK", "MZN", "NAD",
+        "LSL", "LYD", "MDL", "MGA", "MKD", "MMK", "MOP", "MRU", "MUR", "MVR", "MWK", "MZN", "NAD",
         "NGN", "NIO", "NPR", "OMR", "PAB", "PGK", "PKR", "PYG", "QAR", "RSD", "RUB", "RWF", "SAR", "SBD",
         "SCR", "SDG", "SHP", "SLE", "SRD", "SSP", "STN", "SVC", "SYP", "SZL", "TJS", "TMT", "TND", "TTD",
         "TWD", "TZS", "UAH", "UGX", "UYU", "UZS", "VES", "VND", "VUV", "WST", "XAF", "XCD", "XCG", "XOF",
@@ -157,8 +158,9 @@ object Money {
 
     /**
      * Decimals to show [value] of [code] with, as (fewest, most). Money has its usual decimals. A
-     * coin's amounts run from 0.0001 BTC to millions of DOGE, so it shows six significant digits,
-     * at least two decimals and at most eight.
+     * coin's amounts run from 0.0001 BTC to millions of DOGE, so it shows six significant digits
+     * with at least two decimals and at most eight, a bitcoin's smallest unit (the satoshi): an
+     * amount under 0.001 shows fewer digits, since a part of a satoshi isn't money anyone holds.
      */
     fun decimals(code: String, value: Double): Pair<Int, Int> {
         if (code !in CRYPTO) return fractionDigits(code).let { it to it }

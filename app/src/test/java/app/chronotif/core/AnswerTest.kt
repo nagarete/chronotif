@@ -126,4 +126,13 @@ class AnswerTest {
         assertEquals("https://klikbca.com", WebQuery.address("klikbca.com"))
         assertEquals("https://duckduckgo.com/?q=nasi+goreng+%26+teh", WebQuery.search(WebQuery.Engine.DUCKDUCKGO, "nasi goreng & teh"))
     }
+
+    @Test fun wordsThatAreAlsoCurrencyCodesKeepTheirAnswer() {
+        // ADR 0052: currency is read before units, so codes Search reads otherwise stay out of Money.
+        assertTrue(Answer.of("2 cup", en) is Answer.Converted)
+        assertTrue(Answer.of("5 kgs to lb", en) is Answer.Converted)
+        assertNull(Answer.of("5 mnt", id) as? Answer.Currency)
+        assertTrue(Answer.of("timer 5 mnt", id) is Answer.Clock)
+        assertTrue(Answer.of("1000 rub in usd", en) is Answer.Currency)
+    }
 }

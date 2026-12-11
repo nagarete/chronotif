@@ -124,6 +124,8 @@ class MoneyTest {
         assertNull(q("5 kgs"))
         assertNull(q("100 all"))
         assertNull(q("3 pen"))
+        // Indonesian for minutes, which timers read.
+        assertNull(q("5 mnt"))
         // Metals and retired currencies aren't read either.
         assertNull(q("1 xau"))
         assertNull(q("100 dem"))
@@ -167,6 +169,9 @@ class MoneyTest {
         assertEquals("0.0108435", en.money(0.01084352, Money.decimals("BTC", 0.01084352).second, 2))
         assertEquals("0.50", en.money(0.5, Money.decimals("BTC", 0.5).second, 2))
         assertEquals("4,459.85", en.money(4459.8512, Money.decimals("DOGE", 4459.8512).second, 2))
+        // Under 0.001 the satoshi caps it at eight decimals, so 1 USD in BTC shows three significant digits.
+        assertEquals(2 to 8, Money.decimals("BTC", 0.0000104035))
+        assertEquals("0.0000104", en.money(0.0000104035, 8, 2))
     }
 
     @Test fun everyCurrencyReadIsOneSearchCanName() {
