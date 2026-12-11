@@ -430,7 +430,8 @@ app/src/main/java/app/chronotif/
   Act.kt                open / dismiss / action / inline reply
   Updater.kt            Updates from GitHub Releases: daily check, download, install (network code)
   ExchangeRates.kt      ECB daily rates for Search's currency, and Wider rates from currency-api
-                        for what the ECB doesn't publish (ADR 0052), on by default (network code);
+                        for what the ECB doesn't publish, Binance's live coin prices (ADR 0052),
+                        on by default (network code); core/RateFeed.kt decides when each downloads;
                         res/xml/network_security_config.xml trusts the ECB's root on older Androids
   Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
                         core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file

@@ -192,8 +192,12 @@ The European Central Bank's daily reference rates, which Search converts currenc
 _Avoid_: Official rates, reference rates (alone)
 
 **Wider rates**:
-The daily rates Search uses for a currency question the ECB rates can't answer: currencies the bank doesn't publish, such as the ruble and tenge, and the ten largest cryptocurrencies. A question takes both of its rates from Wider rates, never one from each source, and its answer names the source and date (ADR 0052).
+The daily rates Search uses for a currency question the ECB rates can't answer: currencies the bank doesn't publish, such as the ruble and tenge, and the ten largest cryptocurrencies when Live prices can't answer. A question takes both of its rates from Wider rates, never one from each source, and its answer names the source and date (ADR 0052).
 _Avoid_: Fallback rates, crypto rates, currency-api (the provider, which may change)
+
+**Live prices**:
+The ten largest cryptocurrencies' prices in euros, fetched from Binance when a coin question is on screen and the saved ones are over a minute old. A coin's side of a question comes from Live prices and the other side from the ECB rates or Wider rates, and the answer names both with the price's time (ADR 0052).
+_Avoid_: Real-time rates, crypto rates
 
 **Private row**:
 The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead, with the search copied to paste (ADR 0038).

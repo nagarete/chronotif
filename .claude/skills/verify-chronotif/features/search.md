@@ -9,7 +9,7 @@ Search is a field over whatever is on screen. It answers sums and conversions in
 - `search-copy` copies the answer on tap.
 - `search-web` offers "Search the web for “query”" and app hand-off rows.
 - `search-apps` lists matching apps under "Apps" for an app name.
-- `search-currency` converts money: ECB pairs say "European Central Bank rate, <date>"; a currency the ECB doesn't publish, or a coin, says "currency-api rate, <date>" (ADR 0052).
+- `search-currency` converts money: ECB pairs say "European Central Bank rate, <date>"; a currency the ECB doesn't publish says "currency-api rate, <date>"; a coin says "Binance price, <time>", with the fiat side's rate after it (ADR 0052).
 - `search-close` closes on Back and returns to the screen underneath.
 
 ## How to get to it (user POV)
@@ -29,7 +29,7 @@ Preconditions:
 - **Open.** Run `$AD home`, then `$AD press 1050 568`. The snapshot is one node, `[text-field] "Search" [focused] [editable]`. Save `01-open`.
 - **Answer.** Run `$AD fill @eN "12*3" --settle` on that field. The snapshot shows `"12*3, = 36, Tap to copy"` and `"Search the web for “12*3”"`. Save `02-answer`.
 - **Copy.** Press the answer row. `$AD clipboard read` returns `36`; on API 33+ Android shows its own clipboard preview instead of Chronotif's "Copied" toast.
-- **Currency.** Needs the emulator online. Replace the text with `10 eur to usd`: the card reads `10.00 EUR =`, the dollars, and "European Central Bank rate, <date> · Tap to copy". Then `1000 rub in usd` and `5000 kzt to idr`: the note reads "currency-api rate, <date>". The first question of each source may show "Getting … rates…" for a second. Save a shot per query.
+- **Currency.** Needs the emulator online. Replace the text with `10 eur to usd`: the card reads `10.00 EUR =`, the dollars, and "European Central Bank rate, <date> · Tap to copy". Then `1000 rub in usd` and `5000 kzt to idr`: the note reads "currency-api rate, <date>". Then `0.01 btc` and `1 eth to idr`: "Binance price, <time> · European Central Bank rate, <date>". The first question of each source may show "Getting … rates…" for a second. Save a shot per query.
 - **Apps.** Replace the text with `Clock`. An "Apps" group lists Clock.
 - **Close.** Run `$AD back --settle` until the launcher shows (the first Back can only hide the keyboard).
 

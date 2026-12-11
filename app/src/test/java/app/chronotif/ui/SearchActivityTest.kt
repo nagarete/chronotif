@@ -367,6 +367,32 @@ class SearchActivityTest {
         assertTrue("$coin", "0.00001818 BTC" in coin)
     }
 
+    @Test fun aCoinAnswersWithLivePricesAndTheDaysFiatRate() {
+        // ADR 0052: Binance's live ETH price in euros, then the ECB's euro to rupiah, both named.
+        Prefs.currencyRates = true
+        Prefs.exchangeRates = "2026-11-18;USD=1.05,IDR=17000"
+        Prefs.exchangeRatesFetchedAt = System.currentTimeMillis()
+        Prefs.liveRates = java.time.Instant.now().toString() + ";ETH=0.001,BTC=0.00002"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("1 eth to idr")
+        assertTrue("$shown", "17,000,000 IDR" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("Binance price, ") && "European Central Bank rate" in it })
+        val euros = shownFor("0.01 btc to eur")
+        assertTrue("$euros", "500.00 EUR" in euros)
+        assertTrue("$euros", euros.any { it.startsWith("Binance price, ") && "rate" !in it })
+    }
+
+    @Test fun aCoinFallsBackToTheDaysRateWhenLivePricesAreOld() {
+        Prefs.currencyRates = true
+        Prefs.liveRates = java.time.Instant.now().minus(java.time.Duration.ofHours(2)).toString() + ";BTC=0.00002"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = "2026-11-18;USD=1.10,BTC=0.00002"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("0.01 btc to usd")
+        assertTrue("$shown", "550.00 USD" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
+    }
+
     /** Opens Search, types [query], waits for [ready] to show, and taps the deepest clickable view showing [row]. */
     private fun tapRow(query: String, ready: String, row: String = ready): android.content.Intent? {
         val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()

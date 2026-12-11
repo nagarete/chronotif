@@ -21,7 +21,8 @@ translations and accessibility improvements are always welcome.
   Search's currency rates (`ExchangeRates.kt`), on by default for new installs, which download the
   European Central Bank's public daily rates when a currency is typed (ADR 0008, ADR 0015), and
   Wider rates from currency-api (jsDelivr, or Cloudflare when that fails) only when a currency
-  the ECB doesn't publish is typed (ADR 0052); and
+  the ECB doesn't publish is typed, and Binance's live prices for ten coins when one is typed
+  (ADR 0052); and
   Search's dictionary for Definitions (`Dictionary.kt`, ADR 0026), off until turned on, which
   downloads one file from this repo's GitHub Releases, checked against a hash fixed in the app.
   The fourth is Usage data (`UsageData.kt`, ADR 0016): anonymous counts, Panel speeds, settings and

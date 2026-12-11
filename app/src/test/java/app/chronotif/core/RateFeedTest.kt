@@ -129,4 +129,30 @@ class RateFeedTest {
         assertTrue(feed.failed)
         assertNull(feed.rates)
     }
+
+    @Test fun livePricesUnderAMinuteOldAreNotFetchedAgain() {
+        var at = Instant.ofEpochMilli(now)
+        val live = RateFeed(
+            urls = listOf("live"),
+            isStale = Money::isLiveStale,
+            recheckMs = Money.LIVE_REFRESH.toMillis(),
+            store = store,
+            fetch = { url -> asked += url; Money.Rates(today, mapOf("BTC" to 2e-5), at) },
+            clock = { now },
+            background = { jobs.addLast(it) },
+            post = { jobs.addLast(it) },
+        )
+        live.refreshIfStale {}
+        runAll()
+        now += 30_000
+        live.refreshIfStale {}
+        runAll()
+        assertEquals(listOf("live"), asked)
+        now += 31_000
+        at = Instant.ofEpochMilli(now)
+        live.refreshIfStale {}
+        runAll()
+        assertEquals(listOf("live", "live"), asked)
+        assertEquals(at, live.rates!!.at)
+    }
 }

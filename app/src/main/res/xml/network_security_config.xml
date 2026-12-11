@@ -5,7 +5,8 @@
   Server Authentication Root E46 (2021). Older Androids (Android 12, for one) don't ship that root, so the
   download failed there. The root is bundled and trusted for this one domain only; every other connection
   uses the system's roots as before. Wider rates' hosts (cdn.jsdelivr.net, currency-api.pages.dev, ADR
-  0052) chain through cross-signs to USERTrust RSA and GlobalSign Root CA, which Android 11 ships.
+  0052) chain through cross-signs to USERTrust RSA and GlobalSign Root CA, and Binance's live prices
+  (data-api.binance.vision) to Amazon Root CA 1, all of which Android 11 ships.
 -->
 <network-security-config>
     <domain-config>

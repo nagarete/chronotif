@@ -74,6 +74,19 @@ object ExchangeRates {
         },
     )
 
+    /** Live coin prices (ADR 0052): one fixed request for all ten, fetched when a coin question is on screen. */
+    private val live = feed(
+        "Live",
+        listOf(Money.LIVE_URL),
+        { json -> Money.parseLive(json, Instant.now()) },
+        Money::isLiveStale,
+        Money.LIVE_REFRESH.toMillis(),
+        object : RateFeed.Store {
+            override var saved by Prefs::liveRates
+            override var fetchedAt by Prefs::liveRatesFetchedAt
+        },
+    )
+
     private fun feed(source: Money.Source) = if (source == Money.Source.ECB) ecb else wider
 
     /** Which source converts [from] into [to]: the ECB's when it publishes both, else Wider rates. */
@@ -82,6 +95,34 @@ object ExchangeRates {
     fun rates(source: Money.Source): Money.Rates? = feed(source).rates
     /** The last download of [source] failed, none is under way, and there's nothing saved to fall back on. */
     fun failed(source: Money.Source): Boolean = feed(source).failed
+
+    /** Live coin prices young enough to answer with, else null: the day's rate answers instead. */
+    fun liveRates(): Money.Rates? = live.rates?.takeIf { r ->
+        r.at != null && r.at.plus(Money.LIVE_MAX_AGE).isAfter(Instant.now())
+    }
+
+    /** A live price download is under way. */
+    val liveFetching: Boolean get() = live.fetching
+
+    /** Debounce: the request goes once typing has paused, not on every key of "0.01 btc". */
+    private const val LIVE_PAUSE_MS = 500L
+    private var liveDone: (() -> Unit)? = null
+    private val liveSoon = Runnable {
+        val done = liveDone ?: return@Runnable
+        liveDone = null
+        if (Prefs.currencyRates) live.refreshIfStale(done)
+    }
+
+    /**
+     * Fetches live coin prices once typing has paused for [LIVE_PAUSE_MS], unless the saved ones
+     * are under a minute old. [done] runs on the main thread when the download ends. Main thread only.
+     */
+    fun refreshLive(done: () -> Unit) {
+        if (!Prefs.currencyRates) return
+        liveDone = done
+        main.removeCallbacks(liveSoon)
+        main.postDelayed(liveSoon, LIVE_PAUSE_MS)
+    }
 
     /**
      * Downloads fresh rates from [source] if they're on and it should have newer ones; see

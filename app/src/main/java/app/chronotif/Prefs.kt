@@ -794,6 +794,15 @@ object Prefs {
         get() = sp.getLong("wider_rates_at", 0L)
         set(v) = sp.edit().putLong("wider_rates_at", v).apply()
 
+    /** The last live coin prices (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
+    var liveRates: String?
+        get() = sp.getString("live_rates", null)
+        set(v) = sp.edit().putString("live_rates", v).apply()
+
+    var liveRatesFetchedAt: Long
+        get() = sp.getLong("live_rates_at", 0L)
+        set(v) = sp.edit().putLong("live_rates_at", v).apply()
+
     /**
      * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on
      * new installs, since turning it on downloads 6 MB.

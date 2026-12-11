@@ -22,8 +22,11 @@ object Money {
     /** Where a conversion's rates come from (ADR 0052). One conversion always uses one source. */
     enum class Source { ECB, WIDER }
 
-    /** One day's rates: units of each currency per euro. */
-    data class Rates(val date: LocalDate, val perEuro: Map<String, Double>) {
+    /**
+     * Rates as units of each currency per euro: one day's, or live prices taken [at] a moment
+     * (ADR 0052), whose [date] is that moment's UTC day.
+     */
+    data class Rates(val date: LocalDate, val perEuro: Map<String, Double>, val at: Instant? = null) {
         fun has(code: String) = code == "EUR" || code in perEuro
         fun convert(amount: Double, from: String, to: String): Double? {
             val f = if (from == "EUR") 1.0 else perEuro[from] ?: return null
@@ -230,16 +233,72 @@ object Money {
         return runCatching { Rates(LocalDate.parse(date), rates) }.getOrNull()
     }
 
-    /** Stored form: "2026-11-19;USD=1.05,IDR=17000". */
-    fun encode(r: Rates): String = r.date.toString() + ";" + r.perEuro.entries.joinToString(",") { "${it.key}=${it.value}" }
+    /**
+     * Binance's public market-data ticker for the ten coins, all priced in euros except the two
+     * dollar stablecoins, which Binance lists as EURUSDT and EURUSDC. One fixed request for every
+     * coin, so it never tells which one was asked about (ADR 0008, ADR 0052).
+     */
+    const val LIVE_URL = "https://data-api.binance.vision/api/v3/ticker/price?symbols=" +
+        "%5B%22BTCEUR%22,%22ETHEUR%22,%22EURUSDT%22,%22BNBEUR%22,%22XRPEUR%22,%22SOLEUR%22," +
+        "%22EURUSDC%22,%22TRXEUR%22,%22DOGEEUR%22,%22ADAEUR%22%5D"
+
+    /** Parses [LIVE_URL]'s reply, [{"symbol":"BTCEUR","price":"42412.29"},…], as prices taken [at]. */
+    fun parseLive(json: String, at: Instant): Rates? {
+        val rates = Regex("\"symbol\"\\s*:\\s*\"([A-Z]+)\"\\s*,\\s*\"price\"\\s*:\\s*\"([0-9.]+)\"").findAll(json)
+            .mapNotNull { m ->
+                val symbol = m.groupValues[1]
+                val price = m.groupValues[2].toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: return@mapNotNull null
+                when {
+                    // EURUSDT: tethers per euro, already the stored form.
+                    symbol.startsWith("EUR") -> symbol.removePrefix("EUR").takeIf { it in CRYPTO }?.let { it to price }
+                    // BTCEUR: euros per bitcoin.
+                    symbol.endsWith("EUR") -> symbol.removeSuffix("EUR").takeIf { it in CRYPTO }?.let { it to 1 / price }
+                    else -> null
+                }
+            }
+            .toMap()
+        if (rates.isEmpty()) return null
+        return Rates(at.atZone(ZoneOffset.UTC).toLocalDate(), rates, at)
+    }
+
+    /** Live prices older than this aren't used to answer; the day's rate is, with its date. */
+    val LIVE_MAX_AGE: java.time.Duration = java.time.Duration.ofHours(1)
+
+    /** Live prices are fetched again once older than this (ADR 0052). */
+    val LIVE_REFRESH: java.time.Duration = java.time.Duration.ofMinutes(1)
+
+    fun isLiveStale(r: Rates, now: Instant): Boolean = r.at == null || !r.at.plus(LIVE_REFRESH).isAfter(now)
+
+    /** The pair's one currency that is neither a coin nor the euro, priced with the day's rates. */
+    fun fiatSide(from: String, to: String): String? = listOf(from, to).firstOrNull { it !in CRYPTO && it != "EUR" }
+
+    /**
+     * A pair with a coin, converted through the euro: a coin's side from [live] prices, the other
+     * side from the day's [fiat] rates (ADR 0052). Null when either lacks its currency.
+     */
+    fun convertLive(amount: Double, from: String, to: String, live: Rates, fiat: Rates?): Double? {
+        fun perEuro(c: String): Double? = when (c) {
+            "EUR" -> 1.0
+            in CRYPTO -> live.perEuro[c]
+            else -> fiat?.perEuro?.get(c)
+        }
+        val f = perEuro(from) ?: return null
+        val t = perEuro(to) ?: return null
+        return amount / f * t
+    }
+
+    /** Stored form: "2026-11-19;USD=1.05,IDR=17000", or a moment for live prices: "2026-12-11T15:01:09Z;BTC=…". */
+    fun encode(r: Rates): String = (r.at?.toString() ?: r.date.toString()) + ";" + r.perEuro.entries.joinToString(",") { "${it.key}=${it.value}" }
 
     fun decode(s: String?): Rates? {
         if (s.isNullOrEmpty()) return null
-        val date = runCatching { LocalDate.parse(s.substringBefore(';')) }.getOrNull() ?: return null
+        val head = s.substringBefore(';')
+        val at = if ('T' in head) runCatching { Instant.parse(head) }.getOrNull() ?: return null else null
+        val date = at?.atZone(ZoneOffset.UTC)?.toLocalDate() ?: runCatching { LocalDate.parse(head) }.getOrNull() ?: return null
         val map = s.substringAfter(';', "").split(',').mapNotNull { p ->
             val k = p.substringBefore('=', "")
             p.substringAfter('=', "").toDoubleOrNull()?.takeIf { k.length in 3..4 }?.let { k to it }
         }.toMap()
-        return if (map.isEmpty()) null else Rates(date, map)
+        return if (map.isEmpty()) null else Rates(date, map, at)
     }
 }

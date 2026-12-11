@@ -179,4 +179,41 @@ class MoneyTest {
         assertFalse("XAU" in Money.CODES)
         assertEquals(10, Money.CRYPTO.size)
     }
+
+    private val binance = """[{"symbol":"BTCEUR","price":"42412.29000000"},{"symbol":"ETHEUR","price":"1311.95000000"},""" +
+        """{"symbol":"EURUSDT","price":"1.07950000"},{"symbol":"DOGEEUR","price":"0.04266000"},{"symbol":"XYZEUR","price":"3.0"}]"""
+
+    @Test fun parsesLivePricesAsCoinsPerEuro() {
+        val at = Instant.parse("2026-12-11T15:01:09Z")
+        val r = Money.parseLive(binance, at)!!
+        assertEquals(at, r.at)
+        assertEquals(LocalDate.of(2026, 12, 11), r.date)
+        assertEquals(setOf("BTC", "ETH", "USDT", "DOGE"), r.perEuro.keys)
+        assertEquals(1 / 42412.29, r.perEuro["BTC"]!!, 1e-15)
+        assertEquals(1.0795, r.perEuro["USDT"]!!, 0.0)
+        assertEquals(r, Money.decode(Money.encode(r)))
+        assertNull(Money.parseLive("{\"code\":0,\"msg\":\"Service unavailable from a restricted location\"}", at))
+    }
+
+    @Test fun aCoinPairJoinsLivePricesWithTheDaysFiatRate() {
+        val live = Money.parseLive(binance, Instant.parse("2026-12-11T15:01:09Z"))!!
+        val ecbFile = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("USD" to 1.08, "IDR" to 19900.0))
+        assertEquals("IDR", Money.fiatSide("ETH", "IDR"))
+        assertNull(Money.fiatSide("BTC", "EUR"))
+        assertNull(Money.fiatSide("BTC", "ETH"))
+        assertEquals(1311.95 * 19900.0, Money.convertLive(1.0, "ETH", "IDR", live, ecbFile)!!, 1e-3)
+        assertEquals(424.1229, Money.convertLive(0.01, "BTC", "EUR", live, null)!!, 1e-9)
+        assertEquals(42412.29 / 1311.95, Money.convertLive(1.0, "BTC", "ETH", live, null)!!, 1e-9)
+        // No fiat rate for the other side, or a coin Binance didn't send: the day's rates answer.
+        assertNull(Money.convertLive(1.0, "ETH", "KZT", live, ecbFile))
+        assertNull(Money.convertLive(1.0, "SOL", "EUR", live, null))
+    }
+
+    @Test fun livePricesAreFetchedAgainAfterAMinute() {
+        val at = Instant.parse("2026-12-11T15:00:00Z")
+        val r = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), at)
+        assertFalse(Money.isLiveStale(r, at.plusSeconds(59)))
+        assertTrue(Money.isLiveStale(r, at.plusSeconds(60)))
+        assertTrue(Money.isLiveStale(r.copy(at = null), at))
+    }
 }
