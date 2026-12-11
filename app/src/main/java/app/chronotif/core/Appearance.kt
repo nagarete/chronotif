@@ -2,6 +2,7 @@
 
 package app.chronotif.core
 
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -292,6 +293,18 @@ object Appearance {
         val through = 1f - windowDim
         if (through <= 0f) return 0f
         return ((1f - (1f - dim) / through) / dim).coerceIn(0f, 1f)
+    }
+
+    /**
+     * How far in a window dim moving to [dim] is, as a share of [dim], [fraction] of the way
+     * through. What shows behind falls by the same ratio over each equal share of the way,
+     * (1 − w) = (1 − d)^fraction, so a step that lands a frame late is as small as any other.
+     */
+    fun handoverStep(dim: Float, fraction: Float): Float {
+        if (fraction >= 1f) return 1f
+        if (fraction <= 0f) return 0f
+        if (dim <= 0f) return fraction
+        return (1f - (1f - dim).pow(fraction)) / dim
     }
 
     /**

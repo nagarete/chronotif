@@ -209,4 +209,14 @@ class AppearanceTest {
         }
         assertEquals(0f, Appearance.dimAbove(0f, 0f), 0f)
     }
+
+    @Test fun `a handover's steps are even in brightness`() {
+        for (d in listOf(0.2f, 0.85f, 0.9f)) {
+            assertEquals(0f, Appearance.handoverStep(d, 0f), 0f)
+            assertEquals(1f, Appearance.handoverStep(d, 1f), 0f)
+            val shown = (0..5).map { 1 - d * Appearance.handoverStep(d, it / 5f) }
+            val ratios = shown.zipWithNext { a, b -> a / b }
+            for (r in ratios) assertEquals("d=$d $ratios", ratios[0], r, 1e-4f)
+        }
+    }
 }

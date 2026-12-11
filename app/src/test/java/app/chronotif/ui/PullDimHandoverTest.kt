@@ -37,12 +37,14 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
 @Config(sdk = [35], application = Application::class)
 class PullDimHandoverTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
+    private var scaleBefore = 1f
 
     @Before fun setup() {
         Prefs.init(context)
         ShadowSettings.setCanDrawOverlays(true)
-        // Robolectric runs animations at once unless told otherwise; this one is about its frames.
+        scaleBefore = ValueAnimator.getDurationScale()
         durationScale(1f)
+        // Frames 16 ms apart, as on a 60 Hz screen.
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         // Robolectric offers no cross-window blur, as at Blur 0 or under Battery saver.
         assertFalse(Backdrop.blurs(context))
@@ -51,7 +53,7 @@ class PullDimHandoverTest {
     @After fun tearDown() {
         Panel.reset()
         ShadowSettings.setCanDrawOverlays(false)
-        durationScale(0f)
+        durationScale(scaleBefore)
         ShadowChoreographer.reset()
     }
 
@@ -66,8 +68,8 @@ class PullDimHandoverTest {
             .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
     }
 
-    @Test fun theScreenStaysAsDarkWhileTheDimMovesToTheWindow() {
-        val d = Backdrop.dim(false)
+    /** Opens a pull with a flick and returns each frame's window dim and panel dim. */
+    private fun openPull(): List<Pair<Float, Float>> {
         val pull = Panel.pull(context)!!
         val root = root()
         val panel = root.getChildAt(0) as PanelView
@@ -78,22 +80,48 @@ class PullDimHandoverTest {
         choreographer.postFrameCallback(object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 frames += params.dimAmount to panel.dimShown
-                if (frames.size < 200) choreographer.postFrameCallback(this)
+                if (frames.size < 150) choreographer.postFrameCallback(this)
             }
         })
         assertTrue(pull.release(0f, 10_000f))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertTrue("The pull dims through the panel first", frames.any { it.first == 0f && it.second > 0f })
+        return frames
+    }
+
+    /** Checks the handover in [frames] and returns the window dims it sent, in order. */
+    private fun handover(frames: List<Pair<Float, Float>>, d: Float): List<Float> {
         val handover = frames.filter { it.first > 0f }
         for ((w, s) in handover) {
             assertEquals("window dim $w, panel's $s", d, 1 - (1 - w) * (1 - d * s), 0.01f)
         }
-        val steps = handover.map { it.first }.distinct()
-        assertTrue("It cross-fades rather than swapping at once: $steps", steps.size >= 3)
         // It ends with the whole dim on the window. (The panel later closes on its own, as a
         // window that never gets focus does.)
         val (w, s) = handover.last()
         assertEquals(d, w, 1e-5f)
         assertEquals(0f, s, 0f)
+        return handover.map { it.first }.distinct()
+    }
+
+    /** The largest jump in what shows behind from one window dim to the next, as a ratio. */
+    private fun largestJump(steps: List<Float>) =
+        (listOf(0f) + steps).zipWithNext { a, b -> (1 - a) / (1 - b) }.max()
+
+    @Test fun theScreenStaysAsDarkWhileTheDimMovesToTheWindow() {
+        val d = Backdrop.dim(false)
+        val steps = handover(openPull(), d)
+        // 160 ms in steps 32 ms apart, with no step that sends what the window already has.
+        assertEquals("$steps", 5, steps.size)
+        // Even in brightness: each step is (1 − d)^(1/5), about 1.46 at 85%. Even in the dim
+        // instead, the last step would be over 2.
+        assertTrue("$steps", largestJump(steps) < 1.5f)
+    }
+
+    @Test fun withAnimationsOffItStillTakesAFewSteps() {
+        durationScale(0f)
+        val d = Backdrop.dim(false)
+        val steps = handover(openPull(), d)
+        assertEquals("$steps", 3, steps.size)
+        assertTrue("$steps", largestJump(steps) < 1.9f)
     }
 }
