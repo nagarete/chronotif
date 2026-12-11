@@ -216,4 +216,26 @@ class MoneyTest {
         assertTrue(Money.isLiveStale(r, at.plusSeconds(60)))
         assertTrue(Money.isLiveStale(r.copy(at = null), at))
     }
+
+    @Test fun livePricesFromTheFutureAreNeitherFreshNorUsable() {
+        val now = Instant.parse("2026-12-11T15:00:00Z")
+        val ahead = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), now.plusSeconds(3600))
+        assertTrue(Money.isLiveStale(ahead, now))
+        assertFalse(Money.isLiveUsable(ahead, now))
+        val recent = ahead.copy(at = now.minusSeconds(600))
+        assertTrue(Money.isLiveUsable(recent, now))
+        assertFalse(Money.isLiveUsable(ahead.copy(at = now.minusSeconds(3600)), now))
+    }
+
+    @Test fun savedRatesDecodeInBothForms() {
+        // Daily rates saved before live prices existed keep their date-only form.
+        val daily = Money.decode("2026-11-18;USD=1.05,IDR=17325")!!
+        assertEquals(LocalDate.of(2026, 11, 18), daily.date)
+        assertNull(daily.at)
+        val live = Money.decode("2026-12-11T23:30:00Z;BTC=2.0E-5,USDT=1.08")!!
+        assertEquals(Instant.parse("2026-12-11T23:30:00Z"), live.at)
+        assertEquals(LocalDate.of(2026, 12, 11), live.date)
+        assertEquals(2e-5, live.perEuro["BTC"]!!, 0.0)
+        assertNull(Money.decode("2026-12-11Tnonsense;BTC=2.0E-5"))
+    }
 }

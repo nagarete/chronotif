@@ -41,6 +41,11 @@ object ExchangeRates {
             background = { job -> thread(name = "exchange-rates-$name") { job() } },
             post = { job -> main.post(job) },
             log = { msg, e -> Log.w(TAG, "$name: $msg", e) },
+            schedule = { ms, job ->
+                val r = Runnable(job)
+                main.postDelayed(r, ms)
+                ({ main.removeCallbacks(r) })
+            },
         )
 
     private val ecb = feed(
@@ -97,32 +102,34 @@ object ExchangeRates {
     fun failed(source: Money.Source): Boolean = feed(source).failed
 
     /** Live coin prices young enough to answer with, else null: the day's rate answers instead. */
-    fun liveRates(): Money.Rates? = live.rates?.takeIf { r ->
-        r.at != null && r.at.plus(Money.LIVE_MAX_AGE).isAfter(Instant.now())
-    }
+    fun liveRates(): Money.Rates? = live.rates?.takeIf { Money.isLiveUsable(it, Instant.now()) }
 
     /** A live price download is under way. */
     val liveFetching: Boolean get() = live.fetching
 
     /** Debounce: the request goes once typing has paused, not on every key of "0.01 btc". */
     private const val LIVE_PAUSE_MS = 500L
-    private var liveDone: (() -> Unit)? = null
-    private val liveSoon = Runnable {
-        val done = liveDone ?: return@Runnable
-        liveDone = null
-        if (Prefs.currencyRates) live.refreshIfStale(done)
-    }
 
     /**
      * Fetches live coin prices once typing has paused for [LIVE_PAUSE_MS], unless the saved ones
-     * are under a minute old. [done] runs on the main thread when the download ends. Main thread only.
+     * are under a minute old. [done] runs on the main thread when the download ends, unless
+     * [cancelLive] or [cancel] forgot it first. Main thread only.
      */
     fun refreshLive(done: () -> Unit) {
         if (!Prefs.currencyRates) return
-        liveDone = done
-        main.removeCallbacks(liveSoon)
-        main.postDelayed(liveSoon, LIVE_PAUSE_MS)
+        live.refreshSoon(LIVE_PAUSE_MS, done)
     }
+
+    /** [done]'s Search no longer shows a coin answer: no live fetch for it, and no hold on it. */
+    fun cancelLive(done: () -> Unit) {
+        live.cancel(done)
+    }
+
+    /**
+     * Forgets [done] everywhere, for a Search leaving its window. Returns whether it was still
+     * waiting for rates, so the Search can redraw if it comes back.
+     */
+    fun cancel(done: () -> Unit): Boolean = listOf(ecb, wider, live).map { it.cancel(done) }.any { it }
 
     /**
      * Downloads fresh rates from [source] if they're on and it should have newer ones; see
@@ -133,14 +140,26 @@ object ExchangeRates {
         feed(source).refreshIfStale(done)
     }
 
+    /** Where live prices come from; tests point it somewhere that fails. */
+    @Volatile var liveSource: String = Money.LIVE_URL
+
+    @Volatile private var toldLiveRefused = false
+
     private fun download(url: String, parse: (String) -> Money.Rates?): Money.Rates? {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = URL(if (url == Money.LIVE_URL) liveSource else url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
         c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         return try {
             if (c.responseCode != HttpURLConnection.HTTP_OK) {
                 Log.w(TAG, "Exchange rates: HTTP ${c.responseCode} from $url")
+                // Binance answers 400 (-1121 invalid symbol) for the whole fixed request when any one
+                // of its ten pairs is delisted, so every coin falls back to the day's rate (ADR 0052).
+                if (url == Money.LIVE_URL && c.responseCode == 400 && !toldLiveRefused) {
+                    toldLiveRefused = true
+                    Log.w(TAG, "Binance refused the coin list; a pair may be delisted: " +
+                        runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(200) } }.getOrNull())
+                }
                 null
             } else {
                 val body = c.inputStream.use { input ->

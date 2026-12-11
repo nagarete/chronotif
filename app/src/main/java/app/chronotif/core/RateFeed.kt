@@ -22,6 +22,8 @@ class RateFeed(
     private val background: (() -> Unit) -> Unit,
     private val post: (() -> Unit) -> Unit,
     private val log: (String, Throwable) -> Unit = { _, _ -> },
+    /** Runs a job after a delay on the caller's thread; returns what cancels it. For [refreshSoon]. */
+    private val schedule: (Long, () -> Unit) -> (() -> Unit) = { _, _ -> {} },
 ) {
     /** Where the saved copy lives, in [Money.encode]'s form. */
     interface Store {
@@ -37,6 +39,10 @@ class RateFeed(
 
     private var decodedFrom: String? = null
     private var decoded: Money.Rates? = null
+
+    /** Waiting for typing to pause before [refreshIfStale]: the Searches showing a live answer. */
+    private val soon = LinkedHashSet<() -> Unit>()
+    private var cancelSoon: (() -> Unit)? = null
 
     /** The saved rates, decoded once per saved copy, since Search asks on every key typed. */
     val rates: Money.Rates?
@@ -87,6 +93,35 @@ class RateFeed(
                 tell.forEach { it() }
             }
         }
+    }
+
+    /**
+     * [refreshIfStale] once nothing has asked for [pauseMs], so typing "0.01 btc" sends one request,
+     * not one per key. Each caller is told when the download ends, until it [cancel]s.
+     */
+    fun refreshSoon(pauseMs: Long, done: () -> Unit) {
+        soon += done
+        cancelSoon?.invoke()
+        cancelSoon = schedule(pauseMs) {
+            cancelSoon = null
+            val asking = soon.toList()
+            soon.clear()
+            asking.forEach(::refreshIfStale)
+        }
+    }
+
+    /**
+     * Forgets [done]: a Search that closed or stopped showing this source's answer. A pending
+     * [refreshSoon] with nobody left is dropped; a download under way finishes and is saved.
+     * Returns whether [done] was still waiting.
+     */
+    fun cancel(done: () -> Unit): Boolean {
+        val was = soon.remove(done) or waiting.remove(done)
+        if (soon.isEmpty()) {
+            cancelSoon?.invoke()
+            cancelSoon = null
+        }
+        return was
     }
 
     /**

@@ -16,7 +16,7 @@
       "With the status-bar swipe on, Double-tap to sleep on the lock screen turns the screen off at once, instead of a few seconds later.",
       "A new Instant blur switch under Settings → Appearance → Background blurs the screen behind the panel from the start of a status-bar swipe, rather than once it has opened. It's off unless you turn it on, as it can make the swipe a little less smooth on a slower phone.",
       "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
-      "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Other currencies use currency-api's daily rates and coins use Binance's prices, and each answer names its source and date or time. Currencies the bank publishes still use its rates."
+      "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live prices, or currency-api's daily rate when Binance can't be reached. Each answer names its source and date or time."
     ]
   },
   "stable": [

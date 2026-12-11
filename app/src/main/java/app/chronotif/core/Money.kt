@@ -267,7 +267,11 @@ object Money {
     /** Live prices are fetched again once older than this (ADR 0052). */
     val LIVE_REFRESH: java.time.Duration = java.time.Duration.ofMinutes(1)
 
-    fun isLiveStale(r: Rates, now: Instant): Boolean = r.at == null || !r.at.plus(LIVE_REFRESH).isAfter(now)
+    /** Due for a new fetch: over a minute old, or taken "after" [now], when the phone's clock was ahead and has been set back. */
+    fun isLiveStale(r: Rates, now: Instant): Boolean = r.at == null || r.at.isAfter(now) || !r.at.plus(LIVE_REFRESH).isAfter(now)
+
+    /** Young enough to answer with: under [LIVE_MAX_AGE], and not from the future. */
+    fun isLiveUsable(r: Rates, now: Instant): Boolean = r.at != null && !r.at.isAfter(now) && r.at.plus(LIVE_MAX_AGE).isAfter(now)
 
     /** The pair's one currency that is neither a coin nor the euro, priced with the day's rates. */
     fun fiatSide(from: String, to: String): String? = listOf(from, to).firstOrNull { it !in CRYPTO && it != "EUR" }

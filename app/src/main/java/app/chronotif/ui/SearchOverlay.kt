@@ -148,6 +148,12 @@ class SearchOverlay private constructor(
 
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
 
+    /** Told when exchange rates arrive; one object, so [ExchangeRates.cancel] can forget it. */
+    private val ratesArrived: () -> Unit = ::refreshWhenShown
+
+    /** The answer on screen is a coin's, which wants live prices (ADR 0052). */
+    private var liveWanted = false
+
     init {
         // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
         // blurred window, else the one kept for none, as over the lock-screen view's sharp wallpaper.
@@ -303,6 +309,7 @@ class SearchOverlay private constructor(
             suggestionsBlock.visibility = if (picks.isEmpty()) GONE else VISIBLE
             suggestionsRow.removeAllViews()
             for (a in picks) suggestionsRow.addView(cell(a), LinearLayout.LayoutParams(0, -2, 1f))
+            ExchangeRates.cancelLive(ratesArrived)
             // Keep four columns, so fewer suggestions don't stretch apart.
             repeat(AppMatch.SUGGESTIONS - picks.size) {
                 suggestionsRow.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
@@ -358,6 +365,7 @@ class SearchOverlay private constructor(
         results.removeAllViews()
         dictionaryState = Dictionary.state()
         progressLabel = null
+        liveWanted = false
         Answer.of(query, numbers)?.let { a ->
             val card = when (a) {
                 is Answer.Currency -> currencyCard(a.query)
@@ -370,6 +378,7 @@ class SearchOverlay private constructor(
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
             }
         }
+        if (!liveWanted) ExchangeRates.cancelLive(ratesArrived)
         // A short query can match hundreds of apps: a few show, and "Show more" adds the next ones.
         val apps = found.apps
         if (apps.isNotEmpty()) {
@@ -482,7 +491,7 @@ class SearchOverlay private constructor(
         }
         if (q.from in Money.CRYPTO || to in Money.CRYPTO) liveCurrencyCard(q, to, amount)?.let { return it }
         val source = ExchangeRates.source(q.from, to)
-        ExchangeRates.refreshIfStale(source, ::refreshWhenShown)
+        ExchangeRates.refreshIfStale(source, ratesArrived)
         val rates = ExchangeRates.rates(source)
         if (rates == null) {
             val state = when {
@@ -512,12 +521,13 @@ class SearchOverlay private constructor(
      * an hour old yet, or no day's rate for the fiat side. Asks for new prices once typing pauses.
      */
     private fun liveCurrencyCard(q: Money.Query, to: String, amount: String): View? {
-        ExchangeRates.refreshLive(::refreshWhenShown)
+        liveWanted = true
+        ExchangeRates.refreshLive(ratesArrived)
         val live = ExchangeRates.liveRates() ?: return null
         val fiatCode = Money.fiatSide(q.from, to)
         val fiatSource = fiatCode?.let { ExchangeRates.source(it, it) }
         val fiat = fiatSource?.let {
-            ExchangeRates.refreshIfStale(it, ::refreshWhenShown)
+            ExchangeRates.refreshIfStale(it, ratesArrived)
             ExchangeRates.rates(it) ?: return null
         }
         val result = Money.convertLive(q.amount, q.from, to, live, fiat) ?: return null
@@ -1138,6 +1148,7 @@ class SearchOverlay private constructor(
     override fun close() {
         if (closing) return
         closing = true
+        ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
         animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
             (parent as? ViewGroup)?.removeView(this)
@@ -1182,6 +1193,8 @@ class SearchOverlay private constructor(
         blurred.clear()
         if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
         Dictionary.unwatch(onDictionary)
+        // Rates still on their way would keep this view alive; redraw on return instead.
+        if (ExchangeRates.cancel(ratesArrived)) stale = true
         super.onDetachedFromWindow()
 
     }

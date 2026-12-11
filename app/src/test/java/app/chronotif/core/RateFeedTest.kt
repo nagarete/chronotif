@@ -155,4 +155,101 @@ class RateFeedTest {
         assertEquals(listOf("live", "live"), asked)
         assertEquals(at, live.rates!!.at)
     }
+
+    /** Scheduled jobs, by when they'd run; cancelling one removes it. */
+    private val timers = mutableListOf<Pair<Long, () -> Unit>>()
+    private fun advance(ms: Long) {
+        now += ms
+        timers.filter { it.first <= now }.forEach { timers.remove(it); it.second() }
+        runAll()
+    }
+
+    private val soonFeed = RateFeed(
+        urls = listOf("a"),
+        isStale = Money::isLiveStale,
+        recheckMs = Money.LIVE_REFRESH.toMillis(),
+        store = store,
+        fetch = { url -> asked += url; Money.Rates(today, mapOf("BTC" to 2e-5), Instant.ofEpochMilli(now)) },
+        clock = { now },
+        background = { jobs.addLast(it) },
+        post = { jobs.addLast(it) },
+        schedule = { ms, job ->
+            val t = (now + ms) to job
+            timers += t
+            ({ timers.remove(t) })
+        },
+    )
+
+    @Test fun refreshSoonWaitsForTypingToPause() {
+        var told = 0
+        val done = { told++; Unit }
+        soonFeed.refreshSoon(500, done)
+        advance(300)
+        soonFeed.refreshSoon(500, done)
+        advance(300)
+        assertTrue("Still typing: $asked", asked.isEmpty())
+        advance(300)
+        assertEquals(listOf("a"), asked)
+        assertEquals(1, told)
+    }
+
+    @Test fun cancelBeforeThePauseSendsNothing() {
+        var told = 0
+        val done = { told++; Unit }
+        soonFeed.refreshSoon(500, done)
+        assertTrue(soonFeed.cancel(done))
+        advance(1_000)
+        assertTrue(asked.isEmpty())
+        assertTrue(timers.isEmpty())
+        assertEquals(0, told)
+    }
+
+    @Test fun cancelDuringADownloadLetsGoOfTheCallerButSavesTheRates() {
+        var told = 0
+        val done = { told++; Unit }
+        soonFeed.refreshSoon(500, done)
+        now += 500
+        timers.toList().forEach { timers.remove(it); it.second() }
+        assertTrue(soonFeed.fetching)
+        assertTrue(soonFeed.cancel(done))
+        runAll()
+        assertEquals(0, told)
+        assertEquals(listOf("a"), asked)
+        assertTrue(soonFeed.rates != null)
+        assertFalse(soonFeed.cancel(done))
+    }
+
+    @Test fun twoSearchesWaitingBothHearOfOneDownload() {
+        var panel = 0
+        var lock = 0
+        val p = { panel++; Unit }
+        val l = { lock++; Unit }
+        soonFeed.refreshSoon(500, p)
+        soonFeed.refreshSoon(500, l)
+        advance(500)
+        assertEquals(listOf("a"), asked)
+        assertEquals(1, panel)
+        assertEquals(1, lock)
+    }
+
+    @Test fun oneSearchCancellingKeepsTheOthersFetch() {
+        var lock = 0
+        val p = { Unit }
+        val l = { lock++; Unit }
+        soonFeed.refreshSoon(500, p)
+        soonFeed.refreshSoon(500, l)
+        soonFeed.cancel(p)
+        advance(500)
+        assertEquals(listOf("a"), asked)
+        assertEquals(1, lock)
+    }
+
+    @Test fun pricesFromAClockThatRanAheadAreFetchedAgain() {
+        store.saved = Money.encode(Money.Rates(today, mapOf("BTC" to 2e-5), Instant.ofEpochMilli(now + 3 * hour)))
+        store.fetchedAt = now - 2 * hour
+        soonFeed.refreshIfStale {}
+        runAll()
+        assertEquals(listOf("a"), asked)
+        assertFalse(soonFeed.rates!!.at!!.isAfter(Instant.ofEpochMilli(now)))
+    }
 }
