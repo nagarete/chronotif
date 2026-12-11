@@ -38,6 +38,7 @@ class HandleGestureTest {
         assertEquals(LockShortcut.FLASHLIGHT, HandleAction.FLASHLIGHT.shortcut)
         assertEquals(LockShortcut.APP, HandleAction.APP.shortcut)
         assertNull(HandleAction.SLEEP.shortcut)
+        assertNull(HandleAction.RECENTS.shortcut)
         assertNull(HandleAction.NONE.shortcut)
         LockShortcut.entries.forEach { assertEquals(it.key, HandleAction.of(it.key, HandleAction.PANEL).key) }
     }

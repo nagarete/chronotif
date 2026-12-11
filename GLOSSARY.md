@@ -168,7 +168,7 @@ One of the ways to touch the edge handle that the user can give an action: tap, 
 _Avoid_: Trigger, binding, shortcut
 
 **Handle action**:
-What a Handle gesture does: open the Panel or Search, Sleep, one of the Lock-screen shortcut's actions, or nothing.
+What a Handle gesture does: open the Panel or Search, Sleep, Recents, one of the Lock-screen shortcut's actions, or nothing.
 _Avoid_: Shortcut, command, binding
 
 **Sleep**:

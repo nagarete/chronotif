@@ -29,6 +29,7 @@ import android.widget.TextView
 import app.chronotif.Launchable
 import app.chronotif.Launchables
 import app.chronotif.R
+import app.chronotif.StatusBarSwipe
 import app.chronotif.core.AppMatch
 import app.chronotif.core.HandleAction
 import app.chronotif.core.LockShortcut
@@ -56,6 +57,9 @@ internal class ShortcutPicker(
     private val empty: TextView
     private var apps: List<Launchable> = emptyList()
     private var shown: List<Launchable> = emptyList()
+
+    /** Whether the status-bar swipe's service is on, which Recents needs (ADR 0050). */
+    private val swipeService by lazy { StatusBarSwipe.isEnabled(activity) }
 
     private val rows = object : BaseAdapter() {
         override fun getCount() = shown.size
@@ -291,6 +295,11 @@ internal class ShortcutPicker(
                     gravity = Gravity.CENTER
                 }, Ui.lp().apply { topMargin = dp(2) })
             }
+            if (kind == HandleAction.RECENTS && !swipeService) {
+                addView(text(activity.getString(R.string.handle_recents_tile_needs_swipe), 11f, color = c.textSecondary).apply {
+                    gravity = Gravity.CENTER
+                }, Ui.lp().apply { topMargin = dp(2) })
+            }
             setOnClickListener { pick(kind, null) }
         }
     }
@@ -335,6 +344,7 @@ internal class ShortcutPicker(
             HandleAction.PANEL -> R.drawable.ic_section_panel
             HandleAction.SEARCH -> R.drawable.ic_search
             HandleAction.SLEEP -> R.drawable.ic_sleep
+            HandleAction.RECENTS -> R.drawable.ic_recents
             HandleAction.FLASHLIGHT -> R.drawable.ic_flashlight
             HandleAction.CAMERA -> R.drawable.ic_camera
             HandleAction.QR_SCANNER -> R.drawable.ic_qr
@@ -347,6 +357,7 @@ internal class ShortcutPicker(
             HandleAction.PANEL -> R.string.handle_action_panel
             HandleAction.SEARCH -> R.string.handle_action_search
             HandleAction.SLEEP -> R.string.handle_action_sleep
+            HandleAction.RECENTS -> R.string.handle_action_recents
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)
         }
 

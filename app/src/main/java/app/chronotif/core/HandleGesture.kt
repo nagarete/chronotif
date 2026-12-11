@@ -33,8 +33,8 @@ enum class HandleGesture(val key: String, val default: HandleAction, val before:
 }
 
 /**
- * What a [HandleGesture] does: the Panel, Search, Sleep, one of a Lock-screen shortcut's actions,
- * or nothing. [key] is what's saved and what Usage data sends, so it never changes; the shortcut
+ * What a [HandleGesture] does: the Panel, Search, Sleep, Recents, one of a Lock-screen shortcut's
+ * actions, or nothing. [key] is what's saved and what Usage data sends, so it never changes; the shortcut
  * actions share their [LockShortcut] keys.
  */
 enum class HandleAction(val key: String) {
@@ -42,6 +42,8 @@ enum class HandleAction(val key: String) {
     PANEL("panel"),
     SEARCH("search"),
     SLEEP("sleep"),
+    /** Android's recent apps, which only the accessibility service can open (ADR 0050). */
+    RECENTS("recents"),
     FLASHLIGHT("flashlight"),
     CAMERA("camera"),
     QR_SCANNER("qr"),

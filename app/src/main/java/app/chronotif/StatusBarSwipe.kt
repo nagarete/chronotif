@@ -38,6 +38,7 @@ import kotlin.math.abs
  * the status bar, where HyperOS opens its notification shade; a tap or downward swipe there opens
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
  * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
+ * While it's on, the edge handle's Sleep and Recents also use its global actions (ADR 0039, 0050).
  *
  * Android 16, and TCL's Android 15, take a downward swipe on the status bar for the system shade
  * even so, and cancel the strip's touch; Chronotif then closes that shade and opens the panel
