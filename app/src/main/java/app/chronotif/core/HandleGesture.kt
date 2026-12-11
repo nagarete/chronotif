@@ -33,23 +33,32 @@ enum class HandleGesture(val key: String, val default: HandleAction, val before:
 }
 
 /**
- * What a [HandleGesture] does: the Panel, Search, Sleep, Recents, one of a Lock-screen shortcut's
- * actions, or nothing. [key] is what's saved and what Usage data sends, so it never changes; the shortcut
- * actions share their [LockShortcut] keys.
+ * What a [HandleGesture] does: the Panel, Search, Sleep, Home, Play/pause, one of a Lock-screen
+ * shortcut's actions, one of the System actions, or nothing. [key] is what's saved and what Usage
+ * data sends, so it never changes; the shortcut actions share their [LockShortcut] keys. [system]
+ * marks the System actions: only the accessibility service can do them, so they run while the
+ * status-bar swipe's service is on, and the gesture picker shows them in a group of their own
+ * (ADR 0050, ADR 0051). The order here is the picker's.
  */
-enum class HandleAction(val key: String) {
+enum class HandleAction(val key: String, val system: Boolean = false) {
     NONE("none"),
     PANEL("panel"),
     SEARCH("search"),
     SLEEP("sleep"),
-    /** Android's recent apps, which only the accessibility service can open (ADR 0050). */
-    RECENTS("recents"),
+    HOME("home"),
+    PLAY_PAUSE("play_pause"),
     FLASHLIGHT("flashlight"),
     CAMERA("camera"),
     QR_SCANNER("qr"),
     DO_NOT_DISTURB("dnd"),
     /** An app the user picked; which one is saved beside it, never sent. */
-    APP("app");
+    APP("app"),
+    RECENTS("recents", system = true),
+    BACK("back", system = true),
+    SCREENSHOT("screenshot", system = true),
+    QUICK_SETTINGS("quick_settings", system = true),
+    POWER_MENU("power_menu", system = true),
+    SPLIT_SCREEN("split_screen", system = true);
 
     /** The Lock-screen shortcut that does the same, or null for the handle's own actions. */
     val shortcut: LockShortcut? get() = LockShortcut.entries.firstOrNull { it.key == key && it != LockShortcut.NONE }

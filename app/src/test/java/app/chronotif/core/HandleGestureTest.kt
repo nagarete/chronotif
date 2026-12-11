@@ -30,7 +30,7 @@ class HandleGestureTest {
     @Test
     fun aSavedActionIsReadBackAndAnUnknownOneFallsBack() {
         HandleAction.entries.forEach { assertEquals(it, HandleAction.of(it.key, HandleAction.NONE)) }
-        assertEquals(HandleAction.PANEL, HandleAction.of("screenshot", HandleAction.PANEL))
+        assertEquals(HandleAction.PANEL, HandleAction.of("teleport", HandleAction.PANEL))
     }
 
     @Test
@@ -38,7 +38,7 @@ class HandleGestureTest {
         assertEquals(LockShortcut.FLASHLIGHT, HandleAction.FLASHLIGHT.shortcut)
         assertEquals(LockShortcut.APP, HandleAction.APP.shortcut)
         assertNull(HandleAction.SLEEP.shortcut)
-        assertNull(HandleAction.RECENTS.shortcut)
+        HandleAction.entries.filter { it.system }.forEach { assertNull(it.shortcut) }
         assertNull(HandleAction.NONE.shortcut)
         LockShortcut.entries.forEach { assertEquals(it.key, HandleAction.of(it.key, HandleAction.PANEL).key) }
     }
@@ -52,5 +52,14 @@ class HandleGestureTest {
         assertEquals(HandleGesture.SWIPE_INWARD, HandleGesture.swipe(-30f, 10f, right = true, trigger = t))
         assertEquals(HandleGesture.SWIPE_INWARD, HandleGesture.swipe(30f, -10f, right = false, trigger = t))
         assertNull("outward has no room", HandleGesture.swipe(30f, 10f, right = true, trigger = t))
+    }
+
+    @Test
+    fun theSystemActionsAreTheServiceOnes() {
+        assertEquals(
+            listOf("recents", "back", "screenshot", "quick_settings", "power_menu", "split_screen"),
+            HandleAction.entries.filter { it.system }.map { it.key },
+        )
+        assertEquals(HandleAction.SCREENSHOT, HandleAction.of("screenshot", HandleAction.NONE))
     }
 }
