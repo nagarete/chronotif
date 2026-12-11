@@ -10,7 +10,8 @@
       "The edge handle's count is now its own switch: Settings → Edge handle → Look → Show count. A Bold handle can show it too. If you had Subtle with count, nothing changes.",
       "Hide the time, the date or both from the lock screen under Settings → Lock screen → Clock. Your notifications stay at the bottom, and the status bar still shows the time.",
       "A stack of one app's notifications now shows how many it holds on its icon, as chats already did, so three Gmail mails or SMS from two people show 3 or 2. This holds in Earlier, in Priority and on the lock screen.",
-      "A new switch, Settings → Panel → General → Stack chats from different people, keeps each chat on its own card. Turn it off and SMS from two people stay two cards in Earlier instead of one stack. Mails and other notifications still stack. It's on by default, so nothing changes until you turn it off."
+      "A new switch, Settings → Panel → General → Stack chats from different people, keeps each chat on its own card. Turn it off and SMS from two people stay two cards in Earlier instead of one stack. Mails and other notifications still stack. It's on by default, so nothing changes until you turn it off.",
+      "An edge-handle gesture can now open Recents, your recently used apps, under Settings → Edge handle → Gestures. Android only lets an app open Recents through the accessibility service, so it works while the status-bar swipe is on."
     ]
   },
   "stable": [

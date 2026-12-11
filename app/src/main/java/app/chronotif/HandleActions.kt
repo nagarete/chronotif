@@ -35,6 +35,18 @@ object HandleActions {
         runCatching { SleepActivity.open(context) }
     }
 
+    /**
+     * Android has no intent or API for an app to open the recent apps, only the accessibility
+     * service's global action, so Recents works while the status-bar swipe's service is on and
+     * says so otherwise (ADR 0050). Nothing here asks for the service.
+     */
+    private fun recents(context: Context) {
+        val service = StatusBarSwipe.instance
+        if (service == null || !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)) {
+            say(context, R.string.handle_recents_needs_swipe)
+        }
+    }
+
     fun run(context: Context, gesture: HandleGesture) {
         val action = Prefs.handleAction(gesture)
         when (action) {
@@ -42,6 +54,7 @@ object HandleActions {
             HandleAction.PANEL -> runCatching { Panel.open(context) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
+            HandleAction.RECENTS -> recents(context)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, R.string.lock_shortcut_no_camera)
             HandleAction.QR_SCANNER -> if (!GoogleLens.open(context)) say(context, R.string.handle_qr_needs_lens)
@@ -60,6 +73,7 @@ object HandleActions {
         }
         when (action) {
             HandleAction.SLEEP -> UsageData.count(Usage.Count.HANDLE_SLEEP)
+            HandleAction.RECENTS -> UsageData.count(Usage.Count.HANDLE_RECENTS)
             HandleAction.PANEL, HandleAction.SEARCH -> Unit
             else -> UsageData.count(Usage.Count.HANDLE_SHORTCUT)
         }
