@@ -101,7 +101,7 @@ object ExchangeRates {
     /** The last download of [source] failed, none is under way, and there's nothing saved to fall back on. */
     fun failed(source: Money.Source): Boolean = feed(source).failed
 
-    /** Live coin prices young enough to answer with, else null: the day's rate answers instead. */
+    /** The saved live coin prices, unless taken "after" now by a clock that ran ahead. */
     fun liveRates(): Money.Rates? = live.rates?.takeIf { Money.isLiveUsable(it, Instant.now()) }
 
     /** A live price download is under way. */

@@ -478,7 +478,7 @@ class SearchOverlay private constructor(
      * converts with the saved rates of the one source the pair needs, and fetches newer ones in the
      * background once that source should have them. The note names the source and its date. A pair
      * with a coin answers from live prices, the fiat side from the day's rates, and falls back to
-     * the day's Wider rates when live prices are missing or over an hour old (ADR 0052).
+     * the day's Wider rates when those are newer than the saved live prices (ADR 0052).
      */
     private fun currencyCard(q: Money.Query): View? {
         val to = Money.target(q, ExchangeRates.localCurrency(context))
@@ -517,13 +517,16 @@ class SearchOverlay private constructor(
     }
 
     /**
-     * A coin priced live (ADR 0052), or null for the day's rates to answer: no live prices under
-     * an hour old yet, or no day's rate for the fiat side. Asks for new prices once typing pauses.
+     * A coin priced live (ADR 0052), or null for the day's rates to answer: no saved live prices,
+     * a day's Wider rate newer than them, or no day's rate for the fiat side. Asks for new prices
+     * once typing pauses.
      */
     private fun liveCurrencyCard(q: Money.Query, to: String, amount: String): View? {
         liveWanted = true
         ExchangeRates.refreshLive(ratesArrived)
         val live = ExchangeRates.liveRates() ?: return null
+        val daily = ExchangeRates.rates(Money.Source.WIDER)?.takeIf { it.has(q.from) && it.has(to) }
+        if (!Money.liveIsNewer(live, daily)) return null
         val fiatCode = Money.fiatSide(q.from, to)
         val fiatSource = fiatCode?.let { ExchangeRates.source(it, it) }
         val fiat = fiatSource?.let {

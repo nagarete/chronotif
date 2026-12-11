@@ -192,7 +192,7 @@ The European Central Bank's daily reference rates, which Search converts currenc
 _Avoid_: Official rates, reference rates (alone)
 
 **Wider rates**:
-The daily rates Search uses for a currency question the ECB rates can't answer: currencies the bank doesn't publish, such as the ruble and tenge, and the ten largest cryptocurrencies when Live prices can't answer. A question takes both of its rates from Wider rates, never one from each source, and its answer names the source and date (ADR 0052).
+The daily rates Search uses for a currency question the ECB rates can't answer: currencies the bank doesn't publish, such as the ruble and tenge, and the ten largest cryptocurrencies when they're newer than the saved Live prices. A question takes both of its rates from Wider rates, never one from each source, and its answer names the source and date (ADR 0052).
 _Avoid_: Fallback rates, crypto rates, currency-api (the provider, which may change)
 
 **Live prices**:

@@ -261,17 +261,21 @@ object Money {
         return Rates(at.atZone(ZoneOffset.UTC).toLocalDate(), rates, at)
     }
 
-    /** Live prices older than this aren't used to answer; the day's rate is, with its date. */
-    val LIVE_MAX_AGE: java.time.Duration = java.time.Duration.ofHours(1)
-
     /** Live prices are fetched again once older than this (ADR 0052). */
     val LIVE_REFRESH: java.time.Duration = java.time.Duration.ofMinutes(1)
 
     /** Due for a new fetch: over a minute old, or taken "after" [now], when the phone's clock was ahead and has been set back. */
     fun isLiveStale(r: Rates, now: Instant): Boolean = r.at == null || r.at.isAfter(now) || !r.at.plus(LIVE_REFRESH).isAfter(now)
 
-    /** Young enough to answer with: under [LIVE_MAX_AGE], and not from the future. */
-    fun isLiveUsable(r: Rates, now: Instant): Boolean = r.at != null && !r.at.isAfter(now) && r.at.plus(LIVE_MAX_AGE).isAfter(now)
+    /** Can answer: taken at a known moment, and not "after" [now], from a clock that ran ahead. */
+    fun isLiveUsable(r: Rates, now: Instant): Boolean = r.at != null && !r.at.isAfter(now)
+
+    /**
+     * A coin answers from whichever is newer (ADR 0052): [live] prices, or the day's Wider rates
+     * [daily], dated by the UTC day they're for. Live prices taken during or after that day win.
+     */
+    fun liveIsNewer(live: Rates, daily: Rates?): Boolean =
+        live.at != null && (daily == null || !live.at.isBefore(daily.date.atStartOfDay(ZoneOffset.UTC).toInstant()))
 
     /** The pair's one currency that is neither a coin nor the euro, priced with the day's rates. */
     fun fiatSide(from: String, to: String): String? = listOf(from, to).firstOrNull { it !in CRYPTO && it != "EUR" }

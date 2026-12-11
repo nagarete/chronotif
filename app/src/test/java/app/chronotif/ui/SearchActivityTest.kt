@@ -415,11 +415,23 @@ class SearchActivityTest {
         }
     }
 
-    @Test fun aCoinFallsBackToTheDaysRateWhenLivePricesAreOld() {
+    @Test fun aTwoHourOldLivePriceStillAnswersOverAnOlderDaysRate() {
+        // ADR 0052: no age limit; the newer of the two answers.
         Prefs.currencyRates = true
         Prefs.liveRates = java.time.Instant.now().minus(java.time.Duration.ofHours(2)).toString() + ";BTC=0.00002"
         Prefs.liveRatesFetchedAt = System.currentTimeMillis()
-        Prefs.widerRates = "2026-11-18;USD=1.10,BTC=0.00002"
+        Prefs.widerRates = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(2).toString() + ";USD=1.10,BTC=0.00004"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("0.01 btc to eur")
+        assertTrue("$shown", "500.00 EUR" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("Binance price, ") })
+    }
+
+    @Test fun aDaysRateNewerThanTheLivePriceAnswers() {
+        Prefs.currencyRates = true
+        Prefs.liveRates = java.time.Instant.now().minus(java.time.Duration.ofDays(3)).toString() + ";BTC=0.00004"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1).toString() + ";USD=1.10,BTC=0.00002"
         Prefs.widerRatesFetchedAt = System.currentTimeMillis()
         val shown = shownFor("0.01 btc to usd")
         assertTrue("$shown", "550.00 USD" in shown)

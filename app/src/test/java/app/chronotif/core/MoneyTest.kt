@@ -224,7 +224,17 @@ class MoneyTest {
         assertFalse(Money.isLiveUsable(ahead, now))
         val recent = ahead.copy(at = now.minusSeconds(600))
         assertTrue(Money.isLiveUsable(recent, now))
-        assertFalse(Money.isLiveUsable(ahead.copy(at = now.minusSeconds(3600)), now))
+        // No age limit: a day-old price still answers when it's the newest there is.
+        assertTrue(Money.isLiveUsable(ahead.copy(at = now.minusSeconds(86_400)), now))
+    }
+
+    @Test fun aCoinAnswersFromTheNewerOfLivePricesAndTheDaysRate() {
+        val live = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), Instant.parse("2026-12-11T08:00:00Z"))
+        fun daily(day: Int) = Money.Rates(LocalDate.of(2026, 12, day), mapOf("BTC" to 2.1e-5))
+        assertTrue(Money.liveIsNewer(live, daily(10)))
+        assertTrue("Taken during the day the file is for", Money.liveIsNewer(live, daily(11)))
+        assertFalse(Money.liveIsNewer(live, daily(12)))
+        assertTrue(Money.liveIsNewer(live, null))
     }
 
     @Test fun savedRatesDecodeInBothForms() {
