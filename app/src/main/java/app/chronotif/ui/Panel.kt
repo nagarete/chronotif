@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
+import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Tutorial
@@ -257,6 +258,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     /** Faster than this, a pull let go short of a third of the screen still opens: a flick. */
     private val flingVelocity = ctx.dp(1000).toFloat()
     private var settling: ValueAnimator? = null
+    /** This pull's window has had its full blur since it showed (Instant blur, ADR 0053). */
+    private var blurredAtStart = false
     private var windowUpdatedAt = 0L
 
     /** Slides it away, as Back does. */
@@ -278,7 +281,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // settle()). Any other open dims and blurs at once, before the panel slides in: a blur
         // that comes in late reads as lag.
         view.pull(0f)
-        window(if (pulling) 0f else 1f, apply = false)
+        // Instant blur (ADR 0053) gives a pull its blur in the update that shows the window,
+        // so nothing changes the window while the finger moves.
+        blurredAtStart = pulling && blur && Prefs.instantBlur
+        if (blurredAtStart) window(1f, dim = false, apply = false) else window(if (pulling) 0f else 1f, apply = false)
         params.flags = params.flags and HIDDEN_FLAGS.inv()
         root.visibility = View.VISIBLE
         try {
@@ -372,8 +378,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     /**
      * A settled pull hands its dim to the window. Changing the window lays it out again, which
      * costs a slow phone most of a frame, so it waits until nothing else moves. With a blur, the
-     * panel's own dim stays (it's the same light tint) and the blur fades in; without one, the
-     * window's dim takes over at once so the status bar gets light icons over it.
+     * panel's own dim stays (it's the same light tint) and the blur fades in, unless Instant blur
+     * already gave it the blur; without one, the window's dim takes over at once so the status
+     * bar gets light icons over it.
      */
     private fun dimWindow() {
         if (!blur) {
@@ -381,6 +388,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             view.dim(0f)
             return
         }
+        if (blurredAtStart) return
         settling = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = Motion.ms(BLUR_IN_MS)
             addUpdateListener { window(it.animatedValue as Float, dim = false) }

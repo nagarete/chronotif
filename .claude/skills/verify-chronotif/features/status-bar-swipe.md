@@ -8,6 +8,7 @@ A tap or downward swipe on the left half of the status bar opens the Panel, thro
 - `swipe-taken` opens the Panel after a downward swipe the system took: its shade shows for about half a second, closes, and the Panel slides in.
 - `swipe-right-half` leaves the right half to the system shade.
 - `swipe-not-taken` *(no step yet on the AVD)*: on a phone that doesn't take the swipe (HyperOS), the Panel follows the finger and opens on release. Android 16 always takes it here, so this needs the phone.
+- `swipe-instant-blur` *(no step yet on the AVD)*: with *Settings → Appearance → Background → Instant blur* on, that pull is fully blurred from its first movement instead of the blur fading in once the Panel opens (ADR 0053). It needs the same phone. On the AVD the switch changes nothing visible, since a taken swipe opens the Panel the way a tap does.
 
 ## How to get to it (user POV)
 

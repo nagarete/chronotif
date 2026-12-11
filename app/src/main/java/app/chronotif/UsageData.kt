@@ -436,6 +436,7 @@ object UsageData {
         "set_animation_speed" to Prefs.animationSpeed,
         "set_appearance_style" to (Prefs.style?.key ?: "custom"),
         "set_blur" to Prefs.blur,
+        "set_instant_blur" to Prefs.instantBlur,
         "set_dim_blurred" to Prefs.dimBlurred,
         "set_dim_plain" to Prefs.dimPlain,
         "set_card_opacity" to Prefs.cardOpacity,
