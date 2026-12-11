@@ -10,24 +10,29 @@ Drive the debug build (`app.chronotif.debug`) on the AVD `chronotif36` (Pixel 7,
 Two tools split the work:
 
 - **agent-device**, the command T3's `device_open` returns, does every UI action: launch, tap, text, Back, Home, snapshot, screenshot. The user watches it in the Device panel.
-- **`scripts/emu.sh`** does what agent-device can't: boot, unlock, install, permissions, posting notifications, logs, teardown. It targets the emulator by AVD name and never touches a physical device. The user's own phone may be on adb over Wi-Fi: any adb you type by hand takes `-s <serial>` from `emu.sh serial`.
+- **`scripts/emu.sh`** does what agent-device can't: boot, unlock, install, permissions, posting notifications, logs, teardown. It targets only the instance its own worktree booted and never touches a physical device. The user's own phone may be on adb over Wi-Fi: any adb you type by hand takes `-s <serial>` from `emu.sh serial`.
 
 ## Launch
 
-Run one verification at a time per machine: `emu.sh` keeps its state (the emulator's pid, the paused panels) in `~/.local/state/chronotif-verify/`, and `cleanup` shuts down whatever emulator `emu.sh boot` started. Every step below writes `emu.sh` for `.claude/skills/verify-chronotif/scripts/emu.sh`, run from the repo root; set `EMU=.claude/skills/verify-chronotif/scripts/emu.sh` and call `$EMU`.
+Each worktree runs its own instance of `chronotif36`, so parallel threads verify at the same time without sharing an install. `emu.sh boot` starts the instance with `-read-only` on the first free console port (5554, 5556, …) and keeps its port, pid and log in `~/.local/state/chronotif-verify/<worktree>-<hash>/`. Every other command targets that instance only. `-read-only` sends the run's writes to a temporary overlay: whatever the run installs, posts or changes is gone at shutdown, and the next boot starts from the AVD's saved state.
 
-1. `emu.sh boot`. Starts `chronotif36` with `-no-snapshot-save` (software GPU when a `llama-server` is running; leave that server alone) and waits for `sys.boot_completed`. Prints `booted: emulator-5554 (pid N)`, or `already running: …` when another session booted it.
-2. Load the device tools with ToolSearch `select:mcp__t3-code__device_list,mcp__t3-code__device_open,mcp__t3-code__device_screenshot,mcp__t3-code__device_close`. Call `device_list`, then `device_open` with `hostId: "local"` and `deviceId: "chronotif36"`. Keep the returned agent-device path; below it is written `$AD`. Boot with `emu.sh boot` first: `device_open` on a cold AVD times out on this machine.
-3. `emu.sh unlock`. Wakes the screen, keeps it on (`svc power stayon true`) and enters the AVD's PIN `1234`, retrying while the keyguard is slow to leave just after boot. Ends on `unlocked: emulator-5554`. Until the PIN is entered the user is `RUNNING_LOCKED` and agent-device can't launch any app.
-4. `emu.sh install`. Builds `assembleDebug` (needs `JAVA_HOME=/tmp/chronotif-jdk`; `ANDROID_HOME` defaults to `~/.local/opt/android-sdk`), installs it, then runs `emu.sh prepare`: grants Display over other apps, reconnects the notification listener, and pauses the other panels on the AVD (stable `app.chronotif`, `dev.chrono.shade`) so their edge handles and lock views stay out of the way. Pass `--no-build` to install the APK already in `app/build/outputs/apk/debug/`.
+Every step below writes `emu.sh` for `.claude/skills/verify-chronotif/scripts/emu.sh`, run from the worktree's root; set `EMU=.claude/skills/verify-chronotif/scripts/emu.sh` and call `$EMU`.
+
+1. `emu.sh boot`. Starts this worktree's instance (software GPU when a model server holds the GPU: a `llama-server`, or any process with 2 GB or more of video memory; leave that server alone) and waits for `sys.boot_completed`. Prints `booted: emulator-5556 (pid N, worktree …)`, or `already running: …` when this worktree's instance is up. It refuses to start when less than 5 GB of RAM is free; `emu.sh instances` then lists what is running and in which worktree.
+2. `emu.sh serial` prints the instance's serial, such as `emulator-5556`. Load the device tools with ToolSearch `select:mcp__t3-code__device_list,mcp__t3-code__device_open,mcp__t3-code__device_screenshot,mcp__t3-code__device_close`. Call `device_list`, then `device_open` with `hostId: "local"` and `deviceId` set to that serial. Keep the returned agent-device path; below it is written `$AD`. It carries `--serial`, so it drives this instance only. A booted instance is listed by its serial, never as `chronotif36`: `device_open` with the AVD name fails while instances run, and on a cold AVD it would boot a writable instance outside `emu.sh`. Always boot with `emu.sh boot`.
+3. `emu.sh unlock`. Wakes the screen, keeps it on (`svc power stayon true`) and enters the AVD's PIN `1234`, retrying while the keyguard is slow to leave just after boot. Ends on `unlocked: emulator-5556`. Until the PIN is entered the user is `RUNNING_LOCKED` and agent-device can't launch any app.
+4. `emu.sh install`. Builds `assembleDebug` in this worktree (needs `JAVA_HOME=/tmp/chronotif-jdk`; `ANDROID_HOME` defaults to `~/.local/opt/android-sdk`), installs it, then runs `emu.sh prepare`: grants Display over other apps, reconnects the notification listener, and pauses the other panels on the AVD (stable `app.chronotif`, `dev.chrono.shade`) so their edge handles and lock views stay out of the way. Pass `--no-build` to install the APK already in `app/build/outputs/apk/debug/`.
 5. `$AD open app.chronotif.debug --foreground`. Ready when the snapshot shows the Settings page with `"Search settings"` and the switch `"Chronotif is on, …" [checked]`.
+
+**How many at once.** An instance holds about 4.5 GB of RAM once the app runs (the AVD's 2 GB plus the emulator), takes about two cores while booting and under a tenth of a core idle. On this machine (32 GB, 12 cores, about 14 GB used by the desktop) that makes three instances at once the practical limit, and two while a model server runs (an estimate: the model server's own RAM use was not measured beside them). `boot`'s 5 GB free-RAM check enforces it either way (override with `MIN_FREE_MB`).
 
 ## Doctor
 
 `emu.sh doctor` is read-only. Run it after launch and whenever something looks off. It passes (exit 0) when no line reads `FAIL`:
 
 ```
-ok   emulator emulator-5554 (chronotif36)
+ok   emulator emulator-5556 (chronotif36, pid 1139815, this worktree's instance)
+info worktree /home/…/worktrees/chronotif/feat-something
 ok   boot completed
 ok   app.chronotif.debug installed (versionName=0.3.5-debug)
 info installed 2026-12-10 10:00:24; local apk built 2026-12-10 10:00:13
@@ -37,7 +42,7 @@ ok   screen awake
 ok   unlocked
 ```
 
-An install time older than the local APK means the emulator runs a stale build: `emu.sh install --no-build`. Each `FAIL` line names its fix.
+The `emulator` and `worktree` lines name the instance this worktree drives; another worktree's doctor shows its own. An install time older than the local APK means the emulator runs a stale build: `emu.sh install --no-build`. Each `FAIL` line names its fix.
 
 ## Drive
 
@@ -57,7 +62,9 @@ Proof drives the real user path: the button, the handle, the tile. `am start` on
 
 ## Cleanup
 
-`emu.sh cleanup` gives the paused panels back their listener and overlay, turns `stayon` off, and shuts down the emulator only when `emu.sh boot` started it (the recorded pid must still be this AVD's emulator). An emulator that was already running when you booted stays running. With `-no-snapshot-save`, the posted notifications and settings changes are gone after shutdown. Then `device_close` with `shutdown: false`. The evidence directory stays; check `ls "$DIR"` after cleanup. Run cleanup after a failed attempt too.
+`emu.sh cleanup` shuts down this worktree's instance and nothing else; other worktrees' instances keep running. Because the instance is read-only, the posted notifications, the install, the paused panels and `stayon` all go with it. Then `device_close` with `shutdown: false`. The evidence directory stays; check `ls "$DIR"` after cleanup. Run cleanup after a failed attempt too, and before the thread ends: a running instance holds 4.5 GB.
+
+`emu.sh instances` lists every running instance with its worktree, marks one whose worktree was deleted `(worktree gone)`, and shows emulators `emu.sh` didn't start. `emu.sh cleanup --gone` shuts down only the instances of deleted worktrees.
 
 ## Gotchas
 

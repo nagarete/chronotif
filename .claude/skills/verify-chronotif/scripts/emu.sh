@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verification helper for Chronotif on the chronotif36 emulator.
+# Verification helper for Chronotif on the chronotif36 emulator, one instance per worktree.
 # Every adb call goes through `adb -s $SERIAL`: the user's own phone may be on adb over Wi-Fi.
 # UI actions (taps, text, screenshots) are NOT done here; they go through the agent-device
 # command that T3's device_open returns. This script covers what agent-device can't:
@@ -11,69 +11,133 @@ PIN=${PIN:-1234}
 PKG=app.chronotif.debug
 LISTENER=$PKG/app.chronotif.ListenerService
 # Other notification panels that may be installed on the AVD. Their edge handles and lock views
-# would sit over ours, so `prepare` pauses them and `cleanup` gives them back.
+# would sit over ours, so `prepare` pauses them; shutting down the read-only instance undoes it.
 OTHERS=(app.chronotif/app.chronotif.ListenerService dev.chrono.shade/dev.chrono.shade.service.NotificationListener)
 SDK=${ANDROID_HOME:-$HOME/.local/opt/android-sdk}
-STATE=${XDG_STATE_HOME:-$HOME/.local/state}/chronotif-verify
+STATE_ROOT=${XDG_STATE_HOME:-$HOME/.local/state}/chronotif-verify
 EVIDENCE_ROOT=${EVIDENCE_ROOT:-$HOME/.local/share/chronotif-verify}
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+# Each worktree owns one emulator instance. Its state (port, pid, log) lives in a directory named
+# after the worktree, so parallel threads in different worktrees never drive each other's install.
+STATE=$STATE_ROOT/$(basename "$REPO")-$(printf %s "$REPO" | sha1sum | cut -c1-8)
+# Held while a boot picks its console port, so two boots at once can't pick the same one.
+PORT_LOCK=$STATE_ROOT/ports.lock
+# A booted instance holds about 4.5 GB of RAM once the app is installed and running (hw.ramSize 2G).
+MIN_FREE_MB=${MIN_FREE_MB:-5000}
 mkdir -p "$STATE"
+printf '%s\n' "$REPO" >"$STATE/worktree"
 
 die() { echo "emu.sh: $*" >&2; exit 1; }
 
-# The serial of the running chronotif36 emulator, found by asking each emulator its AVD name.
-# Never falls back to a physical device.
-serial() {
-  local s name
-  for s in $(adb devices | awk '/^emulator-[0-9]+\tdevice$/{print $1}'); do
-    name=$(adb -s "$s" emu avd name 2>/dev/null </dev/null || true)
-    if [[ $(head -1 <<<"$name" | tr -d '\r') == "$AVD" ]]; then
-      echo "$s"; return 0
-    fi
-  done
-  return 1
+# The pid emu.sh boot recorded for this worktree, if that process is still this AVD's emulator on
+# the recorded port. $1 is a state directory (default: this worktree's).
+our_pid() {
+  local dir=${1:-$STATE} pid port
+  [[ -f $dir/emulator.pid && -f $dir/port ]] || return 1
+  pid=$(cat "$dir/emulator.pid"); port=$(cat "$dir/port")
+  [[ -r /proc/$pid/cmdline ]] || return 1
+  tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "-avd $AVD .*-port $port " && echo "$pid"
 }
-need_serial() { SERIAL=$(serial) || die "no running $AVD emulator; run: emu.sh boot"; }
+
+# The serial of this worktree's instance: emulator-<its port>, once adb sees it online. Never looks
+# at any other emulator, and never falls back to a physical device.
+serial() {
+  local s
+  our_pid >/dev/null || return 1
+  s=emulator-$(cat "$STATE/port")
+  [[ $(adb -s "$s" get-state 2>/dev/null </dev/null) == device ]] && echo "$s"
+}
+need_serial() { SERIAL=$(serial) || die "this worktree has no running $AVD instance; run: emu.sh boot"; }
 # -n: adb shell must not read this script's stdin (it would eat a `while read` loop's input).
 sh_() { adb -s "$SERIAL" shell -n "$@"; }
 # Quote one argument for the device's shell, apostrophes included.
 q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
-# The pid emu.sh boot recorded, if that process is still this AVD's emulator.
-our_pid() {
-  local pid
-  [[ -f $STATE/emulator.pid ]] || return 1
-  pid=$(cat "$STATE/emulator.pid")
-  [[ -r /proc/$pid/cmdline ]] && tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "-avd $AVD " && echo "$pid"
+# A model server holds the GPU; never stop it, render in software instead. llama-server is matched
+# by name; other servers (Strata's engine) by holding 2 GB or more of video memory.
+gpu_busy() {
+  pgrep -x llama-server >/dev/null && return 0
+  command -v nvidia-smi >/dev/null || return 1
+  nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits 2>/dev/null \
+    | awk '$1 >= 2048 {found=1} END {exit !found}'
+}
+
+port_taken() {
+  local p=$1 dir
+  # A port another worktree's live instance holds, even before its console starts listening.
+  for dir in "$STATE_ROOT"/*/; do
+    [[ ${dir%/} != "$STATE" && -f $dir/port && $(cat "$dir/port") == "$p" ]] && our_pid "${dir%/}" >/dev/null && return 0
+  done
+  # Anything else listening on the console port or the adb port after it.
+  [[ -n $(ss -Htln "( sport = :$p or sport = :$((p + 1)) )") ]]
 }
 
 cmd_boot() {
-  if SERIAL=$(serial); then echo "already running: $SERIAL (not started by this boot; cleanup leaves it running)"; return; fi
-  if pgrep -f -- "-avd $AVD( |\$)" >/dev/null; then
-    die "an $AVD emulator process exists but isn't online in adb yet; wait and run boot again"
+  local pid
+  if pid=$(our_pid); then
+    if SERIAL=$(serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
+      echo "already running: $SERIAL (pid $pid, this worktree's instance)"; return
+    fi
+  else
+    [[ -x $SDK/emulator/emulator ]] || die "no emulator binary at $SDK/emulator/emulator; set ANDROID_HOME"
+    local free; free=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+    if (( free < MIN_FREE_MB )); then
+      cmd_instances >&2
+      die "only $free MB of RAM available and an instance needs about 4500; finish or clean up another run first (MIN_FREE_MB=$MIN_FREE_MB)"
+    fi
+    local gpu=(); if gpu_busy; then gpu=(-gpu swiftshader_indirect); fi
+    exec 9>"$PORT_LOCK"; flock 9
+    local p port=""
+    # The emulator's console ports: even numbers 5554-5584, the adb port is the next odd one.
+    for p in $(seq 5554 2 5584); do port_taken "$p" || { port=$p; break; }; done
+    [[ -n $port ]] || die "no free emulator port in 5554-5584; see: emu.sh instances"
+    # -read-only lets several instances run on one AVD at once. Writes go to a temporary overlay,
+    # so whatever a run installs or changes is gone after shutdown. 9>&- keeps the lock out of it.
+    setsid nohup "$SDK/emulator/emulator" -avd "$AVD" -read-only -port "$port" -no-boot-anim "${gpu[@]}" \
+      </dev/null >"$STATE/emulator.log" 2>&1 9>&- &
+    pid=$!
+    echo "$port" >"$STATE/port"; echo "$pid" >"$STATE/emulator.pid"
+    # Hold the lock until the console listens, so the next boot sees this port taken.
+    for _ in $(seq 1 30); do
+      [[ -n $(ss -Htln "( sport = :$port )") ]] && break
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    flock -u 9; exec 9>&-
+    kill -0 "$pid" 2>/dev/null || die "emulator exited at start; see $STATE/emulator.log"
   fi
-  [[ -x $SDK/emulator/emulator ]] || die "no emulator binary at $SDK/emulator/emulator; set ANDROID_HOME"
-  local gpu=()
-  # A running llama-server holds the GPU; never stop it, render in software instead.
-  if pgrep -x llama-server >/dev/null; then gpu=(-gpu swiftshader_indirect); fi
-  # -no-snapshot-save: whatever a run changes on the AVD is gone after shutdown.
-  setsid nohup "$SDK/emulator/emulator" -avd "$AVD" -no-snapshot-save -no-boot-anim "${gpu[@]}" \
-    </dev/null >"$STATE/emulator.log" 2>&1 &
-  echo $! >"$STATE/emulator.pid"
   for _ in $(seq 1 90); do
     if SERIAL=$(serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
-      echo "booted: $SERIAL (pid $(cat "$STATE/emulator.pid"))"; return
+      echo "booted: $SERIAL (pid $pid, worktree $REPO)"; return
     fi
+    our_pid >/dev/null || die "emulator exited while booting; see $STATE/emulator.log"
     sleep 2
   done
   die "emulator did not finish booting in 180 s; see $STATE/emulator.log, then run: emu.sh cleanup"
+}
+
+# Every instance emu.sh started, from any worktree, plus emulators it didn't start.
+cmd_instances() {
+  local dir pid wt mark seen=()
+  for dir in "$STATE_ROOT"/*/; do
+    dir=${dir%/}
+    pid=$(our_pid "$dir") || continue
+    wt=$(cat "$dir/worktree" 2>/dev/null || echo "?")
+    seen+=("emulator-$(cat "$dir/port")")
+    mark=""; [[ $dir == "$STATE" ]] && mark=" (this worktree)"; [[ -d $wt ]] || mark=" (worktree gone)"
+    echo "emulator-$(cat "$dir/port")  pid $pid  $wt$mark"
+  done
+  local s
+  for s in $(adb devices | awk '/^emulator-[0-9]+\tdevice$/{print $1}'); do
+    [[ " ${seen[*]} " == *" $s "* ]] || echo "$s  not started by emu.sh"
+  done
 }
 
 keyguard_showing() { [[ $(sh_ dumpsys window) == *isKeyguardShowing=true* ]]; }
 
 cmd_unlock() {
   need_serial
-  # Keep the screen on for the whole run; cleanup turns this off again.
+  # Keep the screen on for the whole run; the setting goes with the read-only instance.
   sh_ svc power stayon true
   sh_ input keyevent KEYCODE_WAKEUP
   sleep 1
@@ -120,15 +184,14 @@ cmd_prepare() {
     sh_ am force-stop "$p"
     paused+=("$c")
   done
-  : >"$STATE/paused"
-  if [[ ${#paused[@]} -gt 0 ]]; then printf '%s\n' "${paused[@]}" >"$STATE/paused"; fi
   echo "prepared $PKG on $SERIAL; paused: ${paused[*]:-none}"
 }
 
 cmd_doctor() {
   local ok=1 s pkg
-  if ! SERIAL=$(serial); then echo "FAIL no running $AVD emulator"; exit 1; fi
-  echo "ok   emulator $SERIAL ($AVD)"
+  if ! SERIAL=$(serial); then echo "FAIL this worktree has no running $AVD instance; run: emu.sh boot"; exit 1; fi
+  echo "ok   emulator $SERIAL ($AVD, pid $(our_pid), this worktree's instance)"
+  echo "info worktree $REPO"
   [[ $(sh_ getprop sys.boot_completed | tr -d '\r') == 1 ]] && echo "ok   boot completed" || { echo "FAIL not booted"; ok=0; }
   pkg=$(sh_ dumpsys package "$PKG" || true)
   s=$(grep -m1 versionName <<<"$pkg" | tr -d ' \r' || true)
@@ -180,36 +243,39 @@ cmd_evidence() {
   mkdir -p "$dir"; echo "$dir"
 }
 
+# Shut down one instance emu.sh booted: adb's emu kill, then the pid if it hangs on.
+shutdown_instance() {
+  local dir=$1 pid s
+  pid=$(our_pid "$dir") || return 1
+  s=emulator-$(cat "$dir/port")
+  adb -s "$s" emu kill >/dev/null </dev/null 2>&1 || true
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
+  rm -f "$dir/emulator.pid" "$dir/port"
+  echo "$s (pid $pid) shut down"
+}
+
+# cleanup: shut down this worktree's instance. Nothing else is touched: with -read-only the run's
+# installs, permissions and paused panels vanish with the instance.
+# cleanup --gone: shut down instead the instances whose worktree was deleted while they ran.
 cmd_cleanup() {
-  local pid=""
-  pid=$(our_pid) || pid=""
-  if SERIAL=$(serial); then
-    if [[ -s $STATE/paused ]]; then
-      local c
-      while read -r c; do
-        [[ -n $c ]] || continue
-        sh_ cmd notification allow_listener "$c" || true
-        sh_ appops set "${c%%/*}" SYSTEM_ALERT_WINDOW allow || true
-      done <"$STATE/paused"
-    fi
-    sh_ svc power stayon false || true
-    if [[ -n $pid ]]; then adb -s "$SERIAL" emu kill >/dev/null </dev/null || true; fi
+  if [[ ${1:-} == --gone ]]; then
+    local dir n=0
+    for dir in "$STATE_ROOT"/*/; do
+      dir=${dir%/}
+      [[ -d $(cat "$dir/worktree" 2>/dev/null) ]] && continue
+      shutdown_instance "$dir" && n=$((n + 1))
+      rm -rf "$dir"
+    done
+    echo "$n instance(s) of deleted worktrees shut down"
+    return
   fi
-  rm -f "$STATE/paused"
-  # Only shut down an emulator this script booted: the recorded pid, still running this AVD.
-  if [[ -n $pid ]]; then
-    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-    if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
-    echo "emulator (pid $pid) shut down"
-  else
-    echo "no emulator started by emu.sh boot is running; nothing shut down"
-  fi
-  rm -f "$STATE/emulator.pid"
+  shutdown_instance "$STATE" || echo "this worktree has no running instance; nothing shut down"
   echo "evidence kept in $EVIDENCE_ROOT"
 }
 
 case ${1:-} in
-  boot|unlock|install|prepare|doctor|post|chat|logs|evidence|cleanup) c=$1; shift; "cmd_$c" "$@" ;;
+  boot|unlock|install|prepare|doctor|post|chat|logs|evidence|instances|cleanup) c=$1; shift; "cmd_$c" "$@" ;;
   serial) serial ;;
-  *) sed -n '2,6p' "$0"; echo "usage: emu.sh boot|unlock|install [--no-build]|prepare|doctor|post|chat|logs [N]|evidence NAME|serial|cleanup"; exit 2 ;;
+  *) sed -n '2,6p' "$0"; echo "usage: emu.sh boot|unlock|install [--no-build]|prepare|doctor|post|chat|logs [N]|evidence NAME|serial|instances|cleanup [--gone]"; exit 2 ;;
 esac
