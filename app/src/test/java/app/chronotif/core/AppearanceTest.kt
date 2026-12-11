@@ -196,4 +196,27 @@ class AppearanceTest {
         val tinted = Appearance.tone(blue, 90, Appearance.Neutral.VARIANT)
         assertTrue(Integer.toHexString(tinted), (tinted and 0xFF) > (tinted shr 16 and 0xFF))
     }
+
+    @Test fun `a dim handed to the window keeps the screen as dark`() {
+        for (d in listOf(0.2f, 0.85f, 0.9f)) {
+            for (step in 0..10) {
+                val w = d * step / 10
+                val s = Appearance.dimAbove(d, w)
+                assertEquals("d=$d w=$w", d, 1 - (1 - w) * (1 - d * s), 1e-5f)
+            }
+            assertEquals(1f, Appearance.dimAbove(d, 0f), 1e-5f)
+            assertEquals(0f, Appearance.dimAbove(d, d), 1e-5f)
+        }
+        assertEquals(0f, Appearance.dimAbove(0f, 0f), 0f)
+    }
+
+    @Test fun `a handover's steps are even in brightness`() {
+        for (d in listOf(0.2f, 0.85f, 0.9f)) {
+            assertEquals(0f, Appearance.handoverStep(d, 0f), 0f)
+            assertEquals(1f, Appearance.handoverStep(d, 1f), 0f)
+            val shown = (0..5).map { 1 - d * Appearance.handoverStep(d, it / 5f) }
+            val ratios = shown.zipWithNext { a, b -> a / b }
+            for (r in ratios) assertEquals("d=$d $ratios", ratios[0], r, 1e-4f)
+        }
+    }
 }
