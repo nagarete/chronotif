@@ -39,6 +39,8 @@ object Usage {
         DOUBLE_TAP_SLEEP("double_tap_sleep"),
         /** Sleep from an edge-handle gesture. */
         HANDLE_SLEEP("handle_sleep"),
+        /** Recents from an edge-handle gesture, counted even when it couldn't open them. */
+        HANDLE_RECENTS("handle_recents"),
         /** A Lock-screen shortcut's action from an edge-handle gesture; never which one or which app. */
         HANDLE_SHORTCUT("handle_shortcut"),
         /** Lock-screen shortcuts used, by what they're set to; never which app. */
