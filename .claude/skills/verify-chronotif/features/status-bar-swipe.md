@@ -29,4 +29,4 @@ Preconditions:
 
 - `$AD swipe` takes exactly four numbers; a fifth (a duration) fails. For a timed drag use `$AD gesture pan x y dx dy ms`.
 - `agent-device record` saves nothing for this gesture. To see the system shade before the Panel, record with `adb -s <serial> shell screenrecord --time-limit 6 /sdcard/swipe.mp4` and pull it.
-- Set the accessibility setting back after the run (`settings delete secure enabled_accessibility_services`), or let `emu.sh cleanup` shut down the AVD, since `-no-snapshot-save` drops it.
+- Set the accessibility setting back after the run (`settings delete secure enabled_accessibility_services`), or let `emu.sh cleanup` shut down the instance, since `-read-only` drops it.
