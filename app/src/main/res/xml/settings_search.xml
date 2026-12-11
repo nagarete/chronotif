@@ -44,6 +44,7 @@
         <setting title="@string/sidebar_back_title" summary="@string/sidebar_back_body" keywords="@string/settings_keywords_sidebar_back" when="sidebar_blocks_back" />
         <tab title="@string/settings_tab_general">
             <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
+            <setting title="@string/stack_chats" summary="@string/stack_chats_desc" keywords="@string/settings_keywords_stack_chats" />
             <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
         </tab>
         <tab title="@string/header_title">

@@ -187,6 +187,16 @@ class Content(
         fun isConversation(n: Notification): Boolean =
             n.category == Notification.CATEGORY_MESSAGE || n.extras.containsKey(Notification.EXTRA_MESSAGES)
 
+        /**
+         * Which chat [n] belongs to, within its app: its conversation shortcut, else the chat's title,
+         * else the notification's title (a one-to-one chat's is the sender). Some apps post a chat's
+         * messages as separate notifications; this keeps them together (ADR 0049).
+         */
+        fun chatKey(n: Notification): String =
+            n.shortcutId?.let { "s:$it" }
+                ?: n.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.let { "c:$it" }
+                ?: "t:${n.extras.getCharSequence(Notification.EXTRA_TITLE)}"
+
         /** Only active incoming messages advance attention; historic and outgoing messages don't. */
         fun incomingMessage(n: Notification): MessageStamp? {
             val x = n.extras

@@ -18,6 +18,7 @@ import app.chronotif.Act
 import app.chronotif.CardSource
 import app.chronotif.Apps
 import app.chronotif.Content
+import app.chronotif.Prefs
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
 import app.chronotif.R
@@ -95,6 +96,8 @@ class NotifList(
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
+    /** [Prefs.stackChats], read once per [render]. */
+    private var stackChats = true
 
     /**
      * Lock screen only: room between the clock and New. The lock-screen view sizes it so that,
@@ -228,6 +231,7 @@ class NotifList(
 
     fun render() {
         val today = Ui.Today()
+        stackChats = Prefs.stackChats
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
@@ -472,7 +476,16 @@ class NotifList(
     private fun appStackId(stack: List<Piece>) = "app|${stack[0].id}"
 
     /** The app a card stacks by; a conversation with several messages is already its own stack, so it stands alone. */
-    private fun stackApp(p: Piece): String? = p.e.appId.takeIf { p.msgs == null || p.msgs.size == 1 }
+    /**
+     * What a card stacks by in Earlier and Priority (ADR 0004): its app, or null when it stands alone.
+     * A Conversation stack with several messages is already its own stack. With Stack chats from
+     * different people off, a chat card only stacks with cards from the same chat (ADR 0049).
+     */
+    private fun stackApp(p: Piece): String? = when {
+        p.msgs != null && p.msgs.size > 1 -> null
+        stackChats || !Content.isConversation(p.e.n) -> p.e.appId
+        else -> "${p.e.appId}|${Content.chatKey(p.e.n)}"
+    }
     private fun earlierStackId(key: String) = "earlier|$key"
 
     /**

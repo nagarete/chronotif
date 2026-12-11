@@ -1842,6 +1842,31 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun withStackChatsOffAnAppsChatsFromDifferentPeopleStandAlone() {
+        val minute = 60_000L
+        val base = 100 * minute
+        // One group chat posted as two notifications, as some apps do, then chats from two people.
+        post(sms("Hiking crew", "Trail opens at 8", base), time = base, id = 1, pkg = "example.sms")
+        post(sms("Hiking crew", "Bring water", base - minute), time = base - minute, id = 2, pkg = "example.sms")
+        post(sms("Leo Martin", "See you at 7", base - 2 * minute), time = base - 2 * minute, id = 3, pkg = "example.sms")
+        post(sms("Maya Chen", "On my way", base - 3 * minute), time = base - 3 * minute, id = 4, pkg = "example.sms")
+        post(mail("Leo Martin", "Lunch on Friday"), time = base - 10 * minute, id = 5, pkg = "example.mail")
+        post(mail("Maya Chen", "Trip photos"), time = base - 11 * minute, id = 6, pkg = "example.mail")
+        Prefs.markChecked(base + 1)
+        fun counts() = withPanelList { list, container ->
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
+                .map { stack -> shownTexts(stack).first { it.all(Char::isDigit) }.toInt() }
+        }
+        assertEquals("On: the four chats fold into one stack, the mails into another", listOf(4, 2), counts())
+
+        Prefs.stackChats = false
+        assertEquals("Off: only the same chat's notifications fold; the mails are no chats and still do", listOf(2, 2), counts())
+        val shown = withPanelList { list, container -> list.render(); shownTexts(container) }
+        assertTrue(shown.toString(), shown.containsAll(listOf("See you at 7", "On my way")))
+    }
+
+    @Test
     fun aPriorityAppStackOnThePileCountsItsCards() {
         // These cards are dated near 1970, so the Priority time limit is off.
         Prefs.priorityLimitHours = 0

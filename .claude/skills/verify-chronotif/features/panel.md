@@ -9,6 +9,7 @@ The Panel lists notifications newest first. Cards that arrived since the user la
 - `panel-stack` shows a Conversation as one card with a count badge and an `N more` chip.
 - `panel-earlier` moves checked cards to `EARLIER` after the Panel closes and reopens.
 - `panel-app-stack` gathers one app's neighbouring Earlier cards within 30 minutes into an App stack, with a count of its cards on the icon.
+- `panel-stack-chats` *(Settings → Panel → General → "Stack chats from different people")*: off, one-message chats from different people (`emu.sh chat` with different conversation names) stay separate cards in Earlier; other Shell cards still stack.
 - `panel-clear` clears a section with its `Clear` chip.
 - `panel-header` shows the clock, date and gear at the top, each with a switch under Settings → Panel → Header; with all three off the header is gone.
 - `panel-empty` *(no step yet)* shows "No notifications" and "You're all caught up." with nothing posted.
