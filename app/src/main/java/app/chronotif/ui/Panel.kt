@@ -4,6 +4,7 @@ package app.chronotif.ui
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.TimeAnimator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
@@ -31,6 +32,8 @@ import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Tutorial
+import app.chronotif.core.Appearance
+import kotlin.math.roundToInt
 
 /**
  * Opens the panel. It's an overlay window, like the system shade, so the app underneath keeps
@@ -163,6 +166,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         const val PULL_OPENS = 1 / 3f
         /** The blur fading in after a pull, updated at 30 per second. */
         const val BLUR_IN_MS = 160L
+        /** A settled pull's dim moving from the panel to the window, with no blur. */
+        const val DIM_HANDOVER_MS = 160L
+        /** The handover's length with animations off: still a few steps, as one step blinks. */
+        const val DIM_HANDOVER_MIN_MS = 96L
         const val WINDOW_UPDATE_MS = 32L
         /** While hidden between opens. */
         const val HIDDEN_FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -391,13 +398,40 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
      * A settled pull hands its dim to the window. Changing the window lays it out again, which
      * costs a slow phone most of a frame, so it waits until nothing else moves. With a blur, the
      * panel's own dim stays (it's the same light tint) and the blur fades in, unless Instant blur
-     * already gave it the blur; without one, the window's dim takes over at once so the status
-     * bar gets light icons over it.
+     * already gave it the blur. Without one, the window's dim takes over so the status bar gets
+     * light icons over it, in steps 32 ms apart: 5 at Quick, 8 at Normal, 10 at Relaxed. The
+     * window's dim and the panel's own change on different frames, so swapping them in one step
+     * blinks the app behind, bright or doubly dark. Each step sends the window a dim and sets the
+     * panel's to keep the two as dark as before, and the steps are even in brightness, so a step
+     * that lands a frame late only shifts it by one small, even ratio. A [TimeAnimator] keeps its
+     * time when animations are off, so the handover still takes at least 3 steps: it isn't motion.
      */
     private fun dimWindow() {
         if (!blur) {
-            window(1f)
-            view.dim(0f)
+            val full = Backdrop.dim(false)
+            val length = maxOf(Motion.ms(DIM_HANDOVER_MS) * animatorScale(), DIM_HANDOVER_MIN_MS.toFloat())
+            val steps = maxOf((length / WINDOW_UPDATE_MS).roundToInt(), 1)
+            var sent = 0
+            settling = TimeAnimator().apply {
+                setTimeListener { animator, total, _ ->
+                    // Closing takes the panel's dim with it from here.
+                    if (view.isClosing) {
+                        if (settling === animator) settling = null
+                        animator.cancel()
+                        return@setTimeListener
+                    }
+                    val step = minOf((total * steps / length).toInt(), steps)
+                    if (step <= sent) return@setTimeListener
+                    sent = step
+                    window(Appearance.handoverStep(full, step.toFloat() / steps), paced = false)
+                    view.dim(Appearance.dimAbove(full, params.dimAmount))
+                    if (step == steps) {
+                        if (settling === animator) settling = null
+                        animator.cancel()
+                    }
+                }
+                start()
+            }
             return
         }
         if (blurredAtStart) return
@@ -413,16 +447,27 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         }
     }
 
-    /** The window's dim (unless [dim] is false) and blur, [amount] of the way in. */
-    private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true) {
+    /** Android's animator duration scale from Developer options, which a [TimeAnimator] ignores. */
+    private fun animatorScale(): Float = if (Build.VERSION.SDK_INT >= 33) {
+        ValueAnimator.getDurationScale()
+    } else {
+        Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }
+
+    /**
+     * The window's dim (unless [dim] is false) and blur, [amount] of the way in. Unless its caller
+     * paces it itself ([paced] false), it's sent at most 30 times a second, apart from the ends.
+     * Between sends the params keep what was last sent, so they always say what the window shows.
+     */
+    private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true, paced: Boolean = true) {
+        val now = SystemClock.uptimeMillis()
+        val send = apply && attached
+        if (send && paced && amount != 0f && amount != 1f && now - windowUpdatedAt < WINDOW_UPDATE_MS) return
         params.dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
         if (blur) params.blurBehindRadius = (blurRadius * amount).toInt()
-        if (!apply || !attached) return
-        val now = SystemClock.uptimeMillis()
-        if (amount == 0f || amount == 1f || now - windowUpdatedAt >= WINDOW_UPDATE_MS) {
-            windowUpdatedAt = now
-            runCatching { wm.updateViewLayout(root, params) }
-        }
+        if (!send) return
+        windowUpdatedAt = now
+        runCatching { wm.updateViewLayout(root, params) }
     }
 
     fun remove() {

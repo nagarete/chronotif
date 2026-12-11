@@ -2,6 +2,7 @@
 
 package app.chronotif.core
 
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -281,6 +282,30 @@ object Appearance {
 
     /** How dark the Backdrop is, 0 to 1: the dim kept for a blurred or an unblurred one. */
     fun dim(blurs: Boolean, dimBlurred: Int, dimPlain: Int): Float = (if (blurs) dimBlurred else dimPlain) / 100f
+
+    /**
+     * How much of a [dim] drawn above a window dim of [windowDim] (both 0 to 1) keeps the two
+     * together at [dim]: one darkening what the other let through, (1 − w)(1 − s) = 1 − d. A
+     * dim handed from one to the other through this never changes how dark the screen is.
+     */
+    fun dimAbove(dim: Float, windowDim: Float): Float {
+        if (dim <= 0f) return 0f
+        val through = 1f - windowDim
+        if (through <= 0f) return 0f
+        return ((1f - (1f - dim) / through) / dim).coerceIn(0f, 1f)
+    }
+
+    /**
+     * How far in a window dim moving to [dim] is, as a share of [dim], [fraction] of the way
+     * through. What shows behind falls by the same ratio over each equal share of the way,
+     * (1 − w) = (1 − d)^fraction, so a step that lands a frame late is as small as any other.
+     */
+    fun handoverStep(dim: Float, fraction: Float): Float {
+        if (fraction >= 1f) return 1f
+        if (fraction <= 0f) return 0f
+        if (dim <= 0f) return fraction
+        return (1f - (1f - dim).pow(fraction)) / dim
+    }
 
     /**
      * A colour at a Material 3 [tone] (L*, 0 black to 100 white) in [seed]'s hue, for Settings'
