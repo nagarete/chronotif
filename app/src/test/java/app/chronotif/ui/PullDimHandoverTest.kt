@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.Choreographer
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AnimationUtils
 import app.chronotif.Prefs
 import java.time.Duration
 import org.junit.After
@@ -42,6 +43,10 @@ class PullDimHandoverTest {
     @Before fun setup() {
         Prefs.init(context)
         ShadowSettings.setCanDrawOverlays(true)
+        // Android keeps the animation clock's last reading per thread, and Robolectric keeps that
+        // between tests while it starts the clock again: an earlier test's later reading would set
+        // the handover's start in the future, so its time never moves. A phone's clock only goes on.
+        ReflectionHelpers.getStaticField<ThreadLocal<*>>(AnimationUtils::class.java, "sAnimationState").remove()
         scaleBefore = ValueAnimator.getDurationScale()
         durationScale(1f)
         // Frames 16 ms apart, as on a 60 Hz screen.
