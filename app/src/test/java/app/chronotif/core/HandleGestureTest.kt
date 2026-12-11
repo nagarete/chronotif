@@ -57,7 +57,7 @@ class HandleGestureTest {
     @Test
     fun theSystemActionsAreTheServiceOnes() {
         assertEquals(
-            listOf("recents", "back", "screenshot", "notifications", "quick_settings", "power_menu", "split_screen"),
+            listOf("recents", "back", "screenshot", "quick_settings", "power_menu", "split_screen"),
             HandleAction.entries.filter { it.system }.map { it.key },
         )
         assertEquals(HandleAction.SCREENSHOT, HandleAction.of("screenshot", HandleAction.NONE))

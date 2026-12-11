@@ -410,7 +410,6 @@
     <string name="handle_action_recents">Recents</string>
     <string name="handle_action_back">Back</string>
     <string name="handle_action_screenshot">Screenshot</string>
-    <string name="handle_action_notifications">System notifications</string>
     <string name="handle_action_quick_settings">Quick Settings</string>
     <string name="handle_action_power_menu">Power menu</string>
     <string name="handle_action_split_screen">Split screen</string>
@@ -423,7 +422,7 @@
     <string name="handle_split_refused">Split screen didn\'t open. Some phones and apps don\'t allow it from here.</string>
     <string name="handle_system_refused">Android didn\'t allow that just now.</string>
     <string name="handle_qr_needs_lens">The QR scanner needs Google Lens.</string>
-    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture notifications quick settings toggles power menu restart split screen multi-window flashlight camera</string>
+    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles power menu restart split screen multi-window flashlight camera</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>

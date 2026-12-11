@@ -56,8 +56,6 @@ enum class HandleAction(val key: String, val system: Boolean = false) {
     RECENTS("recents", system = true),
     BACK("back", system = true),
     SCREENSHOT("screenshot", system = true),
-    /** The system's own notification shade. */
-    NOTIFICATIONS("notifications", system = true),
     QUICK_SETTINGS("quick_settings", system = true),
     POWER_MENU("power_menu", system = true),
     SPLIT_SCREEN("split_screen", system = true);

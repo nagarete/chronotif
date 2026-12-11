@@ -45,7 +45,6 @@ object HandleActions {
         HandleAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
         HandleAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
         HandleAction.SCREENSHOT -> AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
-        HandleAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
         HandleAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
         HandleAction.POWER_MENU -> AccessibilityService.GLOBAL_ACTION_POWER_DIALOG
         HandleAction.SPLIT_SCREEN -> AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
@@ -103,7 +102,7 @@ object HandleActions {
             HandleAction.SLEEP -> sleep(context)
             HandleAction.HOME -> home(context)
             HandleAction.PLAY_PAUSE -> playPause(context)
-            HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT, HandleAction.NOTIFICATIONS,
+            HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
             HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, action, aside)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, R.string.lock_shortcut_no_camera)
@@ -128,7 +127,6 @@ object HandleActions {
             HandleAction.RECENTS -> UsageData.count(Usage.Count.HANDLE_RECENTS)
             HandleAction.BACK -> UsageData.count(Usage.Count.HANDLE_BACK)
             HandleAction.SCREENSHOT -> UsageData.count(Usage.Count.HANDLE_SCREENSHOT)
-            HandleAction.NOTIFICATIONS -> UsageData.count(Usage.Count.HANDLE_NOTIFICATIONS)
             HandleAction.QUICK_SETTINGS -> UsageData.count(Usage.Count.HANDLE_QUICK_SETTINGS)
             HandleAction.POWER_MENU -> UsageData.count(Usage.Count.HANDLE_POWER_MENU)
             HandleAction.SPLIT_SCREEN -> UsageData.count(Usage.Count.HANDLE_SPLIT_SCREEN)

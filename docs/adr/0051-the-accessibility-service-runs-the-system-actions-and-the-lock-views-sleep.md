@@ -2,9 +2,9 @@
 
 Supersedes ADR 0014 and ADR 0039 in part: with the status-bar swipe's service on, Double-tap to sleep on the lock-screen view puts the display to sleep at once. Extends ADR 0050 from Recents to the other system actions, and takes up the Screenshot action ADR 0022 left for later.
 
-ADR 0050 made Recents a Handle action that works while the status-bar swipe's accessibility service is on, and says it needs the swipe otherwise. The same service offers other global actions Android gives no app another way to reach: Back, a screenshot without asking each time, the system's notification shade, Quick Settings, the power menu, and split screen. Each is something people reach for one-handed on a tall phone, which is what the edge handle is for. So each is a Handle action on the same terms as Recents. Together with Recents they are the System actions. They're offered in every gesture picker, a gesture set to one says it needs the swipe while the service is off, and nothing asks for the service.
+ADR 0050 made Recents a Handle action that works while the status-bar swipe's accessibility service is on, and says it needs the swipe otherwise. The same service offers other global actions Android gives no app another way to reach: Back, a screenshot without asking each time, Quick Settings, the power menu, and split screen. Each is something people reach for one-handed on a tall phone, which is what the edge handle is for. So each is a Handle action on the same terms as Recents. Together with Recents they are the System actions. They're offered in every gesture picker, a gesture set to one says it needs the swipe while the service is off, and nothing asks for the service.
 
-The gesture picker keeps the System actions apart from the rest, under *With the status-bar swipe* and a line saying Android allows them only through the accessibility service. While the service is off, that line says so and their tiles are dimmed. This replaces Recents' *Needs status-bar swipe* tile note from ADR 0050: with seven such actions, one heading says it once, and someone deciding whether to turn the service on sees in one place everything it would add.
+The gesture picker keeps the System actions apart from the rest, under *With the status-bar swipe* and a line saying Android allows them only through the accessibility service. While the service is off, that line says so and their tiles are dimmed. This replaces Recents' *Needs status-bar swipe* tile note from ADR 0050: with six such actions, one heading says it once, and someone deciding whether to turn the service on sees in one place everything it would add.
 
 Home and Play/pause join the actions that need nothing: Home starts the home screen, and Play/pause sends the media key a headset's button sends, which Android hands to the app playing now or the one that played last.
 
@@ -17,7 +17,8 @@ Double-tap to sleep on the lock-screen view waited out Android's shortest screen
 - **The service's own `takeScreenshot()`**: returns the picture to Chronotif with no overlay in it, but Chronotif would then save it, show it and offer sharing itself, without the phone's own screenshot preview, editor and folder. It also needs the service to declare it can take screenshots, a broader promise than global actions.
 - **Hiding the handle with a secure window flag**: a secure window shows black in screenshots rather than vanishing, and some phones refuse the whole screenshot.
 - **Play/pause through the media sessions the notification listener sees**: reaches only a player with a session open now, so it couldn't resume the last one after it closed. The media key reaches both.
-- **A note on each System action's tile**, as Recents had: repeats the same words seven times.
+- **The system's notification shade as an action**: the service can open it, but Chronotif's Panel is where notifications are read, so it would only lead away from it. Quick Settings stays for the system toggles.
+- **A note on each System action's tile**, as Recents had: repeats the same words six times.
 - **Last app, by opening Recents twice**: unreliable on launchers such as HyperOS's.
 - **Anything that reads events or screen content**, such as hiding the handle in certain apps: breaks the service's promise.
 

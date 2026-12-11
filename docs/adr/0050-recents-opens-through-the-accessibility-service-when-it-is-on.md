@@ -1,6 +1,6 @@
 # Recents opens through the accessibility service when it's on
 
-Extended by [ADR 0051](0051-the-accessibility-service-runs-the-system-actions-and-the-lock-views-sleep.md) to Back, Screenshot, System notifications, Quick Settings, Power menu and Split screen.
+Extended by [ADR 0051](0051-the-accessibility-service-runs-the-system-actions-and-the-lock-views-sleep.md) to Back, Screenshot, Quick Settings, Power menu and Split screen.
 
 A user asked for an edge-handle gesture that opens Android's recent apps. Android has no intent or API for an app to open them: the overview screen belongs to the launcher, and only the accessibility service's `GLOBAL_ACTION_RECENTS` reaches it. Chronotif asks for the service only for the status-bar swipe, because banking apps refuse to run beside one (ADR 0014).
 

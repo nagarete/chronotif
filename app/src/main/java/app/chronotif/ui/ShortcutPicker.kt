@@ -369,7 +369,6 @@ internal class ShortcutPicker(
             HandleAction.RECENTS -> R.drawable.ic_recents
             HandleAction.BACK -> R.drawable.ic_arrow_back
             HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
-            HandleAction.NOTIFICATIONS -> R.drawable.ic_notifications
             HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
             HandleAction.POWER_MENU -> R.drawable.ic_power
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
@@ -390,7 +389,6 @@ internal class ShortcutPicker(
             HandleAction.RECENTS -> R.string.handle_action_recents
             HandleAction.BACK -> R.string.handle_action_back
             HandleAction.SCREENSHOT -> R.string.handle_action_screenshot
-            HandleAction.NOTIFICATIONS -> R.string.handle_action_notifications
             HandleAction.QUICK_SETTINGS -> R.string.handle_action_quick_settings
             HandleAction.POWER_MENU -> R.string.handle_action_power_menu
             HandleAction.SPLIT_SCREEN -> R.string.handle_action_split_screen

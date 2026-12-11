@@ -49,7 +49,6 @@ object Usage {
         HANDLE_RECENTS("handle_recents"),
         HANDLE_BACK("handle_back"),
         HANDLE_SCREENSHOT("handle_screenshot"),
-        HANDLE_NOTIFICATIONS("handle_notifications"),
         HANDLE_QUICK_SETTINGS("handle_quick_settings"),
         HANDLE_POWER_MENU("handle_power_menu"),
         HANDLE_SPLIT_SCREEN("handle_split_screen"),

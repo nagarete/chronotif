@@ -172,7 +172,7 @@ What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a
 _Avoid_: Shortcut, command, binding
 
 **System action**:
-A Handle action only the accessibility service can do: Recents, Back, Screenshot, System notifications (the system's own shade), Quick Settings, Power menu and Split screen. Each runs while the status-bar swipe's service is on and says it needs the swipe otherwise.
+A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Power menu and Split screen. Each runs while the status-bar swipe's service is on and says it needs the swipe otherwise.
 _Avoid_: Global action (Android's name for the call), accessibility action
 
 **Sleep**:
