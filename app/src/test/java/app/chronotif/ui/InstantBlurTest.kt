@@ -49,8 +49,8 @@ class InstantBlurTest {
     @After fun tearDown() {
         // Each test lets its pull go short: once it has slid back, the next pull can start.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-        Panel.drop()
-        // Both outlive the test in Robolectric's sandbox, and other tests expect neither.
+        Panel.reset()
+        // These outlive the test in Robolectric's sandbox, and other tests expect none of them.
         crossWindowBlur(false)
         ShadowSettings.setCanDrawOverlays(false)
         Prefs.instantBlur = false

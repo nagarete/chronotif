@@ -56,6 +56,18 @@ object Panel {
      */
     private const val TOGGLE_WINDOW_MS = 600L
 
+    /**
+     * Forgets every panel and when the last one closed. Robolectric keeps this object between
+     * tests but starts the clock again, so a [closedAt] from an earlier test reads as just now.
+     * For tests only.
+     */
+    internal fun reset() {
+        current?.destroy()
+        current = null
+        drop()
+        closedAt = Long.MIN_VALUE / 2
+    }
+
     fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
         val panel = current?.takeIf { !it.closing } ?: overlay(context, pulling = false)
         if (panel == null) {
