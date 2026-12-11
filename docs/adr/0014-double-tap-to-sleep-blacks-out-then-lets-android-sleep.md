@@ -2,6 +2,8 @@
 
 Superseded in part by [ADR 0039](0039-sleep-locks-through-the-accessibility-service-when-it-is-on.md): the edge handle's Sleep locks through the status-bar swipe's accessibility service when it's already on.
 
+Superseded in part by [ADR 0051](0051-the-accessibility-service-runs-the-system-actions-and-the-lock-views-sleep.md): with that service on, Double-tap to sleep puts the display to sleep at once.
+
 On Xiaomi phones, as on Samsung and OnePlus ones, double-tapping the lock screen puts the display to sleep. The lock-screen view covers the stock lock screen, so the gesture stopped working there, and the first tap asked to unlock instead. Android gives an ordinary app no call that turns the display off. So a double tap on empty space turns the screen black at the lowest brightness, hides the system bars and asks for the shortest screen timeout Android allows. Android then puts the display to sleep by itself, after its minimum screen-off timeout: 6 seconds on HyperOS, on both the Poco X3 NFC and the Xiaomi 17T Pro. It needs no permission, and fingerprint and face unlock keep working.
 
 ## Considered Options

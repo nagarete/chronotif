@@ -66,6 +66,13 @@ class EdgeHandle(service: Context) {
     /** Reported by the window's insets: a fullscreen app has hidden the status bar. */
     private var barHidden = false
 
+    /** Stepped aside for a Screenshot, so the shot doesn't show the handle (ADR 0051). */
+    private var asideForShot = false
+    private val back = Runnable {
+        asideForShot = false
+        update()
+    }
+
     private val onChange: () -> Unit = { view?.newCount = NotifStore.newCount() }
 
     /** Lays the handle out again for a rotation or another screen size, once [ctx] has the new configuration. */
@@ -83,6 +90,13 @@ class EdgeHandle(service: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ctx else service.applicationContext
 
     companion object {
+        /**
+         * How long after stepping aside the screenshot is asked for, so the system has drawn a frame
+         * without the handle, and how long the handle stays away so the capture is done, in ms.
+         */
+        private const val ASIDE_SETTLE = 120L
+        private const val ASIDE_FOR = 1500L
+
         /** How long a let-go handle stays at full strength, then how long it takes to fade back, in ms. */
         private const val SETTLE_DELAY = 2000L
         private const val SETTLE_FADE = 500L
@@ -152,7 +166,7 @@ class EdgeHandle(service: Context) {
 
     fun show() {
         if (view == null) {
-            val v = HandleView(ctx, ::drag, ::drop)
+            val v = HandleView(ctx, ::drag, ::drop, ::stepAside)
             v.setOnApplyWindowInsetsListener { _, insets ->
                 val hidden = !insets.isVisible(WindowInsets.Type.statusBars())
                 if (hidden != barHidden) {
@@ -176,7 +190,25 @@ class EdgeHandle(service: Context) {
         update()
     }
 
+    /**
+     * Hides the handle, runs [then] once the system has drawn the screen without it, and brings it
+     * back a moment later. A screenshot includes overlays, and the system's capture doesn't offer
+     * a way to leave one out.
+     */
+    private fun stepAside(then: () -> Unit) {
+        val v = view ?: return then()
+        v.removeCallbacks(back)
+        asideForShot = true
+        update()
+        v.postDelayed({
+            then()
+            v.postDelayed(back, ASIDE_FOR)
+        }, ASIDE_SETTLE)
+    }
+
     fun hide() {
+        view?.removeCallbacks(back)
+        asideForShot = false
         NotifStore.removeListener(onChange)
         configSource.unregisterComponentCallbacks(onConfig)
         view?.animate()?.cancel()
@@ -187,7 +219,7 @@ class EdgeHandle(service: Context) {
     fun update() {
         val v = view ?: return
         val landscape = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val away = (landscape && Prefs.handleHideLandscape) || barHidden
+        val away = (landscape && Prefs.handleHideLandscape) || barHidden || asideForShot
         // Stepped aside, the window stays (so it keeps hearing about the status bar) but draws
         // nothing and takes no touches; at no opacity it doesn't block touches below it.
         params.alpha = if (away) 0f else 1f
@@ -245,6 +277,8 @@ class EdgeHandle(service: Context) {
         context: Context,
         private val onDrag: (Float, Float) -> Unit,
         private val onDrop: (Float, Float) -> Unit,
+        /** Hides the handle while an action runs that shouldn't show it, such as Screenshot. */
+        private val onAside: (() -> Unit) -> Unit = { it() },
         /** Only drawn, for settings: no touches, no Back-gesture exclusion. */
         private val preview: Boolean = false,
     ) : View(context) {
@@ -574,7 +608,7 @@ class EdgeHandle(service: Context) {
         private fun fire(g: HandleGesture, buzzed: Boolean = false) {
             if (Prefs.handleAction(g) == HandleAction.NONE) return
             if (!buzzed) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            HandleActions.run(context, g)
+            HandleActions.run(context, g, onAside)
         }
     }
 }

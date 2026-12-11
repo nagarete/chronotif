@@ -39,8 +39,20 @@ object Usage {
         DOUBLE_TAP_SLEEP("double_tap_sleep"),
         /** Sleep from an edge-handle gesture. */
         HANDLE_SLEEP("handle_sleep"),
-        /** Recents from an edge-handle gesture, counted even when it couldn't open them. */
+        /** Home and Play/pause from an edge-handle gesture. */
+        HANDLE_HOME("handle_home"),
+        HANDLE_PLAY_PAUSE("handle_play_pause"),
+        /**
+         * The System actions from an edge-handle gesture (ADR 0050, ADR 0051), counted even when
+         * they couldn't run without the status-bar swipe.
+         */
         HANDLE_RECENTS("handle_recents"),
+        HANDLE_BACK("handle_back"),
+        HANDLE_SCREENSHOT("handle_screenshot"),
+        HANDLE_NOTIFICATIONS("handle_notifications"),
+        HANDLE_QUICK_SETTINGS("handle_quick_settings"),
+        HANDLE_POWER_MENU("handle_power_menu"),
+        HANDLE_SPLIT_SCREEN("handle_split_screen"),
         /** A Lock-screen shortcut's action from an edge-handle gesture; never which one or which app. */
         HANDLE_SHORTCUT("handle_shortcut"),
         /** Lock-screen shortcuts used, by what they're set to; never which app. */
