@@ -768,7 +768,8 @@ object Prefs {
         set(v) = sp.edit().putBoolean("search_calls", v).apply()
 
     /**
-     * Search converts currencies with the ECB's daily rates, downloaded when a currency is typed.
+     * Search converts currencies with the ECB's daily rates, and Wider rates for what the ECB
+     * doesn't publish (ADR 0052), each downloaded when a currency question needs it.
      * On, unless the install predates 0.2.7, when it was opt-in (ADR 0015).
      */
     var currencyRates: Boolean
@@ -783,6 +784,24 @@ object Prefs {
     var exchangeRatesFetchedAt: Long
         get() = sp.getLong("exchange_rates_at", 0L)
         set(v) = sp.edit().putLong("exchange_rates_at", v).apply()
+
+    /** The last downloaded Wider rates (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
+    var widerRates: String?
+        get() = sp.getString("wider_rates", null)
+        set(v) = sp.edit().putString("wider_rates", v).apply()
+
+    var widerRatesFetchedAt: Long
+        get() = sp.getLong("wider_rates_at", 0L)
+        set(v) = sp.edit().putLong("wider_rates_at", v).apply()
+
+    /** The last live coin prices (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
+    var liveRates: String?
+        get() = sp.getString("live_rates", null)
+        set(v) = sp.edit().putString("live_rates", v).apply()
+
+    var liveRatesFetchedAt: Long
+        get() = sp.getLong("live_rates_at", 0L)
+        set(v) = sp.edit().putLong("live_rates_at", v).apply()
 
     /**
      * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on

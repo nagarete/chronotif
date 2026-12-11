@@ -350,6 +350,92 @@ class SearchActivityTest {
         val shown = shownFor("100 usd to idr")
         assertTrue("$shown", "1,650,000 IDR" in shown)
         assertTrue("$shown", "100.00 USD =" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("European Central Bank rate") })
+    }
+
+    @Test fun aCurrencyTheEcbLacksConvertsWholeWithWiderRates() {
+        // ADR 0052: RUB isn't in the ECB's file, so the pair takes both rates from Wider rates.
+        Prefs.currencyRates = true
+        Prefs.exchangeRates = "2026-11-18;USD=1.05,IDR=17325"
+        Prefs.exchangeRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = "2026-11-18;USD=1.10,RUB=88.0,BTC=0.00002"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("1000 rub in usd")
+        assertTrue("$shown", "12.50 USD" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
+        val coin = shownFor("1 usd to btc")
+        assertTrue("$coin", "0.00001818 BTC" in coin)
+    }
+
+    @Test fun aCoinAnswersWithLivePricesAndTheDaysFiatRate() {
+        // ADR 0052: Binance's live ETH price in euros, then the ECB's euro to rupiah, both named.
+        Prefs.currencyRates = true
+        Prefs.exchangeRates = "2026-11-18;USD=1.05,IDR=17000"
+        Prefs.exchangeRatesFetchedAt = System.currentTimeMillis()
+        Prefs.liveRates = java.time.Instant.now().toString() + ";ETH=0.001,BTC=0.00002"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("1 eth to idr")
+        assertTrue("$shown", "17,000,000 IDR" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("Binance price, ") && "European Central Bank rate" in it })
+        val euros = shownFor("0.01 btc to eur")
+        assertTrue("$euros", "500.00 EUR" in euros)
+        assertTrue("$euros", euros.any { it.startsWith("Binance price, ") && "rate" !in it })
+    }
+
+    @Test fun aCoinFallsBackToTheDaysRateWhenBinanceFails() {
+        // A file URL isn't HTTP, so the live fetch fails at once instead of reaching the network.
+        app.chronotif.ExchangeRates.liveSource = "file:///nowhere"
+        try {
+            Prefs.currencyRates = true
+            Prefs.liveRates = null
+            Prefs.liveRatesFetchedAt = 0L
+            Prefs.widerRates = "2026-11-18;USD=1.10,BTC=0.00002"
+            Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+            val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+            try {
+                shadowOf(Looper.getMainLooper()).idle()
+                val search = overlays(controller.get().window.decorView as ViewGroup).single()
+                typeInto(search, "0.01 btc to usd")
+                idleUntil { "550.00 USD" in texts(search) }
+                // Past the typing pause: the live fetch runs, fails, and the day's rate stays.
+                repeat(100) {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+                    Thread.sleep(10)
+                }
+                val shown = texts(search)
+                assertTrue("$shown", "550.00 USD" in shown)
+                assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
+                assertTrue("$shown", shown.none { it.startsWith("Couldn") || it.startsWith("Binance") })
+                assertNull(Prefs.liveRates)
+            } finally {
+                controller.destroy()
+            }
+        } finally {
+            app.chronotif.ExchangeRates.liveSource = app.chronotif.core.Money.LIVE_URL
+        }
+    }
+
+    @Test fun aTwoHourOldLivePriceStillAnswersOverAnOlderDaysRate() {
+        // ADR 0052: no age limit; the newer of the two answers.
+        Prefs.currencyRates = true
+        Prefs.liveRates = java.time.Instant.now().minus(java.time.Duration.ofHours(2)).toString() + ";BTC=0.00002"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(2).toString() + ";USD=1.10,BTC=0.00004"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("0.01 btc to eur")
+        assertTrue("$shown", "500.00 EUR" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("Binance price, ") })
+    }
+
+    @Test fun aDaysRateNewerThanTheLivePriceAnswers() {
+        Prefs.currencyRates = true
+        Prefs.liveRates = java.time.Instant.now().minus(java.time.Duration.ofDays(3)).toString() + ";BTC=0.00004"
+        Prefs.liveRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1).toString() + ";USD=1.10,BTC=0.00002"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("0.01 btc to usd")
+        assertTrue("$shown", "550.00 USD" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
     }
 
     /** Opens Search, types [query], waits for [ready] to show, and taps the deepest clickable view showing [row]. */

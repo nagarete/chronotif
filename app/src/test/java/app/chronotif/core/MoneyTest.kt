@@ -107,4 +107,145 @@ class MoneyTest {
         assertFalse(Money.isStale(rates, Instant.parse("2026-11-20T03:00:00Z")))
         assertTrue(Money.isStale(rates, Instant.parse("2026-11-20T15:20:00Z")))
     }
+
+    @Test fun readsCurrenciesTheEcbDoesNotPublish() {
+        assertEquals(Money.Query(1000.0, "RUB", "USD"), q("1000 rub in usd"))
+        assertEquals(Money.Query(5000.0, "KZT", "IDR"), q("5000 kzt to idr"))
+        assertEquals(Money.Query(500.0, "RUB", null), q("₽500"))
+        assertEquals(Money.Query(200.0, "UAH", null), q("200 ₴"))
+        assertEquals(Money.Query(0.5, "BTC", "USD"), q("0.5 btc to usd"))
+        assertEquals(Money.Query(2.0, "ETH", null), q("2 ethereum"))
+        assertEquals(Money.Query(100.0, "DOGE", "IDR"), q("100 dogecoin in rp"))
+    }
+
+    @Test fun codesThatAreWordsOrUnitsStayOut() {
+        // Currency is read before units, so these would take over "2 cup" and "5 kgs".
+        assertNull(q("2 cup"))
+        assertNull(q("5 kgs"))
+        assertNull(q("100 all"))
+        assertNull(q("3 pen"))
+        // Indonesian for minutes, which timers read.
+        assertNull(q("5 mnt"))
+        // Metals and retired currencies aren't read either.
+        assertNull(q("1 xau"))
+        assertNull(q("100 dem"))
+    }
+
+    @Test fun oneConversionUsesOneSource() {
+        val ecbFile = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("USD" to 1.08, "IDR" to 19900.0, "BGN" to 1.96))
+        assertEquals(Money.Source.ECB, Money.source("USD", "IDR", ecbFile))
+        assertEquals(Money.Source.ECB, Money.source("EUR", "USD", null))
+        assertEquals(Money.Source.WIDER, Money.source("RUB", "USD", ecbFile))
+        assertEquals(Money.Source.WIDER, Money.source("USD", "BTC", ecbFile))
+        // A currency the ECB lists but its saved file no longer has goes to Wider rates whole.
+        assertEquals(Money.Source.WIDER, Money.source("USD", "SEK", ecbFile))
+    }
+
+    private val wider = """
+        {"date":"2026-12-10","eur":{"1inch":22.25,"ats":13.76,"btc":2.2530638e-05,"doge":22.42,"eur":1,
+        "idr":19932.46,"kzt":506.39882596,"rub":89.428395,"usd":1.0843516,"xau":0.000286}}
+    """.trimIndent()
+
+    @Test fun parsesWiderRatesAndKeepsOnlyWhatSearchReads() {
+        val r = Money.parseWider(wider)!!
+        assertEquals(LocalDate.of(2026, 12, 10), r.date)
+        assertEquals(setOf("BTC", "DOGE", "IDR", "KZT", "RUB", "USD"), r.perEuro.keys)
+        assertEquals(1000 / 89.428395 * 1.0843516, r.convert(1000.0, "RUB", "USD")!!, 1e-9)
+        assertEquals(5000 / 506.39882596 * 19932.46, r.convert(5000.0, "KZT", "IDR")!!, 1e-6)
+        assertEquals(r, Money.decode(Money.encode(r)))
+        assertNull(Money.parseWider("{\"eur\":{\"usd\":1.08}}"))
+        assertNull(Money.parseWider("<html>Not found</html>"))
+    }
+
+    @Test fun widerRatesAreDueOnceOlderThanYesterday() {
+        val r = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("RUB" to 89.4))
+        assertFalse(Money.isWiderStale(r, Instant.parse("2026-12-11T23:00:00Z")))
+        assertTrue(Money.isWiderStale(r, Instant.parse("2026-12-12T00:30:00Z")))
+    }
+
+    @Test fun coinsShowSixSignificantDigits() {
+        assertEquals(2 to 2, Money.decimals("USD", 0.01))
+        assertEquals(0 to 0, Money.decimals("IDR", 12.0))
+        assertEquals("0.0108435", en.money(0.01084352, Money.decimals("BTC", 0.01084352).second, 2))
+        assertEquals("0.50", en.money(0.5, Money.decimals("BTC", 0.5).second, 2))
+        assertEquals("4,459.85", en.money(4459.8512, Money.decimals("DOGE", 4459.8512).second, 2))
+        // Under 0.001 the satoshi caps it at eight decimals, so 1 USD in BTC shows three significant digits.
+        assertEquals(2 to 8, Money.decimals("BTC", 0.0000104035))
+        assertEquals("0.0000104", en.money(0.0000104035, 8, 2))
+    }
+
+    @Test fun everyCurrencyReadIsOneSearchCanName() {
+        for (c in Money.CODES) assertEquals(c, Money.code(c.lowercase()))
+        assertFalse("XAU" in Money.CODES)
+        assertEquals(10, Money.CRYPTO.size)
+    }
+
+    private val binance = """[{"symbol":"BTCEUR","price":"42412.29000000"},{"symbol":"ETHEUR","price":"1311.95000000"},""" +
+        """{"symbol":"EURUSDT","price":"1.07950000"},{"symbol":"DOGEEUR","price":"0.04266000"},{"symbol":"XYZEUR","price":"3.0"}]"""
+
+    @Test fun parsesLivePricesAsCoinsPerEuro() {
+        val at = Instant.parse("2026-12-11T15:01:09Z")
+        val r = Money.parseLive(binance, at)!!
+        assertEquals(at, r.at)
+        assertEquals(LocalDate.of(2026, 12, 11), r.date)
+        assertEquals(setOf("BTC", "ETH", "USDT", "DOGE"), r.perEuro.keys)
+        assertEquals(1 / 42412.29, r.perEuro["BTC"]!!, 1e-15)
+        assertEquals(1.0795, r.perEuro["USDT"]!!, 0.0)
+        assertEquals(r, Money.decode(Money.encode(r)))
+        assertNull(Money.parseLive("{\"code\":0,\"msg\":\"Service unavailable from a restricted location\"}", at))
+    }
+
+    @Test fun aCoinPairJoinsLivePricesWithTheDaysFiatRate() {
+        val live = Money.parseLive(binance, Instant.parse("2026-12-11T15:01:09Z"))!!
+        val ecbFile = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("USD" to 1.08, "IDR" to 19900.0))
+        assertEquals("IDR", Money.fiatSide("ETH", "IDR"))
+        assertNull(Money.fiatSide("BTC", "EUR"))
+        assertNull(Money.fiatSide("BTC", "ETH"))
+        assertEquals(1311.95 * 19900.0, Money.convertLive(1.0, "ETH", "IDR", live, ecbFile)!!, 1e-3)
+        assertEquals(424.1229, Money.convertLive(0.01, "BTC", "EUR", live, null)!!, 1e-9)
+        assertEquals(42412.29 / 1311.95, Money.convertLive(1.0, "BTC", "ETH", live, null)!!, 1e-9)
+        // No fiat rate for the other side, or a coin Binance didn't send: the day's rates answer.
+        assertNull(Money.convertLive(1.0, "ETH", "KZT", live, ecbFile))
+        assertNull(Money.convertLive(1.0, "SOL", "EUR", live, null))
+    }
+
+    @Test fun livePricesAreFetchedAgainAfterAMinute() {
+        val at = Instant.parse("2026-12-11T15:00:00Z")
+        val r = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), at)
+        assertFalse(Money.isLiveStale(r, at.plusSeconds(59)))
+        assertTrue(Money.isLiveStale(r, at.plusSeconds(60)))
+        assertTrue(Money.isLiveStale(r.copy(at = null), at))
+    }
+
+    @Test fun livePricesFromTheFutureAreNeitherFreshNorUsable() {
+        val now = Instant.parse("2026-12-11T15:00:00Z")
+        val ahead = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), now.plusSeconds(3600))
+        assertTrue(Money.isLiveStale(ahead, now))
+        assertFalse(Money.isLiveUsable(ahead, now))
+        val recent = ahead.copy(at = now.minusSeconds(600))
+        assertTrue(Money.isLiveUsable(recent, now))
+        // No age limit: a day-old price still answers when it's the newest there is.
+        assertTrue(Money.isLiveUsable(ahead.copy(at = now.minusSeconds(86_400)), now))
+    }
+
+    @Test fun aCoinAnswersFromTheNewerOfLivePricesAndTheDaysRate() {
+        val live = Money.Rates(LocalDate.of(2026, 12, 11), mapOf("BTC" to 2e-5), Instant.parse("2026-12-11T08:00:00Z"))
+        fun daily(day: Int) = Money.Rates(LocalDate.of(2026, 12, day), mapOf("BTC" to 2.1e-5))
+        assertTrue(Money.liveIsNewer(live, daily(10)))
+        assertTrue("Taken during the day the file is for", Money.liveIsNewer(live, daily(11)))
+        assertFalse(Money.liveIsNewer(live, daily(12)))
+        assertTrue(Money.liveIsNewer(live, null))
+    }
+
+    @Test fun savedRatesDecodeInBothForms() {
+        // Daily rates saved before live prices existed keep their date-only form.
+        val daily = Money.decode("2026-11-18;USD=1.05,IDR=17325")!!
+        assertEquals(LocalDate.of(2026, 11, 18), daily.date)
+        assertNull(daily.at)
+        val live = Money.decode("2026-12-11T23:30:00Z;BTC=2.0E-5,USDT=1.08")!!
+        assertEquals(Instant.parse("2026-12-11T23:30:00Z"), live.at)
+        assertEquals(LocalDate.of(2026, 12, 11), live.date)
+        assertEquals(2e-5, live.perEuro["BTC"]!!, 0.0)
+        assertNull(Money.decode("2026-12-11Tnonsense;BTC=2.0E-5"))
+    }
 }

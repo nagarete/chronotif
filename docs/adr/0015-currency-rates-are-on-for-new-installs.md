@@ -1,5 +1,7 @@
 # Currency rates are on for new installs
 
+Extended by [ADR 0052](0052-wider-rates-cover-what-the-ecb-does-not-publish.md): the *Currency rates* switch also covers Wider rates.
+
 Superseded in part by ADR 0025: Auto-update is no longer opt-in.
 
 Supersedes in part ADR 0008, which made the currency download opt-in.

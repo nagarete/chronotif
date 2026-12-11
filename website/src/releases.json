@@ -15,7 +15,8 @@
       "Edge-handle gestures can now go Home or play and pause music. With the status-bar swipe on, they can also go Back, take a Screenshot, pull down Quick Settings, open the Power menu or split the screen. Android only lets an app do these through the accessibility service, so like Recents they need the status-bar swipe. The gesture picker shows these in their own group.",
       "With the status-bar swipe on, Double-tap to sleep on the lock screen turns the screen off at once, instead of a few seconds later.",
       "A new Instant blur switch under Settings → Appearance → Background blurs the screen behind the panel from the start of a status-bar swipe, rather than once it has opened. It's off unless you turn it on, as it can make the swipe a little less smooth on a slower phone.",
-      "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen."
+      "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
+      "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live price or currency-api's daily rate, whichever is newer. Each answer names its source and date or time."
     ]
   },
   "stable": [
