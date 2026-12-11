@@ -208,8 +208,9 @@ separately through notification access.
 The app has no third-party dependencies and responds to system events without polling,
 a foreground service, or wakelocks. It goes online for five things. Three are download-only: the
 GitHub updater, once a day; Search's currency rates from the
-European Central Bank, on by default and switched off under *Settings → Search*, which download only
-when you type a currency; and Search's dictionary for Definitions, off until you turn it on under
+European Central Bank, or for currencies it doesn't publish (and ten cryptocurrencies) from
+currency-api through jsDelivr or Cloudflare, on by default and switched off under *Settings → Search*,
+which download only when you type a currency; and Search's dictionary for Definitions, off until you turn it on under
 *Settings → Search*, which downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub
 Releases and looks words up on the phone. The fourth is Usage data, described above. The fifth is
 Feedback, sent only when you write a message

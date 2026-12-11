@@ -107,4 +107,71 @@ class MoneyTest {
         assertFalse(Money.isStale(rates, Instant.parse("2026-11-20T03:00:00Z")))
         assertTrue(Money.isStale(rates, Instant.parse("2026-11-20T15:20:00Z")))
     }
+
+    @Test fun readsCurrenciesTheEcbDoesNotPublish() {
+        assertEquals(Money.Query(1000.0, "RUB", "USD"), q("1000 rub in usd"))
+        assertEquals(Money.Query(5000.0, "KZT", "IDR"), q("5000 kzt to idr"))
+        assertEquals(Money.Query(500.0, "RUB", null), q("₽500"))
+        assertEquals(Money.Query(200.0, "UAH", null), q("200 ₴"))
+        assertEquals(Money.Query(0.5, "BTC", "USD"), q("0.5 btc to usd"))
+        assertEquals(Money.Query(2.0, "ETH", null), q("2 ethereum"))
+        assertEquals(Money.Query(100.0, "DOGE", "IDR"), q("100 dogecoin in rp"))
+    }
+
+    @Test fun codesThatAreWordsOrUnitsStayOut() {
+        // Currency is read before units, so these would take over "2 cup" and "5 kgs".
+        assertNull(q("2 cup"))
+        assertNull(q("5 kgs"))
+        assertNull(q("100 all"))
+        assertNull(q("3 pen"))
+        // Metals and retired currencies aren't read either.
+        assertNull(q("1 xau"))
+        assertNull(q("100 dem"))
+    }
+
+    @Test fun oneConversionUsesOneSource() {
+        val ecbFile = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("USD" to 1.08, "IDR" to 19900.0, "BGN" to 1.96))
+        assertEquals(Money.Source.ECB, Money.source("USD", "IDR", ecbFile))
+        assertEquals(Money.Source.ECB, Money.source("EUR", "USD", null))
+        assertEquals(Money.Source.WIDER, Money.source("RUB", "USD", ecbFile))
+        assertEquals(Money.Source.WIDER, Money.source("USD", "BTC", ecbFile))
+        // A currency the ECB lists but its saved file no longer has goes to Wider rates whole.
+        assertEquals(Money.Source.WIDER, Money.source("USD", "SEK", ecbFile))
+    }
+
+    private val wider = """
+        {"date":"2026-12-10","eur":{"1inch":22.25,"ats":13.76,"btc":2.2530638e-05,"doge":22.42,"eur":1,
+        "idr":19932.46,"kzt":506.39882596,"rub":89.428395,"usd":1.0843516,"xau":0.000286}}
+    """.trimIndent()
+
+    @Test fun parsesWiderRatesAndKeepsOnlyWhatSearchReads() {
+        val r = Money.parseWider(wider)!!
+        assertEquals(LocalDate.of(2026, 12, 10), r.date)
+        assertEquals(setOf("BTC", "DOGE", "IDR", "KZT", "RUB", "USD"), r.perEuro.keys)
+        assertEquals(1000 / 89.428395 * 1.0843516, r.convert(1000.0, "RUB", "USD")!!, 1e-9)
+        assertEquals(5000 / 506.39882596 * 19932.46, r.convert(5000.0, "KZT", "IDR")!!, 1e-6)
+        assertEquals(r, Money.decode(Money.encode(r)))
+        assertNull(Money.parseWider("{\"eur\":{\"usd\":1.08}}"))
+        assertNull(Money.parseWider("<html>Not found</html>"))
+    }
+
+    @Test fun widerRatesAreDueOnceOlderThanYesterday() {
+        val r = Money.Rates(LocalDate.of(2026, 12, 10), mapOf("RUB" to 89.4))
+        assertFalse(Money.isWiderStale(r, Instant.parse("2026-12-11T23:00:00Z")))
+        assertTrue(Money.isWiderStale(r, Instant.parse("2026-12-12T00:30:00Z")))
+    }
+
+    @Test fun coinsShowSixSignificantDigits() {
+        assertEquals(2 to 2, Money.decimals("USD", 0.01))
+        assertEquals(0 to 0, Money.decimals("IDR", 12.0))
+        assertEquals("0.0108435", en.money(0.01084352, Money.decimals("BTC", 0.01084352).second, 2))
+        assertEquals("0.50", en.money(0.5, Money.decimals("BTC", 0.5).second, 2))
+        assertEquals("4,459.85", en.money(4459.8512, Money.decimals("DOGE", 4459.8512).second, 2))
+    }
+
+    @Test fun everyCurrencyReadIsOneSearchCanName() {
+        for (c in Money.CODES) assertEquals(c, Money.code(c.lowercase()))
+        assertFalse("XAU" in Money.CODES)
+        assertEquals(10, Money.CRYPTO.size)
+    }
 }

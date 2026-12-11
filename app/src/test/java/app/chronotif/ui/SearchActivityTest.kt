@@ -350,6 +350,21 @@ class SearchActivityTest {
         val shown = shownFor("100 usd to idr")
         assertTrue("$shown", "1,650,000 IDR" in shown)
         assertTrue("$shown", "100.00 USD =" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("European Central Bank rate") })
+    }
+
+    @Test fun aCurrencyTheEcbLacksConvertsWholeWithWiderRates() {
+        // ADR 0052: RUB isn't in the ECB's file, so the pair takes both rates from Wider rates.
+        Prefs.currencyRates = true
+        Prefs.exchangeRates = "2026-11-18;USD=1.05,IDR=17325"
+        Prefs.exchangeRatesFetchedAt = System.currentTimeMillis()
+        Prefs.widerRates = "2026-11-18;USD=1.10,RUB=88.0,BTC=0.00002"
+        Prefs.widerRatesFetchedAt = System.currentTimeMillis()
+        val shown = shownFor("1000 rub in usd")
+        assertTrue("$shown", "12.50 USD" in shown)
+        assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
+        val coin = shownFor("1 usd to btc")
+        assertTrue("$coin", "0.00001818 BTC" in coin)
     }
 
     /** Opens Search, types [query], waits for [ready] to show, and taps the deepest clickable view showing [row]. */

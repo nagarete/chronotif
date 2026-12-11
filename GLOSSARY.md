@@ -187,6 +187,14 @@ _Avoid_: Lock, screen off
 Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web, in a normal or a private tab, or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
 _Avoid_: Spotlight, App search
 
+**ECB rates**:
+The European Central Bank's daily reference rates, which Search converts currencies with whenever the bank publishes both currencies of a question.
+_Avoid_: Official rates, reference rates (alone)
+
+**Wider rates**:
+The daily rates Search uses for a currency question the ECB rates can't answer: currencies the bank doesn't publish, such as the ruble and tenge, and the ten largest cryptocurrencies. A question takes both of its rates from Wider rates, never one from each source, and its answer names the source and date (ADR 0052).
+_Avoid_: Fallback rates, crypto rates, currency-api (the provider, which may change)
+
 **Private row**:
 The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead, with the search copied to paste (ADR 0038).
 _Avoid_: Incognito row, Tab row

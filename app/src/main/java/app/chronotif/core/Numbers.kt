@@ -68,17 +68,20 @@ class Numbers(val locale: Locale) {
         }.format(rounded)
     }
 
-    /** Money: always [fraction] decimals ("12.50"), grouped ("1,250,000"). */
-    fun money(value: Double, fraction: Int): String =
+    /**
+     * Money, grouped ("1,250,000"): [fraction] decimals ("12.50"), or between [fewest] and
+     * [fraction] for a coin, whose amounts need more (ADR 0052).
+     */
+    fun money(value: Double, fraction: Int, fewest: Int = fraction): String =
         (NumberFormat.getNumberInstance(locale) as DecimalFormat).apply {
             isGroupingUsed = true
-            minimumFractionDigits = fraction
+            minimumFractionDigits = fewest
             maximumFractionDigits = fraction
             roundingMode = RoundingMode.HALF_EVEN
         }.format(value)
 
-    fun plainMoney(value: Double, fraction: Int): String =
-        money(value, fraction).filter { it != group && it != NBSP && it != NNBSP }
+    fun plainMoney(value: Double, fraction: Int, fewest: Int = fraction): String =
+        money(value, fraction, fewest).filter { it != group && it != NBSP && it != NNBSP }
 
     /** The same number for pasting: no grouping, this language's decimal point. */
     fun plain(value: Double, significant: Int, maxFraction: Int = 20): String =

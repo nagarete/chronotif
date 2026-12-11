@@ -465,28 +465,36 @@ class SearchOverlay private constructor(
     }
 
     /**
-     * Currency (ADR 0008). Off, the card offers to turn on the daily rates; on, it converts with
-     * the saved rates and fetches newer ones in the background once the ECB should have published them.
+     * Currency (ADR 0008, ADR 0052). Off, the card offers to turn on the daily rates; on, it
+     * converts with the saved rates of the one source the pair needs, and fetches newer ones in the
+     * background once that source should have them. The note names the source and its date.
      */
     private fun currencyCard(q: Money.Query): View? {
         val to = Money.target(q, ExchangeRates.localCurrency(context))
         if (q.from == to) return null
-        val amount = numbers.money(q.amount, Money.fractionDigits(q.from)) + " " + q.from + " ="
+        val (fewest, most) = Money.decimals(q.from, q.amount)
+        val amount = numbers.money(q.amount, most, fewest) + " " + q.from + " ="
         if (!Prefs.currencyRates) {
             return resultCard(amount, context.getString(R.string.search_currency_off_title),
                 context.getString(R.string.search_currency_off_desc)) { turnOnRates() }
         }
-        ExchangeRates.refreshIfStale(::refreshWhenShown)
-        val rates = ExchangeRates.rates
+        val source = ExchangeRates.source(q.from, to)
+        ExchangeRates.refreshIfStale(source, ::refreshWhenShown)
+        val rates = ExchangeRates.rates(source)
         if (rates == null) {
-            val state = if (ExchangeRates.failed) R.string.search_currency_failed else R.string.search_currency_loading
+            val state = when {
+                ExchangeRates.failed(source) -> R.string.search_currency_failed
+                source == Money.Source.ECB -> R.string.search_currency_loading
+                else -> R.string.search_currency_loading_wider
+            }
             return resultCard(amount, "… $to", context.getString(state)) {}
         }
         val result = rates.convert(q.amount, q.from, to) ?: return null
-        val digits = Money.fractionDigits(to)
+        val (toFewest, toMost) = Money.decimals(to, result)
         val date = rates.date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(numbers.locale))
-        return resultCard(amount, numbers.money(result, digits) + " " + to,
-            context.getString(R.string.search_currency_note, date)) { copy(numbers.plainMoney(result, digits)) }
+        val note = if (source == Money.Source.ECB) R.string.search_currency_note else R.string.search_currency_note_wider
+        return resultCard(amount, numbers.money(result, toMost, toFewest) + " " + to,
+            context.getString(note, date)) { copy(numbers.plainMoney(result, toMost, toFewest)) }
     }
 
     /**

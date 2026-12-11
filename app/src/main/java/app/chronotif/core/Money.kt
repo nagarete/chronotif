@@ -7,15 +7,20 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
- * Currency for Search (ADR 0008): "100 usd", "$100", "€20", "rp 50.000", "100 usd to sgd". Rates
- * are the European Central Bank's daily reference rates, which Chronotif downloads only when this
- * is turned on; reading a query never needs them.
+ * Currency for Search (ADR 0008, ADR 0052): "100 usd", "$100", "€20", "rp 50.000", "100 usd to sgd".
+ * Rates are the European Central Bank's daily reference rates, and Wider rates for what the ECB
+ * doesn't publish. Chronotif downloads either only when this is turned on; reading a query never
+ * needs them.
  */
 object Money {
     /** [amount] of [from] asked for, in [to]; [to] is null when the query names no target. */
     data class Query(val amount: Double, val from: String, val to: String?)
+
+    /** Where a conversion's rates come from (ADR 0052). One conversion always uses one source. */
+    enum class Source { ECB, WIDER }
 
     /** One day's rates: units of each currency per euro. */
     data class Rates(val date: LocalDate, val perEuro: Map<String, Double>) {
@@ -28,11 +33,46 @@ object Money {
     }
 
     /** The currencies the ECB publishes, and the euro. */
-    val CODES = setOf(
+    val ECB_CODES = setOf(
         "EUR", "USD", "JPY", "BGN", "CZK", "DKK", "GBP", "HUF", "PLN", "RON", "SEK", "CHF", "ISK", "NOK",
         "TRY", "AUD", "BRL", "CAD", "CNY", "HKD", "IDR", "ILS", "INR", "KRW", "MXN", "MYR", "NZD", "PHP",
         "SGD", "THB", "ZAR",
     )
+
+    /**
+     * Current ISO 4217 currencies the ECB doesn't publish, converted with Wider rates (ADR 0052).
+     * Codes that are also words or units Search reads (CUP and KGS, ALL, TOP, PEN, MAD, SOS, BOB)
+     * are left out, since currency is read before units; so are metals and retired currencies.
+     */
+    private val WIDER_FIAT = setOf(
+        "AED", "AFN", "AMD", "AOA", "ARS", "AWG", "AZN", "BAM", "BBD", "BDT", "BHD", "BIF", "BMD", "BND",
+        "BSD", "BTN", "BWP", "BYN", "BZD", "CDF", "CLP", "COP", "CRC", "CVE", "DJF", "DOP", "DZD", "EGP",
+        "ERN", "ETB", "FJD", "FKP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HNL", "HTG", "IQD",
+        "IRR", "JMD", "JOD", "KES", "KHR", "KMF", "KPW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD",
+        "LSL", "LYD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRU", "MUR", "MVR", "MWK", "MZN", "NAD",
+        "NGN", "NIO", "NPR", "OMR", "PAB", "PGK", "PKR", "PYG", "QAR", "RSD", "RUB", "RWF", "SAR", "SBD",
+        "SCR", "SDG", "SHP", "SLE", "SRD", "SSP", "STN", "SVC", "SYP", "SZL", "TJS", "TMT", "TND", "TTD",
+        "TWD", "TZS", "UAH", "UGX", "UYU", "UZS", "VES", "VND", "VUV", "WST", "XAF", "XCD", "XCG", "XOF",
+        "XPF", "YER", "ZMW", "ZWG",
+    )
+
+    /** The ten largest cryptocurrencies by market value, a fixed list (ADR 0052). */
+    val CRYPTO = setOf("BTC", "ETH", "USDT", "BNB", "XRP", "SOL", "USDC", "TRX", "DOGE", "ADA")
+
+    /** The currencies only Wider rates have. */
+    val WIDER_CODES: Set<String> = WIDER_FIAT + CRYPTO
+
+    /** Every currency Search reads. */
+    val CODES: Set<String> = ECB_CODES + WIDER_CODES
+
+    /**
+     * The ECB's rates when it publishes both currencies, else Wider rates for both: one conversion
+     * never joins two sources. [ecb] is the saved ECB file, which may lack a currency the ECB has
+     * stopped publishing.
+     */
+    fun source(from: String, to: String, ecb: Rates?): Source =
+        if (from in ECB_CODES && to in ECB_CODES && (ecb == null || (ecb.has(from) && ecb.has(to)))) Source.ECB
+        else Source.WIDER
 
     /** Symbols and names people type. "pound" stays a unit of mass; "£" and "gbp" are the currency. */
     private val NAMES: Map<String, String> = buildMap {
@@ -47,6 +87,9 @@ object Money {
                 "rm" to "MYR", "ringgit" to "MYR", "₹" to "INR", "rupee" to "INR", "rupees" to "INR",
                 "₩" to "KRW", "won" to "KRW", "฿" to "THB", "baht" to "THB", "₱" to "PHP",
                 "yuan" to "CNY", "rmb" to "CNY", "元" to "CNY", "₺" to "TRY", "₪" to "ILS",
+                "₽" to "RUB", "₸" to "KZT", "₴" to "UAH", "₫" to "VND", "₦" to "NGN",
+                "bitcoin" to "BTC", "ether" to "ETH", "ethereum" to "ETH", "tether" to "USDT",
+                "solana" to "SOL", "dogecoin" to "DOGE", "cardano" to "ADA", "tron" to "TRX",
             ),
         )
     }
@@ -112,6 +155,18 @@ object Money {
     fun fractionDigits(code: String): Int = if (code in WHOLE) 0 else
         runCatching { java.util.Currency.getInstance(code).defaultFractionDigits }.getOrNull()?.takeIf { it >= 0 } ?: 2
 
+    /**
+     * Decimals to show [value] of [code] with, as (fewest, most). Money has its usual decimals. A
+     * coin's amounts run from 0.0001 BTC to millions of DOGE, so it shows six significant digits,
+     * at least two decimals and at most eight.
+     */
+    fun decimals(code: String, value: Double): Pair<Int, Int> {
+        if (code !in CRYPTO) return fractionDigits(code).let { it to it }
+        val a = kotlin.math.abs(value)
+        val most = if (a == 0.0) 2 else (5 - kotlin.math.floor(kotlin.math.log10(a)).toInt()).coerceIn(2, 8)
+        return 2 to most
+    }
+
     /** With no target named: into the local currency, or US dollars when the amount is already local. */
     fun target(query: Query, local: String): String = query.to ?: when {
         query.from != local -> local
@@ -139,11 +194,35 @@ object Money {
     /** Newer rates than [r] should be out. */
     fun isStale(r: Rates, now: Instant): Boolean = r.date < latestPublished(now)
 
+    /**
+     * Wider rates come out once a day at no stated time and their mirror may keep a copy for half
+     * a day, so a file is due again only once it's older than yesterday in UTC.
+     */
+    fun isWiderStale(r: Rates, now: Instant): Boolean = r.date < now.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1)
+
     /** Parses the ECB's daily reference-rate XML (eurofxref-daily.xml). */
     fun parseEcb(xml: String): Rates? {
         val date = Regex("time=['\"](\\d{4}-\\d{2}-\\d{2})['\"]").find(xml)?.groupValues?.get(1) ?: return null
         val rates = Regex("currency=['\"]([A-Z]{3})['\"]\\s+rate=['\"]([0-9.]+)['\"]").findAll(xml)
             .mapNotNull { m -> m.groupValues[2].toDoubleOrNull()?.takeIf { it > 0 }?.let { m.groupValues[1] to it } }
+            .toMap()
+        if (rates.isEmpty()) return null
+        return runCatching { Rates(LocalDate.parse(date), rates) }.getOrNull()
+    }
+
+    /**
+     * Parses Wider rates' euro file (currencies/eur.min.json): {"date":"…","eur":{"usd":1.08,…}}.
+     * Keeps every currency Search reads, the ECB's too, since a pair with one currency the ECB
+     * doesn't publish converts entirely from this file; the rest are dropped so the saved copy stays small.
+     */
+    fun parseWider(json: String): Rates? {
+        val date = Regex("\"date\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"").find(json)?.groupValues?.get(1) ?: return null
+        val rates = Regex("\"([a-z0-9]{2,6})\"\\s*:\\s*([0-9.eE+-]+)").findAll(json)
+            .mapNotNull { m ->
+                val code = m.groupValues[1].uppercase()
+                if (code == "EUR" || code !in CODES) return@mapNotNull null
+                m.groupValues[2].toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }?.let { code to it }
+            }
             .toMap()
         if (rates.isEmpty()) return null
         return runCatching { Rates(LocalDate.parse(date), rates) }.getOrNull()
@@ -157,7 +236,7 @@ object Money {
         val date = runCatching { LocalDate.parse(s.substringBefore(';')) }.getOrNull() ?: return null
         val map = s.substringAfter(';', "").split(',').mapNotNull { p ->
             val k = p.substringBefore('=', "")
-            p.substringAfter('=', "").toDoubleOrNull()?.takeIf { k.length == 3 }?.let { k to it }
+            p.substringAfter('=', "").toDoubleOrNull()?.takeIf { k.length in 3..4 }?.let { k to it }
         }.toMap()
         return if (map.isEmpty()) null else Rates(date, map)
     }
