@@ -484,14 +484,19 @@ class LockActivity : Activity(), NotifList.Host {
     }
 
     /**
-     * Turns the screen black, as dim as it goes and without the system bars, and asks for the
-     * shortest screen timeout. Android has no call for an app to put the display to sleep, so it
-     * sleeps on its own once its minimum timeout runs out (6 seconds on HyperOS). The screen-off
-     * broadcast then closes the view, as after any wake.
+     * With the status-bar swipe's accessibility service already on, its lock action puts the
+     * display to sleep at once, as the power button does (ADR 0051). Otherwise the screen turns
+     * black, as dim as it goes and without the system bars, and asks for the shortest screen
+     * timeout: Android has no call for an app to put the display to sleep, so it sleeps on its own
+     * once its minimum timeout runs out (6 seconds on HyperOS, ADR 0014). Either way the
+     * screen-off broadcast then closes the view, as after any wake. The tutorial's practice never
+     * locks, since the phone isn't locked there.
      */
     private fun sleep() {
         if (dark != null) return
         if (!practice) app.chronotif.UsageData.count(app.chronotif.core.Usage.Count.DOUBLE_TAP_SLEEP)
+        if (!practice && app.chronotif.StatusBarSwipe.instance
+                ?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true) return
         dark = View(this).apply { setBackgroundColor(Color.BLACK) }
             .also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         if (practice) {

@@ -4,15 +4,20 @@ package app.chronotif
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.widget.Toast
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
 import app.chronotif.ui.Panel
 import app.chronotif.ui.SearchActivity
+import app.chronotif.ui.ShortcutPicker
 import app.chronotif.ui.SleepActivity
 
 /**
@@ -35,26 +40,70 @@ object HandleActions {
         runCatching { SleepActivity.open(context) }
     }
 
+    /** The accessibility service's global action for each of the system actions. */
+    private fun globalAction(action: HandleAction): Int? = when (action) {
+        HandleAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+        HandleAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+        HandleAction.SCREENSHOT -> AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
+        HandleAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        HandleAction.POWER_MENU -> AccessibilityService.GLOBAL_ACTION_POWER_DIALOG
+        HandleAction.SPLIT_SCREEN -> AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+        else -> null
+    }
+
     /**
-     * Android has no intent or API for an app to open the recent apps, only the accessibility
-     * service's global action, so Recents works while the status-bar swipe's service is on and
-     * says so otherwise (ADR 0050). Nothing here asks for the service.
+     * Android has no intent or API for an app to go Back, open Recents or the power menu, take a
+     * screenshot without asking each time, or split the screen; only the accessibility service's
+     * global actions do these. So the system actions run while the status-bar swipe's service is
+     * on, and say so otherwise (ADR 0050, ADR 0051). Nothing here asks for the service.
+     *
+     * A screenshot would catch the handle itself, so the handle steps aside first ([aside]).
      */
-    private fun recents(context: Context) {
+    private fun system(context: Context, action: HandleAction, aside: (() -> Unit) -> Unit) {
+        val global = globalAction(action) ?: return
         val service = StatusBarSwipe.instance
-        if (service == null || !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)) {
-            say(context, R.string.handle_recents_needs_swipe)
+        if (service == null) {
+            Toast.makeText(context, context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))),
+                Toast.LENGTH_SHORT).show()
+            return
+        }
+        val perform = {
+            if (!service.performGlobalAction(global)) {
+                say(context, if (action == HandleAction.SPLIT_SCREEN) R.string.handle_split_refused else R.string.handle_system_refused)
+            }
+        }
+        if (action == HandleAction.SCREENSHOT) aside(perform) else perform()
+    }
+
+    private fun home(context: Context) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
-    fun run(context: Context, gesture: HandleGesture) {
+    /**
+     * A media key, as a headset's button sends: Android hands it to the app playing now, or to
+     * the one that played last, which can then resume. Needs no permission, and it reaches players
+     * that have no session open right now, unlike the sessions the notification listener sees.
+     */
+    private fun playPause(context: Context) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val now = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+    }
+
+    fun run(context: Context, gesture: HandleGesture, aside: (() -> Unit) -> Unit = { it() }) {
         val action = Prefs.handleAction(gesture)
         when (action) {
             HandleAction.NONE -> return
             HandleAction.PANEL -> runCatching { Panel.open(context) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
-            HandleAction.RECENTS -> recents(context)
+            HandleAction.HOME -> home(context)
+            HandleAction.PLAY_PAUSE -> playPause(context)
+            HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
+            HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, action, aside)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, R.string.lock_shortcut_no_camera)
             HandleAction.QR_SCANNER -> if (!GoogleLens.open(context)) say(context, R.string.handle_qr_needs_lens)
@@ -73,7 +122,14 @@ object HandleActions {
         }
         when (action) {
             HandleAction.SLEEP -> UsageData.count(Usage.Count.HANDLE_SLEEP)
+            HandleAction.HOME -> UsageData.count(Usage.Count.HANDLE_HOME)
+            HandleAction.PLAY_PAUSE -> UsageData.count(Usage.Count.HANDLE_PLAY_PAUSE)
             HandleAction.RECENTS -> UsageData.count(Usage.Count.HANDLE_RECENTS)
+            HandleAction.BACK -> UsageData.count(Usage.Count.HANDLE_BACK)
+            HandleAction.SCREENSHOT -> UsageData.count(Usage.Count.HANDLE_SCREENSHOT)
+            HandleAction.QUICK_SETTINGS -> UsageData.count(Usage.Count.HANDLE_QUICK_SETTINGS)
+            HandleAction.POWER_MENU -> UsageData.count(Usage.Count.HANDLE_POWER_MENU)
+            HandleAction.SPLIT_SCREEN -> UsageData.count(Usage.Count.HANDLE_SPLIT_SCREEN)
             HandleAction.PANEL, HandleAction.SEARCH -> Unit
             else -> UsageData.count(Usage.Count.HANDLE_SHORTCUT)
         }

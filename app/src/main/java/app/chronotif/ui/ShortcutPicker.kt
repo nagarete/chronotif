@@ -58,7 +58,7 @@ internal class ShortcutPicker(
     private var apps: List<Launchable> = emptyList()
     private var shown: List<Launchable> = emptyList()
 
-    /** Whether the status-bar swipe's service is on, which Recents needs (ADR 0050). */
+    /** Whether the status-bar swipe's service is on, which the system actions need (ADR 0050, ADR 0051). */
     private val swipeService by lazy { StatusBarSwipe.isEnabled(activity) }
 
     private val rows = object : BaseAdapter() {
@@ -83,7 +83,23 @@ internal class ShortcutPicker(
     }
 
     init {
-        actions = tiles(choices.filter { it != HandleAction.APP }, lens)
+        actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tiles(choices.filter { it != HandleAction.APP && !it.system }, lens))
+            // The System actions only run through the accessibility service, so they're kept
+            // apart, under a heading that says so (ADR 0051).
+            val system = choices.filter { it.system }
+            if (system.isNotEmpty()) {
+                addView(text(activity.getString(R.string.handle_system_actions), 14f, weight = 600, color = c.primary).apply {
+                    setPadding(dp(8), 0, dp(8), 0)
+                }, Ui.lp().apply { topMargin = dp(20) })
+                addView(text(activity.getString(if (swipeService) R.string.handle_system_actions_desc else R.string.handle_system_actions_off),
+                    13f, color = c.textSecondary).apply {
+                    setPadding(dp(8), 0, dp(8), 0)
+                }, Ui.lp().apply { topMargin = dp(4) })
+                addView(tiles(system, lens), Ui.lp().apply { topMargin = dp(10) })
+            }
+        }
         search = EditText(activity).apply {
             background = null
             hint = activity.getString(R.string.lock_shortcut_search_apps)
@@ -104,14 +120,38 @@ internal class ShortcutPicker(
             setPadding(dp(24), dp(32), dp(24), dp(32))
         }
 
+        // The actions, the Apps heading and its search scroll with the apps as the list's header:
+        // with both groups of actions, a fixed block above the list left the apps no room. The
+        // header isn't recycled, so the search field keeps its focus while the list changes.
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(actions, Ui.lp().apply {
+                topMargin = dp(16)
+                marginStart = dp(16)
+                marginEnd = dp(16)
+            })
+            addView(text(activity.getString(R.string.lock_shortcut_apps), 14f, weight = 600, color = c.primary).apply {
+                setPadding(dp(24), 0, dp(24), 0)
+            }, Ui.lp().apply { topMargin = dp(20) })
+            addView(searchBar(), LinearLayout.LayoutParams(-1, dp(52)).apply {
+                topMargin = dp(10)
+                marginStart = dp(16)
+                marginEnd = dp(16)
+                bottomMargin = dp(6)
+            })
+        }
         list.apply {
             divider = null
             selector = ColorDrawable(0)
             isVerticalScrollBarEnabled = false
             clipToPadding = false
             setPadding(0, 0, 0, dp(12))
+            itemsCanFocus = true
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            addHeaderView(header, null, false)
+            addFooterView(FrameLayout(activity).apply { addView(empty, FrameLayout.LayoutParams(-1, -2)) }, null, false)
             adapter = rows
-            setOnItemClickListener { _, _, i, _ -> pick(HandleAction.APP, shown[i]) }
+            setOnItemClickListener { _, _, i, _ -> shown.getOrNull(i - headerViewsCount)?.let { pick(HandleAction.APP, it) } }
         }
 
         val sheet = LinearLayout(activity).apply {
@@ -129,25 +169,8 @@ internal class ShortcutPicker(
                 topMargin = dp(16)
             })
             addView(text(title, 22f).apply { setPadding(dp(24), 0, dp(24), 0) }, Ui.lp().apply { topMargin = dp(16) })
-            addView(actions, Ui.lp().apply {
-                topMargin = dp(16)
-                marginStart = dp(16)
-                marginEnd = dp(16)
-            })
-            addView(text(activity.getString(R.string.lock_shortcut_apps), 14f, weight = 600, color = c.primary).apply {
-                setPadding(dp(24), 0, dp(24), 0)
-            }, Ui.lp().apply { topMargin = dp(20) })
-            addView(searchBar(), LinearLayout.LayoutParams(-1, dp(52)).apply {
-                topMargin = dp(10)
-                marginStart = dp(16)
-                marginEnd = dp(16)
-                bottomMargin = dp(6)
-            })
-            addView(FrameLayout(context).apply {
-                addView(list, FrameLayout.LayoutParams(-1, -1))
-                addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-                empty.visibility = View.GONE
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            empty.visibility = View.GONE
+            addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
         // The sheet sits at the bottom, at most most of the screen tall; above the keyboard while searching.
@@ -295,11 +318,8 @@ internal class ShortcutPicker(
                     gravity = Gravity.CENTER
                 }, Ui.lp().apply { topMargin = dp(2) })
             }
-            if (kind == HandleAction.RECENTS && !swipeService) {
-                addView(text(activity.getString(R.string.handle_recents_tile_needs_swipe), 11f, color = c.textSecondary).apply {
-                    gravity = Gravity.CENTER
-                }, Ui.lp().apply { topMargin = dp(2) })
-            }
+            // Off, the System actions can still be picked, but read as not working yet.
+            if (kind.system && !swipeService && !on) alpha = 0.6f
             setOnClickListener { pick(kind, null) }
         }
     }
@@ -344,7 +364,14 @@ internal class ShortcutPicker(
             HandleAction.PANEL -> R.drawable.ic_section_panel
             HandleAction.SEARCH -> R.drawable.ic_search
             HandleAction.SLEEP -> R.drawable.ic_sleep
+            HandleAction.HOME -> R.drawable.ic_home
+            HandleAction.PLAY_PAUSE -> R.drawable.ic_play_pause
             HandleAction.RECENTS -> R.drawable.ic_recents
+            HandleAction.BACK -> R.drawable.ic_arrow_back
+            HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
+            HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
+            HandleAction.POWER_MENU -> R.drawable.ic_power
+            HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.FLASHLIGHT -> R.drawable.ic_flashlight
             HandleAction.CAMERA -> R.drawable.ic_camera
             HandleAction.QR_SCANNER -> R.drawable.ic_qr
@@ -357,7 +384,14 @@ internal class ShortcutPicker(
             HandleAction.PANEL -> R.string.handle_action_panel
             HandleAction.SEARCH -> R.string.handle_action_search
             HandleAction.SLEEP -> R.string.handle_action_sleep
+            HandleAction.HOME -> R.string.handle_action_home
+            HandleAction.PLAY_PAUSE -> R.string.handle_action_play_pause
             HandleAction.RECENTS -> R.string.handle_action_recents
+            HandleAction.BACK -> R.string.handle_action_back
+            HandleAction.SCREENSHOT -> R.string.handle_action_screenshot
+            HandleAction.QUICK_SETTINGS -> R.string.handle_action_quick_settings
+            HandleAction.POWER_MENU -> R.string.handle_action_power_menu
+            HandleAction.SPLIT_SCREEN -> R.string.handle_action_split_screen
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)
         }
 

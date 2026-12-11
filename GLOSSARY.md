@@ -168,8 +168,12 @@ One of the ways to touch the edge handle that the user can give an action: tap, 
 _Avoid_: Trigger, binding, shortcut
 
 **Handle action**:
-What a Handle gesture does: open the Panel or Search, Sleep, Recents, one of the Lock-screen shortcut's actions, or nothing.
+What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a System action, one of the Lock-screen shortcut's actions, or nothing.
 _Avoid_: Shortcut, command, binding
+
+**System action**:
+A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Power menu and Split screen. Each runs while the status-bar swipe's service is on and says it needs the swipe otherwise.
+_Avoid_: Global action (Android's name for the call), accessibility action
 
 **Sleep**:
 The Handle action that turns the display off from whatever is on screen, ending the Wake session. With the status-bar swipe's accessibility service on, it locks the phone as the power button does; otherwise whether the phone then locks is the phone's own setting. Like the display timing out, it is not a check.

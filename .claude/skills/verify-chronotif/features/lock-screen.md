@@ -32,4 +32,4 @@ Preconditions:
 - Sleep and wake have no agent-device command, so they go through `adb input keyevent`. They are device state, the same as pressing power.
 - Without the PIN the AVD's keyguard is a swipe and content is shown; this AVD keeps the PIN so redaction is what a typical user sees.
 - `emu.sh unlock` turns `stayon` on, which doesn't stop `KEYCODE_SLEEP`.
-- `press x y --double-tap` on the lock view lands as two slow taps, so it asks to unlock instead of sleeping. Double-tap to sleep is covered by `NotificationBehaviorTest`.
+- `press x y --double-tap` on the lock view lands as two slow taps, so it asks to unlock instead of sleeping. `adb -s <serial> shell "input tap 540 1000 & sleep 0.12; input tap 540 1000"` on empty space is fast enough. With the status-bar swipe's service on, `dumpsys power` reads `mWakefulness=Dozing` half a second later; without it the view goes black and stays `Awake` (the AVD's `stayon` keeps it from timing out).
