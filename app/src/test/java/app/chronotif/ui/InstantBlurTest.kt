@@ -12,6 +12,7 @@ import app.chronotif.core.Appearance
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -94,6 +95,45 @@ class InstantBlurTest {
             assertEquals("instant=$instant", Backdrop.radius(context), panelWindow().blurBehindRadius)
             (pull as OverlayPanel).remove()
         }
+    }
+
+    @Test fun onAPullLetGoShortLosesItsBlurOnceItHasSlidAway() {
+        Prefs.instantBlur = true
+        val pull = Panel.pull(context)!!
+        assertFalse(pull.release(0f, 0f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        val params = panelWindow()
+        assertEquals(0, params.blurBehindRadius)
+        assertEquals(0f, params.dimAmount)
+    }
+
+    @Test fun onWithBlurAtNothingAPullKeepsTheDimWithoutBlur() {
+        Prefs.instantBlur = true
+        Prefs.blur = 0
+        val pull = Panel.pull(context)!!
+        val start = panelWindow()
+        assertEquals(0, start.blurBehindRadius)
+        assertEquals(0f, start.dimAmount)
+        assertTrue(pull.release(0f, 10_000f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        // Settled, the window takes the dim kept for no blur, as with the switch off.
+        val open = panelWindow()
+        assertEquals(0, open.blurBehindRadius)
+        assertEquals(Backdrop.dim(false), open.dimAmount)
+        (pull as OverlayPanel).remove()
+    }
+
+    @Test fun aKeptPanelReadsTheSwitchAtEachPull() {
+        Prefs.instantBlur = false
+        val first = Panel.pull(context)!!
+        assertTrue(first.release(0f, 10_000f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        (first as OverlayPanel).remove()
+        Prefs.instantBlur = true
+        val second = Panel.pull(context)!!
+        assertSame("The kept panel is shown again", first, second)
+        assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
+        second.release(0f, 0f)
     }
 
     @Test fun pickingAStyleLeavesItAlone() {
