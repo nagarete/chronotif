@@ -4,10 +4,10 @@ This directory is the maintained source for verifying what a Chronotif user sees
 
 ## Baseline preconditions
 
-- The emulator is launched per `../SKILL.md` (boot, `device_open`, unlock, install).
+- This worktree's emulator instance is launched per `../SKILL.md` (boot, `device_open` with the serial `emu.sh serial` prints, unlock, install).
 - `emu.sh doctor` prints only `ok` and `info` lines.
 - The debug app is open on Settings with "Chronotif is on" checked.
-- No Shell notifications are posted yet. A freshly booted AVD has none; after a run, `emu.sh cleanup` and boot again for a clean list.
+- No Shell notifications are posted yet. A freshly booted instance has none; after a run, `emu.sh cleanup` and boot again for a clean list.
 
 ## Driving conventions
 
