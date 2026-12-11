@@ -465,6 +465,14 @@ object Prefs {
             sp.edit().putInt("appearance_blur", v.coerceIn(0, 100)).apply()
         }
 
+    /**
+     * A status-bar pull lays the Backdrop's blur from its start instead of fading it in once the
+     * Panel has opened (ADR 0053). Not part of a Style.
+     */
+    var instantBlur: Boolean
+        get() = sp.getBoolean("instant_blur", false)
+        set(v) = sp.edit().putBoolean("instant_blur", v).apply()
+
     /** The Backdrop's dim in percent while it blurs; see [dimPlain] for without. */
     var dimBlurred: Int
         get() = if (stock) {
