@@ -59,7 +59,7 @@ gpu_busy() {
   pgrep -x llama-server >/dev/null && return 0
   command -v nvidia-smi >/dev/null || return 1
   nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits 2>/dev/null \
-    | awk '$1 >= 2048 {found=1} END {exit !found}'
+    | awk '$1 ~ /^[0-9]+$/ && $1 + 0 >= 2048 {found=1} END {exit !found}'
 }
 
 port_taken() {
