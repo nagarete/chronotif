@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.Switch
+import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.core.Appearance
 
@@ -127,6 +128,16 @@ class M3(context: Context) {
     }
 
     fun pressable(color: Int, radius: Float) = pressable(color, FloatArray(8) { radius })
+
+    /**
+     * One option of a segmented row. Every option keeps the same shape whether picked or not, so
+     * picking one never reshapes its neighbours; the picked one is told apart by colour alone.
+     */
+    fun segment(v: TextView, on: Boolean) {
+        v.background = pressable(if (on) primary else highest, v.dp(12).toFloat())
+        v.setTextColor(if (on) onPrimary else text)
+        v.isSelected = on
+    }
 
     companion object {
         // The phone's tonal palettes, from Android 12, name each colour by 1000 minus ten times its

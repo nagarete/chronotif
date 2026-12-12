@@ -2772,42 +2772,22 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Two or three options joined into a button group, the picked one a filled pill with a check. */
+    /** Two to four options side by side, one picked, each the same shape ([M3.segment]). */
     private fun segmented(title: Int, labels: List<String>, selected: Int, note: String? = null, onPick: (Int) -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = GradientDrawable().apply { setSize(dp(2), 0) }
+            dividerDrawable = GradientDrawable().apply { setSize(dp(4), 0) }
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         }
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val full = dp(20).toFloat()
-        val tight = dp(6).toFloat()
-        val check = getDrawable(R.drawable.ic_check)!!.mutate()
-        val views = labels.mapIndexed { i, l ->
+        val views = labels.map { l ->
             text(l, 14f, weight = 500).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 minHeight = dp(40)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                compoundDrawablePadding = dp(4)
             }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
         }
-        fun radii(i: Int, picked: Boolean): FloatArray {
-            if (picked) return FloatArray(8) { full }
-            val first = if (rtl) i == labels.size - 1 else i == 0
-            val last = if (rtl) i == 0 else i == labels.size - 1
-            val l = if (first) full else tight
-            val r = if (last) full else tight
-            return floatArrayOf(l, l, r, r, r, r, l, l)
-        }
-        choose(views, selected, { v, on ->
-            val i = views.indexOf(v)
-            v.background = c.pressable(if (on) c.primary else c.highest, radii(i, on))
-            (v as TextView).setTextColor(if (on) c.onPrimary else c.text)
-            v.setCompoundDrawablesRelativeWithIntrinsicBounds(if (on) check else null, null, null, null)
-            v.compoundDrawableTintList = ColorStateList.valueOf(c.onPrimary)
-            v.isSelected = on
-        }, onPick)
+        choose(views, selected, { v, on -> c.segment(v as TextView, on) }, onPick)
         return item(title, note, content = row).also { labelStyle(it, title) }
     }
 
