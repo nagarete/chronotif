@@ -3,7 +3,6 @@
 package app.chronotif.ui
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputFilter
@@ -144,18 +143,9 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
                 gravity = Gravity.CENTER
                 minHeight = dp(40)
                 setPadding(dp(16), 0, dp(16), 0)
-                compoundDrawablePadding = dp(4)
             }
         }
-        val check = context.getDrawable(R.drawable.ic_check)!!.mutate()
-        fun style() = chips.forEach { (kind, v) ->
-            val on = draft.kind == kind
-            v.isSelected = on
-            v.background = c.pressable(if (on) c.primary else c.highest, dp(20).toFloat())
-            v.setTextColor(if (on) c.onPrimary else c.text)
-            v.setCompoundDrawablesRelativeWithIntrinsicBounds(if (on) check else null, null, null, null)
-            v.compoundDrawableTintList = ColorStateList.valueOf(c.onPrimary)
-        }
+        fun style() = chips.forEach { (kind, v) -> c.segment(v, draft.kind == kind) }
         chips.forEachIndexed { i, (kind, v) ->
             v.setOnClickListener {
                 draft.kind = if (draft.kind == kind) null else kind
