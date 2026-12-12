@@ -102,6 +102,24 @@ class SettingsSearchTest {
         assertTrue(all(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
     }
 
+    @Test fun `the lock clock preview offers to pick a wallpaper, then to remove it`() {
+        val o = open()
+        o.field.setText("wallpaper behind")
+        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("LOCK", Prefs.settingsSection)
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.lock_preview_wallpaper_pick)))
+
+        // A picked picture is kept as a file; the page shows it and offers Remove instead.
+        java.io.File(o.activity.noBackupFilesDir, "lock-preview-wallpaper.jpg").writeBytes(byteArrayOf(0))
+        val again = open()
+        again.field.setText("wallpaper behind")
+        all(again.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(texts(again.root).contains(again.activity.getString(R.string.lock_preview_wallpaper_remove)))
+        assertTrue(texts(again.root).contains(again.activity.getString(R.string.lock_preview_wallpaper_picked)))
+    }
+
     /** What a page row is set to, read from its views: a switch's On or Off, or the picked option's name. */
     private fun shownValue(activity: SetupActivity, row: View): String? {
         val views = all(row)

@@ -37,11 +37,13 @@ import android.widget.SeekBar
 import android.widget.TextView
 import app.chronotif.AppVersion
 import app.chronotif.EdgeHandle
+import app.chronotif.Files
 import app.chronotif.ListenerService
 import app.chronotif.PanelTile
 import app.chronotif.FingerprintSensor
 import app.chronotif.HyperOsSidebar
 import app.chronotif.Prefs
+import app.chronotif.PreviewWallpaper
 import app.chronotif.R
 import app.chronotif.SearchSetup
 import app.chronotif.Tutorial
@@ -127,6 +129,7 @@ class SetupActivity : Activity() {
         const val LEAVE_WINDOW_MS = 2000L
         const val REQUEST_SEARCH_PERMISSION = 10
         const val REQUEST_SPEECH = 1
+        const val REQUEST_PREVIEW_WALLPAPER = 2
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
         /** Every field Usage data sends, for people using the app. */
@@ -1320,6 +1323,7 @@ class SetupActivity : Activity() {
             item(null, content = FrameLayout(this).apply {
                 addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
             })
+            previewWallpaper()
             position = slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
                 label = { lockClockPositionLabel(it * LockClock.POSITION_STEP) }) {
                 Prefs.lockClockPosition = it * LockClock.POSITION_STEP
@@ -1333,6 +1337,35 @@ class SetupActivity : Activity() {
             item(null, getString(R.string.lock_clock_desc))
         }
         grey()
+    }
+
+    /**
+     * What the lock-clock preview draws behind the clock (ADR 0054): a picture picked here, else the
+     * lock wallpaper when Chronotif may read it, else the stand-in.
+     */
+    private fun previewWallpaper() {
+        val picked = PreviewWallpaper.picked(this)
+        val readable = PreviewWallpaper.readable(this)
+        val desc = when {
+            picked -> R.string.lock_preview_wallpaper_picked
+            Files.allFilesBuild(this) -> R.string.lock_preview_wallpaper_desc
+            else -> R.string.lock_preview_wallpaper_desc_pick
+        }
+        val action = button(getString(if (picked) R.string.lock_preview_wallpaper_remove else R.string.lock_preview_wallpaper_pick), filled = false) {
+            if (picked) PreviewWallpaper.clear(this) { reshow() } else pickPreviewWallpaper()
+        }
+        item(R.string.lock_preview_wallpaper, getString(desc), trailing = action)
+        // Back from allowing All files access, or taking it away: the wallpaper shows, or goes.
+        refreshers += { if (current == Section.LOCK && readable != PreviewWallpaper.readable(this)) body.post { reshow() } }
+    }
+
+    private fun pickPreviewWallpaper() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_PREVIEW_WALLPAPER)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.util.Log.w("SetupActivity", "No app picks images", e)
+        }
     }
 
     /** Greys out a slider row whose setting has nothing to change right now, or brings it back. */
@@ -1826,6 +1859,14 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PREVIEW_WALLPAPER) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) PreviewWallpaper.save(this, uri) { ok ->
+                if (ok) reshow()
+                else android.widget.Toast.makeText(this, R.string.lock_preview_wallpaper_failed, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (requestCode != REQUEST_SPEECH || resultCode != RESULT_OK) return
         val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
         openSearch(said)
