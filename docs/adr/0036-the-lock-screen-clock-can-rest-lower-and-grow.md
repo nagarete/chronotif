@@ -2,6 +2,8 @@
 
 Superseded in part by [ADR 0043](0043-calls-and-players-rest-on-the-pile.md): a call or player without artwork rests right above the Pile, so the clock no longer rises to the top to clear it.
 
+Superseded in part by [ADR 0054](0054-the-lock-clock-preview-shows-the-real-wallpaper.md): the preview draws the real wallpaper, or a picture picked of it, when it can.
+
 The lock-screen view always put its clock at the top, 76 sp, with the Pile at the bottom (ADR 0011). Stock lock screens such as HyperOS's let the clock sit near the middle and draw it bigger, and someone moving between the two wanted Chronotif's to match. *Settings → Lock screen → Clock* gets two sliders: Clock position, from the top to the bottom of the room above Tap to unlock, and Clock size, 56 to 120 sp. The defaults (top, 76 sp) are the look from before, so nobody's lock screen changes until they move a slider.
 
 A lowered clock gives way to what rests under it. At rest it sits where Clock position puts it, or higher, so at least 24 dp stays between it and the top of the Pile, the "N earlier" line, a call or a player, and never above the top. Once the list scrolls, it stays put until the list reaches it and is then pushed up and fades, as it does from the top. An opened Pile card too tall for the room under it pushes it up the same way. While a Media player's artwork rests large (ADR 0012), the clock goes to the top so the artwork keeps its room, and comes back down when the artwork goes. A player or call without artwork sits right under the clock in the list, so the clock rises to the top to clear it too.
