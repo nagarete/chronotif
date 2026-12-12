@@ -680,7 +680,9 @@
     <string name="lock_show_time_desc">The status bar still shows the time.</string>
     <string name="lock_show_date">Show date</string>
     <string name="lock_preview_wallpaper">Wallpaper behind the clock</string>
-    <string name="lock_preview_wallpaper_desc">With All files access on, the preview shows your lock-screen wallpaper. Without it, or if it shows the wrong one, pick a picture of your wallpaper.</string>
+    <string name="lock_preview_wallpaper_desc">Allow All files access and the preview shows your lock-screen wallpaper. Or pick a picture of your wallpaper.</string>
+    <string name="lock_preview_wallpaper_yours">The preview shows your lock-screen wallpaper. If it\'s the wrong one, pick a picture of your wallpaper.</string>
+    <string name="lock_preview_wallpaper_allow">Allow access</string>
     <string name="lock_preview_wallpaper_desc_pick">Pick a picture of your lock-screen wallpaper to place the clock against it.</string>
     <string name="lock_preview_wallpaper_picked">The preview shows the picture you picked.</string>
     <string name="lock_preview_wallpaper_pick">Pick</string>

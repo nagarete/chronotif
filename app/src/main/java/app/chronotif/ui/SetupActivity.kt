@@ -1346,15 +1346,28 @@ class SetupActivity : Activity() {
     private fun previewWallpaper() {
         val picked = PreviewWallpaper.picked(this)
         val readable = PreviewWallpaper.readable(this)
+        val canAllow = Files.allFilesBuild(this) && !readable
         val desc = when {
             picked -> R.string.lock_preview_wallpaper_picked
-            Files.allFilesBuild(this) -> R.string.lock_preview_wallpaper_desc
+            readable -> R.string.lock_preview_wallpaper_yours
+            canAllow -> R.string.lock_preview_wallpaper_desc
             else -> R.string.lock_preview_wallpaper_desc_pick
         }
-        val action = button(getString(if (picked) R.string.lock_preview_wallpaper_remove else R.string.lock_preview_wallpaper_pick), filled = false) {
-            if (picked) PreviewWallpaper.clear(this) { reshow() } else pickPreviewWallpaper()
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            if (picked) {
+                addView(button(getString(R.string.lock_preview_wallpaper_remove), filled = false) {
+                    PreviewWallpaper.clear(this@SetupActivity) { reshow() }
+                }, Ui.lp(-2))
+            } else {
+                // Straight to Android's page for Chronotif, one switch away, rather than a path through Settings.
+                if (canAllow) addView(button(getString(R.string.lock_preview_wallpaper_allow), filled = true) {
+                    open(Files.allFilesPage(this@SetupActivity))
+                }, Ui.lp(-2).apply { marginEnd = dp(8) })
+                addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPreviewWallpaper() }, Ui.lp(-2))
+            }
         }
-        item(R.string.lock_preview_wallpaper, getString(desc), trailing = action)
+        item(R.string.lock_preview_wallpaper, getString(desc), content = buttons)
         // Back from allowing All files access, or taking it away: the wallpaper shows, or goes.
         refreshers += { if (current == Section.LOCK && readable != PreviewWallpaper.readable(this)) body.post { reshow() } }
     }
