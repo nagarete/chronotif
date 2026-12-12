@@ -233,34 +233,21 @@ class AppLevelsView(
     private fun limitChoices(): View {
         val row = LinearLayout(host).apply {
             orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = GradientDrawable().apply { setSize(dp(2), 0) }
+            dividerDrawable = GradientDrawable().apply { setSize(dp(4), 0) }
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         }
         val labels = listOf(R.string.priority_limit_4h, R.string.priority_limit_24h, R.string.priority_limit_3d, R.string.priority_limit_never)
-        val check = host.getDrawable(R.drawable.ic_check)!!.mutate()
         val views = labels.map { l ->
             text(getString(l), 14f, weight = 500).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 minHeight = dp(40)
                 setPadding(dp(6), dp(8), dp(6), dp(8))
-                compoundDrawablePadding = dp(4)
             }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
         }
         fun paint() {
             val picked = Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours)
-            views.forEachIndexed { i, v ->
-                val on = i == picked
-                val full = dp(20).toFloat()
-                val tight = dp(6).toFloat()
-                val l = if (on || i == 0) full else tight
-                val r = if (on || i == views.size - 1) full else tight
-                v.background = c.pressable(if (on) c.primary else c.highest, floatArrayOf(l, l, r, r, r, r, l, l))
-                v.setTextColor(if (on) c.onPrimary else c.text)
-                v.setCompoundDrawablesRelativeWithIntrinsicBounds(if (on) check else null, null, null, null)
-                v.compoundDrawableTintList = ColorStateList.valueOf(c.onPrimary)
-                v.isSelected = on
-            }
+            views.forEachIndexed { i, v -> c.segment(v, i == picked) }
         }
         views.forEachIndexed { i, v ->
             v.setOnClickListener {
