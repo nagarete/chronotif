@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import app.chronotif.Prefs
+import app.chronotif.PreviewWallpaper
 import app.chronotif.R
 import app.chronotif.core.LockClock
 
@@ -24,7 +25,8 @@ import app.chronotif.core.LockClock
  * go as low as the slider takes it. It's placed by the same rule as the real view (ADR 0036)
  * and redrawn as Show time, Show date (ADR 0046), Clock position and Clock size change. It's laid out at the screen's real size and
  * drawn scaled down, so text and gaps keep the proportions they have when the phone is locked.
- * The real wallpaper isn't drawn: reading it needs a storage permission.
+ * Behind it is the user's lock wallpaper, or a picture they picked of it, when there is one
+ * (ADR 0054), so the clock can be placed against the real thing; else the stand-in.
  */
 @SuppressLint("ViewConstructor")
 class LockClockPreview(context: Context) : FrameLayout(context) {
@@ -70,6 +72,10 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         }
     }
     private val screen = LinearLayout(context)
+    /** Cropped to the screen's shape, as Android fits a wallpaper to the lock screen. */
+    private val wallpaper = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val standIn = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        intArrayOf(0xFF3A4A7A.toInt(), 0xFF7A4E8C.toInt(), 0xFFD08A6A.toInt()))
 
     init {
         val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
@@ -78,8 +84,7 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         Ui.clipRounded(this, dp(20).toFloat())
         screen.apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF3A4A7A.toInt(), 0xFF7A4E8C.toInt(), 0xFFD08A6A.toInt()))
+            background = standIn
             // The status bar above and the navigation handle below, as most phones have them.
             setPadding(0, dp(36), 0, dp(16))
             stage.addView(pile, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
@@ -99,11 +104,23 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
                 addView(Ui.text(context, 13f, pal.onScrimSecondary).apply { setText(R.string.tap_to_unlock) }, Ui.lp(-2))
             }, Ui.lp())
         }
+        addView(wallpaper)
         addView(screen)
         screen.pivotX = 0f
         screen.pivotY = 0f
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         refresh()
+        loadWallpaper()
+    }
+
+    /** Shows the picked picture or the lock wallpaper, read again: after a pick, or once Chronotif may read it. */
+    fun loadWallpaper() {
+        // The preview's own size is enough; the stand-in stays until the picture is decoded.
+        val maxPx = (screenH.toLong() * dp(WIDTH_DP) / maxOf(1, screenW)).toInt()
+        PreviewWallpaper.load(app, maxPx) { b ->
+            wallpaper.setImageBitmap(b)
+            screen.background = if (b == null) standIn else null
+        }
     }
 
     /** Draws the current Clock face, Clock position and Clock size. Cheap enough to run on every slider step. */
@@ -129,10 +146,14 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         val w = minOf(MeasureSpec.getSize(widthMeasureSpec), dp(WIDTH_DP))
         screen.measure(MeasureSpec.makeMeasureSpec(screenW, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(screenH, MeasureSpec.EXACTLY))
-        setMeasuredDimension(w, (screenH.toLong() * w / maxOf(1, screenW)).toInt())
+        val h = (screenH.toLong() * w / maxOf(1, screenW)).toInt()
+        wallpaper.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        setMeasuredDimension(w, h)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // The picture at the preview's own size, so it's decoded small; the screen is drawn scaled over it.
+        wallpaper.layout(0, 0, r - l, b - t)
         screen.layout(0, 0, screenW, screenH)
         screen.scaleX = scale
         screen.scaleY = scale

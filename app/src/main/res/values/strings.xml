@@ -348,6 +348,7 @@
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>
     <string name="settings_keywords_lock_show_time">clock hide hidden remove off time</string>
     <string name="settings_keywords_lock_show_date">clock hide hidden remove off day weekday</string>
+    <string name="settings_keywords_lock_preview_wallpaper">background image photo picture real</string>
     <string name="settings_keywords_lock_clock_position">time clock middle centre center lower move place</string>
     <string name="settings_keywords_lock_clock_size">time clock font text big small</string>
     <string name="settings_keywords_fingerprint_fit">fingerprint sensor fod overlap covered bottom unlock</string>
@@ -678,6 +679,15 @@
     <string name="lock_show_time">Show time</string>
     <string name="lock_show_time_desc">The status bar still shows the time.</string>
     <string name="lock_show_date">Show date</string>
+    <string name="lock_preview_wallpaper">Wallpaper behind the clock</string>
+    <string name="lock_preview_wallpaper_desc">Allow All files access and the preview shows your lock-screen wallpaper. Or pick a picture of your wallpaper.</string>
+    <string name="lock_preview_wallpaper_yours">The preview shows your lock-screen wallpaper. If it\'s the wrong one, pick a picture of your wallpaper.</string>
+    <string name="lock_preview_wallpaper_allow">Allow access</string>
+    <string name="lock_preview_wallpaper_desc_pick">Pick a picture of your lock-screen wallpaper to place the clock against it.</string>
+    <string name="lock_preview_wallpaper_picked">The preview shows the picture you picked.</string>
+    <string name="lock_preview_wallpaper_pick">Pick</string>
+    <string name="lock_preview_wallpaper_remove">Remove</string>
+    <string name="lock_preview_wallpaper_failed">Couldn\'t open that picture</string>
     <string name="lock_clock_position">Clock position: %1$d%% down</string>
     <string name="lock_clock_position_top">Clock position: top</string>
     <string name="lock_clock_size">Clock size: %1$d</string>
