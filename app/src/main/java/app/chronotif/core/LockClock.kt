@@ -40,4 +40,57 @@ object LockClock {
      */
     fun rest(wanted: Int, clockHeight: Int, below: Int, clearance: Int): Int =
         wanted.coerceAtMost(below - clearance - clockHeight).coerceAtLeast(0)
+
+    /**
+     * The clock's typeface (ADR 0063): a weight of the system font, or its serif or monospace
+     * family, which every phone has, so nothing is bundled or downloaded. [key] is what's saved.
+     */
+    enum class Style(val key: String, val family: String?, val weight: Int) {
+        /** The weight the clock always had. */
+        STANDARD("standard", null, 500),
+        THIN("thin", null, 200),
+        HEAVY("heavy", null, 800),
+        SERIF("serif", "serif", 400),
+        MONO("mono", "monospace", 400);
+
+        companion object {
+            fun of(key: String?): Style = entries.firstOrNull { it.key == key } ?: STANDARD
+        }
+    }
+
+    /** Which side the date and the clock line up on (ADR 0063); centred, as they always were, unless moved. */
+    enum class Align(val key: String) {
+        START("start"),
+        CENTRE("centre"),
+        END("end");
+
+        companion object {
+            fun of(key: String?): Align = entries.firstOrNull { it.key == key } ?: CENTRE
+        }
+    }
+
+    /** The clock and date colour the view always had. */
+    const val COLOUR_DEFAULT = 0xFFFFFFFF.toInt()
+
+    /**
+     * The colours offered for the clock and the date: white first, then pale tints that still read
+     * over a dark wallpaper, and a near-black for a light one.
+     */
+    val COLOURS = listOf(
+        COLOUR_DEFAULT,
+        0xFFFFE6BF.toInt(),
+        0xFFFFC7D9.toInt(),
+        0xFFC6F2D8.toInt(),
+        0xFFBFE0FF.toInt(),
+        0xFFD9CCFF.toInt(),
+        0xFF1C1B20.toInt(),
+    )
+
+    /** Whether text in [colour] wants a light shadow instead of a dark one to stand off the wallpaper. */
+    fun dark(colour: Int): Boolean {
+        val r = (colour shr 16) and 0xFF
+        val g = (colour shr 8) and 0xFF
+        val b = colour and 0xFF
+        return (r * 299 + g * 587 + b * 114) / 1000 < 128
+    }
 }

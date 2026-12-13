@@ -21,7 +21,7 @@ One of the starting points for Appearance, each setting the Backdrop, card opaci
 _Avoid_: Preset, theme, Look (the edge handle's group)
 
 **Backdrop**:
-What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper, and Search opened from it lays only the dim kept for no blur. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
+What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper, or its Lock setup's Own picture, and Search opened from it lays only the dim kept for no blur. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
 _Avoid_: Scrim, background
 
 **Instant blur**:
@@ -98,6 +98,14 @@ _Avoid_: Clock format, hour format, 24-hour switch
 **Clock position**:
 How far down the lock-screen view's Clock face rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock rises to clear the Pile, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
 _Avoid_: Clock style, clock layout
+
+**Lock setup**:
+A saved look for Chronotif's lock-screen view: its Clock face, Clock position and size, the clock's typeface, colour and side, its own picture or the phone's wallpaper, and both Lock-screen shortcuts (ADR 0063). One is in use at a time. Holding empty space or the clock on the view opens the switcher, where a tap puts another in use or adds one; *Settings → Lock screen → Setups* does the same. How the view behaves (when it shows, hiding content, Double-tap to sleep) is not part of a setup. An install from before setups has one, setup 1, holding what it had.
+_Avoid_: Profile, theme, preset, lock screen (the phone's own lock screen is a different thing)
+
+**Own picture**:
+A Lock setup's wallpaper drawn by Chronotif's lock-screen view itself, instead of the phone's lock wallpaper showing through (ADR 0064). Only Chronotif's view shows it; the stock lock screen keeps the phone's wallpaper.
+_Avoid_: Wallpaper (that is the phone's, set in its own settings)
 
 **Lock-screen shortcut**:
 One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the photo camera, the video camera, the QR scanner, Do Not Disturb, an app, a Custom action, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.

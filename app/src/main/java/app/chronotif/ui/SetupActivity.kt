@@ -43,6 +43,9 @@ import app.chronotif.PanelTile
 import app.chronotif.FingerprintSensor
 import app.chronotif.HyperOsSidebar
 import app.chronotif.Prefs
+import app.chronotif.LockLook
+import app.chronotif.LockPicture
+import app.chronotif.LockSetups
 import app.chronotif.PreviewWallpaper
 import app.chronotif.R
 import app.chronotif.SearchSetup
@@ -87,7 +90,7 @@ class SetupActivity : Activity() {
             listOf(R.string.handle_gestures, R.string.handle_look, R.string.handle_colours, R.string.handle_placement)),
         SWIPE(R.string.status_swipe_title, R.drawable.ic_section_swipe),
         LOCK(R.string.setup_lock, R.drawable.ic_lock,
-            listOf(R.string.settings_tab_general, R.string.lock_clock, R.string.lock_shortcuts)),
+            listOf(R.string.settings_tab_general, R.string.lock_setups, R.string.lock_clock, R.string.lock_shortcuts)),
         SEARCH(R.string.setup_search, R.drawable.ic_search,
             listOf(R.string.settings_tab_general, R.string.settings_tab_finds, R.string.settings_tab_can_do)),
         ACTIONS(R.string.setup_actions, R.drawable.ic_section_actions),
@@ -132,6 +135,9 @@ class SetupActivity : Activity() {
         const val REQUEST_SEARCH_PERMISSION = 10
         const val REQUEST_SPEECH = 1
         const val REQUEST_PREVIEW_WALLPAPER = 2
+        const val REQUEST_LOCK_PICTURE = 3
+        /** A Lock setup's small lock screen on the Setups Tab: three fit across most phones. */
+        const val SETUP_TILE_DP = 100
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
         /** Every field Usage data sends, for people using the app. */
@@ -1295,6 +1301,7 @@ class SetupActivity : Activity() {
 
     private fun lock() {
         when (tab) {
+            R.string.lock_setups -> lockSetups()
             R.string.lock_clock -> lockClock()
             R.string.lock_shortcuts -> lockShortcuts()
             else -> lockGeneral()
@@ -1324,10 +1331,132 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * Which parts of the Clock face show (ADR 0046), and where the lock-screen view's clock rests
-     * and how big it is (ADR 0036), over a preview that follows.
+     * The Lock setups (ADR 0063): each as a small lock screen, the one in use marked, a tap
+     * putting another in use; Add and Remove; and whether the one in use draws its own picture
+     * (ADR 0064). The Clock and Shortcuts Tabs edit the one in use.
+     */
+    private fun lockSetups() {
+        val setups = LockSetups.all()
+        val cur = LockSetups.current
+        val wallpaper = SharedWallpaper(this)
+        group(R.string.lock_setups) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, dp(6), 0)
+            }
+            var picked: View? = null
+            setups.forEachIndexed { i, s ->
+                val look = LockLook.of(s)
+                val inUse = s.id == cur
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(4), dp(4), dp(8))
+                    background = c.pressable(if (inUse) c.primaryContainer else 0, dp(24).toFloat())
+                    addView(LockClockPreview(context, SETUP_TILE_DP, wallpaper::get) { look }, Ui.lp(-2))
+                    addView(text(getString(if (inUse) R.string.lock_setup_in_use else R.string.lock_setup_name, i + 1), 13f,
+                        weight = if (inUse) 600 else 500).apply {
+                        setTextColor(if (inUse) c.onPrimaryContainer else c.text)
+                    }, Ui.lp(-2).apply { topMargin = dp(6) })
+                    contentDescription = (getChildAt(1) as TextView).text
+                    isSelected = inUse
+                    setOnClickListener {
+                        if (inUse) return@setOnClickListener
+                        LockSetups.use(s.id)
+                        LockPicture.warm(context)
+                        changed()
+                        reshow()
+                    }
+                    // Holding any setup offers to remove it, the one in use or not.
+                    if (setups.size > 1) setOnLongClickListener {
+                        android.app.AlertDialog.Builder(this@SetupActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle(getString(R.string.lock_setup_remove_title, i + 1))
+                            .setPositiveButton(R.string.lock_setup_remove) { _, _ ->
+                                LockSetups.remove(this@SetupActivity, s.id)
+                                LockPicture.warm(this@SetupActivity)
+                                changed()
+                                reshow()
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                        true
+                    }
+                }
+                row.addView(tile, Ui.lp(-2).apply { if (i > 0) marginStart = dp(8) })
+                if (inUse) picked = tile
+            }
+            item(null, getString(R.string.lock_setups_desc), content = android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(row)
+                picked?.let { v -> post { requestChildRectangleOnScreen(row, android.graphics.Rect(v.left, 0, v.right, v.height), true) } }
+            })
+            item(null, content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                if (setups.size < LockSetups.MAX) addView(button(getString(R.string.lock_setup_add), filled = true) {
+                    // A copy looks the same until it's changed, its picture included once copied.
+                    LockSetups.add(this@SetupActivity) { if (current == Section.LOCK) reshow() } ?: return@button
+                    changed()
+                    reshow()
+                }, Ui.lp(-2).apply { marginEnd = dp(8) })
+                if (setups.size > 1) addView(button(getString(R.string.lock_setup_remove), filled = false) {
+                    LockSetups.remove(this@SetupActivity, LockSetups.current)
+                    LockPicture.warm(this@SetupActivity)
+                    changed()
+                    reshow()
+                }, Ui.lp(-2))
+            })
+        }
+        group {
+            val own = Prefs.lockPicture
+            segmented(R.string.lock_wallpaper, listOf(getString(R.string.lock_wallpaper_phone), getString(R.string.lock_wallpaper_own)),
+                if (own) 1 else 0, note = getString(if (own) R.string.lock_wallpaper_own_desc else R.string.lock_wallpaper_phone_desc)) {
+                when {
+                    it == 0 -> {
+                        Prefs.lockPicture = false
+                        // Nothing to draw, so nothing kept in memory (ADR 0064).
+                        LockPicture.drop()
+                        reshow()
+                    }
+                    LockPicture.file(this, LockSetups.current).exists() -> {
+                        Prefs.lockPicture = true
+                        LockPicture.warm(this)
+                        reshow()
+                    }
+                    // Nothing picked for this setup yet: choosing its own picture starts with picking one.
+                    else -> pickLockPicture()
+                }
+            }
+            if (own) item(null, content = LinearLayout(this).apply {
+                addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickLockPicture() }, Ui.lp(-2))
+            })
+        }
+        footnote(getString(R.string.lock_setups_hold))
+    }
+
+    private fun pickLockPicture() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_LOCK_PICTURE)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.util.Log.w("SetupActivity", "No app picks images", e)
+        }
+    }
+
+    /** With more than one Lock setup, which one the Tab's changes go to. */
+    private fun editingSetup() {
+        val setups = LockSetups.all()
+        if (setups.size < 2) return
+        val n = setups.indexOfFirst { it.id == LockSetups.current } + 1
+        footnote(getString(R.string.lock_setups_editing, n), top = 8)
+    }
+
+    /**
+     * Which parts of the Clock face show (ADR 0046), where the lock-screen view's clock rests and
+     * how big it is (ADR 0036), and its style, colour and side (ADR 0063), over a preview that follows.
      */
     private fun lockClock() {
+        editingSetup()
         val preview = LockClockPreview(this)
         lateinit var position: View
         lateinit var size: View
@@ -1350,7 +1479,8 @@ class SetupActivity : Activity() {
             item(null, content = FrameLayout(this).apply {
                 addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
             })
-            previewWallpaper()
+            // A setup with its own picture shows that; the phone's wallpaper is for the rest (ADR 0064).
+            if (!Prefs.lockPicture) previewWallpaper()
             position = slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
                 label = { lockClockPositionLabel(it * LockClock.POSITION_STEP) }) {
                 Prefs.lockClockPosition = it * LockClock.POSITION_STEP
@@ -1363,7 +1493,45 @@ class SetupActivity : Activity() {
             }
             item(null, getString(R.string.lock_clock_desc))
         }
+        group(R.string.lock_clock_look) {
+            val styles = LockClock.Style.entries
+            tiles(R.string.lock_clock_style, styles.map { st -> getString(clockStyleName(st)) to { clockStyleSample(st) } },
+                columns = 3, selected = styles.indexOf(Prefs.lockClockStyle)) {
+                Prefs.lockClockStyle = styles[it]
+                preview.refresh()
+            }
+            swatches(R.string.lock_clock_colour, LockClock.COLOURS, clockColourNames,
+                LockClock.COLOURS.indexOf(Prefs.lockClockColour).coerceAtLeast(0)) {
+                Prefs.lockClockColour = LockClock.COLOURS[it]
+                preview.refresh()
+            }
+            val sides = LockClock.Align.entries
+            segmented(R.string.lock_clock_align, listOf(getString(R.string.lock_clock_align_start), getString(R.string.lock_clock_align_centre),
+                getString(R.string.lock_clock_align_end)), sides.indexOf(Prefs.lockClockAlign)) {
+                Prefs.lockClockAlign = sides[it]
+                preview.refresh()
+            }
+        }
         grey()
+    }
+
+    private val clockColourNames = listOf(R.string.lock_clock_colour_white, R.string.lock_clock_colour_cream, R.string.lock_clock_colour_rose,
+        R.string.lock_clock_colour_mint, R.string.lock_clock_colour_sky, R.string.lock_clock_colour_lilac, R.string.lock_clock_colour_ink)
+
+    private fun clockStyleName(st: LockClock.Style) = when (st) {
+        LockClock.Style.STANDARD -> R.string.lock_clock_style_standard
+        LockClock.Style.THIN -> R.string.lock_clock_style_thin
+        LockClock.Style.HEAVY -> R.string.lock_clock_style_heavy
+        LockClock.Style.SERIF -> R.string.lock_clock_style_serif
+        LockClock.Style.MONO -> R.string.lock_clock_style_mono
+    }
+
+    /** A style's tile shows a time in it. */
+    private fun clockStyleSample(st: LockClock.Style): View = text("9:41", 28f).apply {
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        val family = st.family?.let { android.graphics.Typeface.create(it, android.graphics.Typeface.NORMAL) } ?: android.graphics.Typeface.DEFAULT
+        typeface = android.graphics.Typeface.create(family, st.weight, false)
     }
 
     /**
@@ -1436,6 +1604,7 @@ class SetupActivity : Activity() {
 
     /** The two Lock-screen shortcuts, the QR scanner's need for Google Lens (ADR 0017), and its tile. */
     private fun lockShortcuts() {
+        editingSetup()
         val lens = app.chronotif.GoogleLens.installed(this)
         val haptics = app.chronotif.Haptics.on(this)
         group(R.string.lock_shortcuts) {
@@ -1977,6 +2146,20 @@ class SetupActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQUEST_LOCK_PICTURE) {
+            val uri = data?.data
+            val id = LockSetups.current
+            if (resultCode == RESULT_OK && uri != null) LockPicture.save(this, id, uri) { ok ->
+                if (ok && id == LockSetups.current) {
+                    Prefs.lockPicture = true
+                    LockPicture.warm(this)
+                    changed()
+                }
+                if (ok) reshow()
+                else android.widget.Toast.makeText(this, R.string.lock_preview_wallpaper_failed, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (requestCode != REQUEST_SPEECH || resultCode != RESULT_OK) return
         val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
         openSearch(said)
@@ -2264,6 +2447,14 @@ class SetupActivity : Activity() {
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
+            R.string.lock_wallpaper -> getString(if (Prefs.lockPicture) R.string.lock_wallpaper_own else R.string.lock_wallpaper_phone)
+            R.string.lock_clock_style -> getString(clockStyleName(Prefs.lockClockStyle))
+            R.string.lock_clock_colour -> clockColourNames.getOrNull(LockClock.COLOURS.indexOf(Prefs.lockClockColour))?.let(::getString)
+            R.string.lock_clock_align -> getString(when (Prefs.lockClockAlign) {
+                LockClock.Align.START -> R.string.lock_clock_align_start
+                LockClock.Align.CENTRE -> R.string.lock_clock_align_centre
+                LockClock.Align.END -> R.string.lock_clock_align_end
+            })
             R.string.lock_show_time -> onOff(Prefs.lockShowTime)
             R.string.lock_show_date -> onOff(Prefs.lockShowDate)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)

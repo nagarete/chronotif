@@ -360,7 +360,7 @@ internal class LockShortcuts(
 
         /** The button, and the room around its icon. */
         const val SIZE_DP = 60
-        private const val PADDING_DP = 15
+        const val PADDING_DP = 15
         /** How far a held button grows, and the light over it, before the hold counts. */
         private const val PRESSED_SCALE = 1.15f
 
@@ -376,6 +376,9 @@ internal class LockShortcuts(
         } else {
             Look(fill = 0x73000000, rim = 0x66FFFFFF, pressed = 0x80FFFFFF.toInt())
         }
+
+        /** A button's fill while off, for the previews of a setup. */
+        val restingFill: Int get() = look.fill
 
         fun label(kind: LockShortcut) = when (kind) {
             LockShortcut.NONE -> R.string.lock_shortcut_none
