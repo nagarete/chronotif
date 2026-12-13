@@ -32,8 +32,8 @@ import kotlin.math.min
 /**
  * The panel header: a clock and the date, set up by the header settings. The locale decides how
  * the date reads, and 12/24h follows Android unless Time format picks one (ADR 0057); the
- * settings decide what shows, where and how big (ADR 0005). Tapping the clock opens the alarms, the date opens the calendar and the gear opens
- * Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
+ * settings decide what shows, where and how big (ADR 0005). Tapping the clock opens the alarms,
+ * the date opens the calendar and the gear opens Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
  * With the clock, the date and the gear all off, the header is gone and the cards start at the top (ADR 0044).
  */
 internal object PanelHeader {
@@ -182,7 +182,8 @@ internal class FitClock(context: Context, sp: Float) : TextClock(context) {
             probe.set(paint)
             probe.textSize = full
             val wanted = probe.measureText(text, 0, text.length)
-            if (wanted > room && room > 0) size = full * room / wanted
+            // A pixel short of the room: TextView rounds the width up, and a line one pixel too wide is cut.
+            if (wanted > room && room > 1) size = full * (room - 1) / wanted
         }
         // Only a real change: setTextSize asks for another layout pass.
         if (kotlin.math.abs(textSize - size) > 0.5f) setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
