@@ -2255,6 +2255,60 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun timeFormatOverridesAndroidsTwelveOrTwentyFourHoursForTheHeaderClock() {
+        Prefs.timeFormat = app.chronotif.core.TimeFormat.H12
+        withPanelHeader { _, header ->
+            val clock = (header.getChildAt(0) as ViewGroup).getChildAt(0) as android.widget.TextClock
+            assertEquals("h:mm", clock.format24Hour)
+            assertEquals("h:mm", clock.format12Hour)
+        }
+        Prefs.timeFormat = app.chronotif.core.TimeFormat.H24
+        withPanelHeader { _, header ->
+            val clock = (header.getChildAt(0) as ViewGroup).getChildAt(0) as android.widget.TextClock
+            assertEquals("H:mm", clock.format12Hour)
+        }
+    }
+
+    @Test
+    fun theWeekdayAndTheMonthShortenSeparately() {
+        Prefs.headerShortWeekday = true
+        withPanelHeader { _, header ->
+            val date = ((header.getChildAt(0) as ViewGroup).getChildAt(1) as android.widget.TextClock).format24Hour.toString()
+            assertTrue(date, date.contains("EEE") && !date.contains("EEEE"))
+            assertTrue(date, date.contains("MMMM") || date.contains("LLLL"))
+        }
+    }
+
+    @Test
+    fun anInstallWithShortNamesOnKeepsBothShort() {
+        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().putBoolean("header_short_names", true).commit()
+        assertTrue(Prefs.headerShortWeekday)
+        assertTrue(Prefs.headerShortMonth)
+        Prefs.headerShortMonth = false
+        assertTrue(Prefs.headerShortWeekday)
+        assertFalse(Prefs.headerShortMonth)
+    }
+
+    @Test
+    fun aClockTooBigForTheHeaderShrinksToFitInsteadOfBeingCut() {
+        Prefs.headerClockSize = Prefs.CLOCK_SIZE_MAX
+        withPanelHeader { _, header ->
+            val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
+            val clock = row.getChildAt(0) as android.widget.TextClock
+            val full = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 112f, context.resources.displayMetrics)
+            measure(row, 1080)
+            assertEquals(full, clock.textSize, 0.01f)
+            val narrow = (clock.paint.measureText(clock.text.toString()) / 2).toInt()
+            measure(row, narrow)
+            assertTrue("${clock.textSize} < $full", clock.textSize < full)
+            assertTrue("${clock.measuredWidth} <= $narrow", clock.measuredWidth <= narrow)
+            measure(row, 1080)
+            assertEquals("It grows back with room", full, clock.textSize, 0.01f)
+        }
+    }
+
+    @Test
     fun withTheClockOffThePanelHeaderShowsOnlyTheDate() {
         Prefs.headerClock = false
         Prefs.headerWeekday = false

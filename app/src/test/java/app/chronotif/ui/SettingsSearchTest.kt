@@ -77,6 +77,19 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.swipe_to_clear)))
     }
 
+    @Test fun `time format and the short-name switches are found`() {
+        Prefs.timeFormat = app.chronotif.core.TimeFormat.H24
+        val o = open()
+        o.field.setText("24 hour")
+        val shown = texts(o.root)
+        assertTrue(shown.contains(o.activity.getString(R.string.time_format)))
+        assertTrue(shown.contains(o.activity.getString(R.string.time_format_24)))
+        o.field.setText("short month")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_month)))
+        o.field.setText("abbreviated day")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_weekday)))
+    }
+
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")

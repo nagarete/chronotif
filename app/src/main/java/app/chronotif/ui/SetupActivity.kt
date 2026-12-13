@@ -53,6 +53,7 @@ import app.chronotif.UsageData
 import app.chronotif.core.Appearance
 import app.chronotif.core.LockClock
 import app.chronotif.core.SettingMatch
+import app.chronotif.core.TimeFormat
 import app.chronotif.core.SupportAsk
 import kotlin.math.abs
 
@@ -589,6 +590,8 @@ class SetupActivity : Activity() {
     private val priorityLimits = listOf(R.string.priority_limit_4h, R.string.priority_limit_24h, R.string.priority_limit_3d, R.string.priority_limit_never)
     private val lockModes = listOf(R.string.lock_off, R.string.lock_new, R.string.lock_any)
     private val dateAligns = listOf(R.string.header_align_top, R.string.header_align_center, R.string.header_align_bottom)
+    // In TimeFormat's order.
+    private val timeFormats = listOf(R.string.time_format_system, R.string.time_format_12, R.string.time_format_24)
 
     // --- Pages ---
 
@@ -1776,6 +1779,9 @@ class SetupActivity : Activity() {
                 Prefs.headerClockSize - Prefs.CLOCK_SIZE_MIN, label = { clockSizeLabel(Prefs.CLOCK_SIZE_MIN + it) }) {
                 Prefs.headerClockSize = Prefs.CLOCK_SIZE_MIN + it
             }
+            // Not one of the clock's options: it also sets the lock-screen clock and the times in Search (ADR 0057).
+            segmented(R.string.time_format, timeFormats.map { getString(it) }, Prefs.timeFormat.ordinal,
+                note = getString(R.string.time_format_note)) { Prefs.timeFormat = TimeFormat.of(it) }
             toggle(R.string.header_date, null, { Prefs.headerDate }) {
                 Prefs.headerDate = it
                 refresh()
@@ -1790,7 +1796,8 @@ class SetupActivity : Activity() {
                 Prefs.headerDateAlign) { Prefs.headerDateAlign = it }
             dateOptions += toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) { Prefs.headerWeekday = it }.row()
             dateOptions += toggle(R.string.header_year, null, { Prefs.headerYear }) { Prefs.headerYear = it }.row()
-            dateOptions += toggle(R.string.header_short_names, null, { Prefs.headerShortNames }) { Prefs.headerShortNames = it }.row()
+            dateOptions += toggle(R.string.header_short_weekday, null, { Prefs.headerShortWeekday }) { Prefs.headerShortWeekday = it }.row()
+            dateOptions += toggle(R.string.header_short_month, null, { Prefs.headerShortMonth }) { Prefs.headerShortMonth = it }.row()
             toggle(R.string.header_settings, null, { Prefs.headerSettings }) { Prefs.headerSettings = it }
             refresh()
         }
@@ -2155,7 +2162,9 @@ class SetupActivity : Activity() {
             R.string.header_date_align -> dateAligns.getOrNull(Prefs.headerDateAlign)?.let(::getString)
             R.string.header_weekday -> onOff(Prefs.headerWeekday)
             R.string.header_year -> onOff(Prefs.headerYear)
-            R.string.header_short_names -> onOff(Prefs.headerShortNames)
+            R.string.header_short_weekday -> onOff(Prefs.headerShortWeekday)
+            R.string.header_short_month -> onOff(Prefs.headerShortMonth)
+            R.string.time_format -> getString(timeFormats[Prefs.timeFormat.ordinal])
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
             R.string.stack_chats -> onOff(Prefs.stackChats)

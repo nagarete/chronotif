@@ -51,12 +51,14 @@
             <group heading="@string/header_title">
                 <setting title="@string/header_clock" />
                 <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" />
+                <setting title="@string/time_format" summary="@string/time_format_note" keywords="@string/settings_keywords_time_format" />
                 <setting title="@string/header_date" keywords="@string/settings_keywords_header_date" />
                 <setting title="@string/header_date_position" />
                 <setting title="@string/header_date_align" />
                 <setting title="@string/header_weekday" />
                 <setting title="@string/header_year" />
-                <setting title="@string/header_short_names" />
+                <setting title="@string/header_short_weekday" keywords="@string/settings_keywords_header_short_weekday" />
+                <setting title="@string/header_short_month" keywords="@string/settings_keywords_header_short_month" />
                 <setting title="@string/header_settings" />
             </group>
         </tab>

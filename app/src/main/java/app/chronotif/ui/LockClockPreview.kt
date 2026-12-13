@@ -42,8 +42,7 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
         setTextColor(pal.onScrim)
     }
     private val clock = TextClock(context).apply {
-        format12Hour = "h:mm"
-        format24Hour = "H:mm"
+        Clocks.face(this)
         setTextColor(pal.onScrim)
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false)
         includeFontPadding = false

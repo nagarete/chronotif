@@ -30,9 +30,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The panel header: a clock and the date, set up by the header settings. Android decides what
- * they say (12/24h, the locale's date order); the settings decide what shows, where and how big
- * (ADR 0005). Tapping the clock opens the alarms, the date opens the calendar and the gear opens
+ * The panel header: a clock and the date, set up by the header settings. The locale decides how
+ * the date reads, and 12/24h follows Android unless Time format picks one (ADR 0057); the
+ * settings decide what shows, where and how big (ADR 0005). Tapping the clock opens the alarms, the date opens the calendar and the gear opens
  * Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
  * With the clock, the date and the gear all off, the header is gone and the cards start at the top (ADR 0044).
  */
@@ -62,7 +62,7 @@ internal object PanelHeader {
         val date = if (!Prefs.headerDate) null else date(ctx).apply {
             tapTarget(host, R.string.header_open_calendar) { listOf(calendarIntent(System.currentTimeMillis())) }
         }
-        val clock = if (!Prefs.headerClock) null else clock(ctx, Prefs.headerClockSize.toFloat()).apply {
+        val clock = if (!Prefs.headerClock) null else FitClock(ctx, Prefs.headerClockSize.toFloat()).apply {
             tapTarget(host, R.string.header_open_alarms) { alarmsIntents(ctx) }
         }
         when {
@@ -97,20 +97,8 @@ internal object PanelHeader {
 
     fun datePattern(locale: Locale = Locale.getDefault()): String = DateFormat.getBestDateTimePattern(
         locale,
-        HeaderDate.skeleton(Prefs.headerWeekday, Prefs.headerYear, Prefs.headerShortNames),
+        HeaderDate.skeleton(Prefs.headerWeekday, Prefs.headerYear, Prefs.headerShortWeekday, Prefs.headerShortMonth),
     )
-
-    /** Same face as the lock-screen clock; [TextClock] picks 12 or 24h from Android's setting. */
-    private fun clock(ctx: Context, sp: Float) = TextClock(ctx).apply {
-        format12Hour = "h:mm"
-        format24Hour = "H:mm"
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        setTextColor(Palette(ctx).onScrim)
-        typeface = Typeface.create(Typeface.DEFAULT, 500, false)
-        includeFontPadding = false
-        maxLines = 1
-        setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
-    }
 
     /** The gear, white on the scrim like the clock. */
     private fun settings(ctx: Context) = ImageView(ctx).apply {
@@ -163,6 +151,42 @@ internal object PanelHeader {
                 )
             }
         }
+    }
+}
+
+/**
+ * The header's clock: the lock-screen clock's face at [sp], 12 or 24h as [Clocks.face] sets it.
+ * A size that doesn't fit the header's width (112 sp on a phone, a large system font) shrinks
+ * to fit instead of being cut off; it measures the text it shows, so "1:05" can stay bigger
+ * than "12:58" would.
+ */
+@SuppressLint("ViewConstructor")
+internal class FitClock(context: Context, sp: Float) : TextClock(context) {
+    private val full = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+    private val probe = android.text.TextPaint()
+
+    init {
+        Clocks.face(this)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, full)
+        setTextColor(Palette(context).onScrim)
+        typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+        includeFontPadding = false
+        maxLines = 1
+        setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var size = full
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val room = MeasureSpec.getSize(widthMeasureSpec) - totalPaddingLeft - totalPaddingRight
+            probe.set(paint)
+            probe.textSize = full
+            val wanted = probe.measureText(text, 0, text.length)
+            if (wanted > room && room > 0) size = full * room / wanted
+        }
+        // Only a real change: setTextSize asks for another layout pass.
+        if (kotlin.math.abs(textSize - size) > 0.5f) setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
 
