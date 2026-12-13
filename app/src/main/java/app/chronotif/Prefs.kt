@@ -8,6 +8,7 @@ import app.chronotif.core.AppLevel
 import app.chronotif.core.Appearance
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
+import app.chronotif.core.CardSize
 import app.chronotif.core.LockClock
 
 /**
@@ -430,6 +431,11 @@ object Prefs {
     var settingsTheme: Int
         get() = sp.getInt("settings_theme", THEME_SYSTEM)
         set(v) = sp.edit().putInt("settings_theme", v).apply()
+
+    /** The Panel's notification cards, in percent of their usual size (ADR 0065). */
+    var cardSize: Int
+        get() = sp.getInt("card_size", CardSize.DEFAULT).coerceIn(CardSize.MIN, CardSize.MAX)
+        set(v) = sp.edit().putInt("card_size", v.coerceIn(CardSize.MIN, CardSize.MAX)).apply()
 
     /**
      * How long Chronotif's own animations take: one of the ANIMATION_ constants. Android's

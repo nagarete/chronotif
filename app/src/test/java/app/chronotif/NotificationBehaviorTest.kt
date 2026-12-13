@@ -2252,6 +2252,124 @@ class NotificationBehaviorTest {
         assertNotEquals("Cards on screen for a moment", before, Prefs.lastCheck)
     }
 
+    // --- Card size ---
+
+    private fun dpF(v: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics)
+    private fun spF(v: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, v, context.resources.displayMetrics)
+
+    /** A card with a title, a long body and an action, so it can be expanded to its action chips. */
+    private fun postCardWithAction() = post(Notification.Builder(context, "updates")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Maya Chen")
+        .setContentText("Are we still on for lunch at 1? I booked the table by the window.")
+        .addAction(Notification.Action.Builder(null, "Reply later", android.app.PendingIntent.getBroadcast(
+            context, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_IMMUTABLE)).build())
+        .build(), time = System.currentTimeMillis(), id = 1, pkg = "example.chat")
+
+    private fun cardIn(root: View) = views(root).filterIsInstance<app.chronotif.ui.CardView>().first()
+    private fun titleOf(card: View) = views(card).filterIsInstance<TextView>().first { it.text.toString() == "Maya Chen" }
+    private fun iconOf(card: View) = views(card).first { it is app.chronotif.ui.AvatarView }
+
+    /** Runs [block] on the first card of a newly built Panel activity, laid out at a phone's width. */
+    private fun <T> withPanelCard(block: (app.chronotif.ui.CardView) -> T): T {
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            return block(cardIn(controller.get().window.decorView))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun cardSizeScalesACardsTextIconAndPaddingTogether() {
+        postCardWithAction()
+        for ((size, f) in listOf(100 to 1f, 150 to 1.5f, 80 to 0.8f)) {
+            Prefs.cardSize = size
+            withPanelCard { card ->
+                assertEquals("title at $size%", spF(15f) * f, titleOf(card).textSize, 1f)
+                assertEquals("icon box at $size%", dpF(36f) * f, iconOf(card).layoutParams.width.toFloat(), 1f)
+                assertEquals("padding at $size%", dpF(14f) * f, card.paddingLeft.toFloat(), 1f)
+            }
+        }
+    }
+
+    @Test
+    fun anExpandedCardsActionChipsScaleAndKeepA48dpTouchArea() {
+        postCardWithAction()
+        Prefs.cardSize = 80
+        withPanelCard { card ->
+            val chevron = views(card).filterIsInstance<android.widget.ImageView>()
+                .first { it.contentDescription == context.getString(R.string.expand) }
+            assertTrue(chevron.performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            measure(card, 1080)
+            val chip = views(card).filterIsInstance<TextView>().first { it.text.toString() == "Reply later" }
+            assertTrue("Expanded, the action shows", chip.isShownInTree())
+            assertEquals(dpF(34f) * 0.8f, chip.layoutParams.height.toFloat(), 1f)
+            // A touch just under the chip, outside what's drawn but within 48 dp of the screen's
+            // own density around its centre, still reaches it.
+            var tapped = false
+            chip.setOnClickListener { tapped = true }
+            val r = android.graphics.Rect(0, 0, chip.width, chip.height)
+            card.offsetDescendantRectToMyCoords(chip, r)
+            val y = r.bottom + (dpF(48f) - chip.height) / 2f - 2f
+            assertTrue("$y is under the chip", y > r.bottom)
+            fun ev(action: Int) = android.view.MotionEvent.obtain(0, 0, action, r.exactCenterX(), y, 0)
+            card.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
+            card.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(tapped)
+        }
+    }
+
+    @Test
+    fun theLockScreenViewKeepsItsCardSize() {
+        postCardWithAction()
+        Prefs.cardSize = 150
+        withLockView { a ->
+            val card = cardIn(a.window.decorView)
+            assertEquals(spF(15f), titleOf(card).textSize, 0.01f)
+            assertEquals(dpF(36f).toInt().toFloat(), iconOf(card).layoutParams.width.toFloat(), 1f)
+        }
+    }
+
+    @Test
+    fun aKeptOverlayPanelIsRebuiltAtTheNewCardSize() {
+        postCardWithAction()
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        try {
+            fun panelRoot(): View {
+                val wm = context.getSystemService(android.view.WindowManager::class.java)
+                return org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowWindowManagerImpl>(wm).views
+                    .last { (it.layoutParams as? android.view.WindowManager.LayoutParams)?.title == "Chronotif panel" }
+            }
+            app.chronotif.ui.Panel.open(context)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            assertEquals(spF(15f), titleOf(cardIn(panelRoot())).textSize, 0.5f)
+            app.chronotif.ui.Panel.toggle(context)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            // What moving the slider does: the kept panel goes, so the next open is built anew.
+            Prefs.cardSize = 150
+            app.chronotif.ui.Panel.drop()
+            app.chronotif.ui.Panel.open(context)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            assertEquals(spF(15f) * 1.5f, titleOf(cardIn(panelRoot())).textSize, 1f)
+        } finally {
+            app.chronotif.ui.Panel.reset()
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        }
+    }
+
+    @Test
+    fun aVectorDrawnInACardScalesWithCardSize() {
+        val plain = app.chronotif.ui.CardScale.context(context, 100).getDrawable(R.drawable.ic_chevron)!!
+        val big = app.chronotif.ui.CardScale.context(context, 150).getDrawable(R.drawable.ic_chevron)!!
+        assertEquals(plain.intrinsicWidth * 1.5f, big.intrinsicWidth.toFloat(), 1f)
+        val themed = app.chronotif.ui.CardScale.context(context, 150).theme
+        assertNotNull(themed)
+    }
+
     // --- Panel header ---
 
     /** Runs [block] with the header's clock-and-date block, the start of its row; the gear is at the end. */

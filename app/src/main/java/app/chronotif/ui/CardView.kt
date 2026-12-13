@@ -190,6 +190,10 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             true
         }
         setOnTouchListener(swipe)
+        // The chevron, action chips and send button are drawn under 48 dp, more so at a small Card size.
+        touchDelegate = MinTouch(this) {
+            listOf(chevron, replySend) + (0 until actions.childCount).map { actions.getChildAt(it) }
+        }
     }
 
     private var current: Content? = null

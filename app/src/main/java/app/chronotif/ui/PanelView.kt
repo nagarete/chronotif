@@ -123,9 +123,10 @@ class PanelView(
         }
         addView(scrim, LayoutParams(-1, -1))
 
-        content = NearColumn(context).apply {
+        // Card size scales what the list builds, not its inset, which lines up with the header's.
+        content = NearColumn(CardScale.context(context, app.chronotif.Prefs.cardSize)).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(12), dp(24))
+            setPadding(this@PanelView.dp(12), 0, this@PanelView.dp(12), this@PanelView.dp(24))
         }
         header = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

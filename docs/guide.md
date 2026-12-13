@@ -270,6 +270,9 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   search engine, turns currency rates off (on for new installs, off for installs from before 0.2.7 until turned on), and turns on contacts, calendar events and calling from Search, each off until you allow it.
   It opens with a checklist of those steps and the Search widget, each with *Not now*, and offers
   the Search tile as an optional extra.
+- **Card size**: *Settings → Panel → General → Card size* draws the panel's notifications from
+  80% to 150% of their usual size, text, icons and spacing together, with the system font size on
+  top. The header and the lock screen keep their size.
 - **Header**: the clock and date at the top of the panel, with a settings gear at the end. Tap the
   clock to open your alarms, the date to open your calendar, or the gear to open Android's
   Settings; tapping elsewhere in the header closes the panel.
