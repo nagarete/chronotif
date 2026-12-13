@@ -134,8 +134,10 @@ object Camera {
      */
     fun openVideo(context: Context): Opened {
         val intent = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!pick(context, intent)) return if (open(context, locked = false)) Opened.PHOTO_INSTEAD else Opened.NO
-        return if (runCatching { context.startActivity(intent) }.isSuccess) Opened.YES else Opened.NO
+        // A camera can list the video request yet refuse it (an unexported or disabled activity);
+        // photo mode still beats no camera.
+        if (pick(context, intent) && runCatching { context.startActivity(intent) }.isSuccess) return Opened.YES
+        return if (open(context, locked = false)) Opened.PHOTO_INSTEAD else Opened.NO
     }
 
     /**

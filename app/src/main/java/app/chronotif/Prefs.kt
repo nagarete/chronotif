@@ -683,7 +683,7 @@ object Prefs {
         set(v) = sp.edit().putInt("lock_clock_size", v.coerceIn(LockClock.SIZE_MIN, LockClock.SIZE_MAX)).apply()
 
     /**
-     * The Lock-screen shortcuts, left and right. Flashlight and Camera unless changed, older
+     * The Lock-screen shortcuts, left and right. Flashlight and Photo camera (key `camera`) unless changed, older
      * installs included: the lock-screen view covered the stock lock screen's own shortcuts.
      */
     var lockShortcutLeft: app.chronotif.core.LockShortcut
