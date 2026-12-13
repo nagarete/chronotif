@@ -204,6 +204,7 @@ object HandleActions {
                 val app = Launchables.find(context, Prefs.handleActionApp(gesture))
                 if (app == null || !Launchables.launch(context, app)) say(context, note, action, R.string.handle_app_gone)
             }
+            HandleAction.ACTION -> CustomActions.startAlone(context, Prefs.handleActionId(gesture))
         }
         when (action) {
             HandleAction.SLEEP -> UsageData.count(Usage.Count.HANDLE_SLEEP)
@@ -215,6 +216,7 @@ object HandleActions {
             HandleAction.QUICK_SETTINGS -> UsageData.count(Usage.Count.HANDLE_QUICK_SETTINGS)
             HandleAction.POWER_MENU -> UsageData.count(Usage.Count.HANDLE_POWER_MENU)
             HandleAction.SPLIT_SCREEN -> UsageData.count(Usage.Count.HANDLE_SPLIT_SCREEN)
+            HandleAction.ACTION -> UsageData.count(Usage.Count.CUSTOM_ACTION_HANDLE)
             HandleAction.PANEL, HandleAction.SEARCH -> Unit
             else -> UsageData.count(Usage.Count.HANDLE_SHORTCUT)
         }

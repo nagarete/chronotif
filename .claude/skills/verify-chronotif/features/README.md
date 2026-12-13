@@ -36,3 +36,4 @@ Proven end to end on chronotif36 on 2026-12-10: every Panel step, and every Stat
 - [Edge handle](./edge-handle.md): the handle's gestures, including Sleep.
 - [Settings](./settings.md): sections, Tabs, the settings search bar, the master switch.
 - [Status-bar swipe](./status-bar-swipe.md): the touch strip over the status bar, and the system shade it closes when Android takes the swipe.
+- [Custom actions](./actions.md): the library under Settings → Actions, Search's favourites and keywords, the handle and corner pickers, the Share menu.

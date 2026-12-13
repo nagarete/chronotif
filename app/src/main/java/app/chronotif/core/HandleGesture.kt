@@ -34,7 +34,7 @@ enum class HandleGesture(val key: String, val default: HandleAction, val before:
 
 /**
  * What a [HandleGesture] does: the Panel, Search, Sleep, Home, Play/pause, one of a Lock-screen
- * shortcut's actions, one of the System actions, or nothing. [key] is what's saved and what Usage
+ * shortcut's actions, a Custom action, one of the System actions, or nothing. [key] is what's saved and what Usage
  * data sends, so it never changes; the shortcut actions share their [LockShortcut] keys. [system]
  * marks the System actions: only the accessibility service can do them, so they run while the
  * status-bar swipe's service is on, and the gesture picker shows them in a group of their own
@@ -55,6 +55,8 @@ enum class HandleAction(val key: String, val system: Boolean = false) {
     DO_NOT_DISTURB("dnd"),
     /** An app the user picked; which one is saved beside it, never sent. */
     APP("app"),
+    /** A Custom action (ADR 0060); which one is saved beside it, never sent. */
+    ACTION("action"),
     RECENTS("recents", system = true),
     BACK("back", system = true),
     SCREENSHOT("screenshot", system = true),

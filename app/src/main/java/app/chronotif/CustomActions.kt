@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.chronotif
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import app.chronotif.core.CustomAction
+import app.chronotif.core.Template
+import app.chronotif.ui.SearchActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * The Custom actions library (ADR 0060): kept on the phone, read once per process off the main
+ * thread, and run only when the user picks one. A request's header values are encrypted with a
+ * key in Android's keystore before they're written, and nothing here logs an action's address,
+ * headers, body or reply.
+ */
+object CustomActions {
+    /** Reads and writes: one thread, so a save never races a load. */
+    private val lane = Lane("chronotif-actions")
+    /** Checks and requests, on a thread of their own so a slow server never holds up the library. */
+    private val network = Lane("chronotif-action-requests")
+    private val main = Handler(Looper.getMainLooper())
+    private const val FILE = "custom_actions"
+    private const val KEY = "actions"
+    private const val KEY_ALIAS = "chronotif_custom_actions"
+
+    /** The library once read; null before the first [load]. Written on [lane], read anywhere. */
+    @Volatile private var cached: List<CustomAction>? = null
+    private val watchers = ArrayList<() -> Unit>()
+
+    /** The library as last read, or empty before the first [load] finished. */
+    val now: List<CustomAction> get() = cached.orEmpty()
+
+    /** Whether the library has been read this process. */
+    val loaded: Boolean get() = cached != null
+
+    /** The library, read from disk the first time, handed to [done] on the main thread. */
+    fun load(context: Context, done: (List<CustomAction>) -> Unit) {
+        cached?.let { return done(it) }
+        val app = context.applicationContext
+        lane.run({ cached ?: read(app).also { cached = it } }, done)
+    }
+
+    /** The action [id] names, or null once it's deleted. */
+    fun find(context: Context, id: String?, done: (CustomAction?) -> Unit) =
+        load(context) { all -> done(all.firstOrNull { it.id == id }) }
+
+    /** How many actions there are, for Usage data: counted from what's stored, with nothing decrypted. */
+    fun count(context: Context): Int = cached?.size ?: runCatching {
+        JSONArray(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: "[]").length()
+    }.getOrDefault(0)
+
+    /** Told on the main thread after each [save]. */
+    fun watch(w: () -> Unit) { watchers += w }
+    fun unwatch(w: () -> Unit) { watchers -= w }
+
+    /** Replaces the library; written off the main thread, and the Share targets follow it (ADR 0062). */
+    fun save(context: Context, list: List<CustomAction>) {
+        cached = list
+        val app = context.applicationContext
+        lane.run({
+            write(app, list)
+            ShareTargets.update(app, list)
+        }) { watchers.toList().forEach { it() } }
+    }
+
+    fun newId(): String = java.util.UUID.randomUUID().toString()
+
+    // --- Storage. One JSON list in its own preferences file, which backups and transfers skip
+    // (data_extraction_rules.xml): the keystore key wouldn't travel with it.
+
+    private fun read(context: Context): List<CustomAction> {
+        val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
+        return runCatching { decode(JSONArray(raw)) { reveal(it) } }.getOrDefault(emptyList())
+    }
+
+    // Runs on [lane]: committing there keeps the write off the main thread and in order with loads.
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private fun write(context: Context, list: List<CustomAction>) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, encode(list) { hide(it) }.toString()).commit()
+    }
+
+    /** The library as JSON; [hide] turns the headers' JSON into what's stored. Public for tests. */
+    fun encode(list: List<CustomAction>, hide: (String) -> String?): JSONArray = JSONArray().apply {
+        for (a in list) put(JSONObject().apply {
+            put("id", a.id)
+            put("name", a.name)
+            put("kind", a.kind.key)
+            put("keyword", a.keyword)
+            put("favourite", a.favourite)
+            a.app?.let { put("app", it) }
+            put("target", a.target)
+            put("travel", a.travel.key)
+            put("check", a.check.key)
+            put("method", a.method)
+            put("body", a.body)
+            put("pkg", a.pkg)
+            put("extras", pairs(a.extras))
+            if (a.headers.isNotEmpty()) hide(pairs(a.headers).toString())?.let { put("headers", it) }
+        })
+    }
+
+    fun decode(array: JSONArray, reveal: (String) -> String?): List<CustomAction> = (0 until array.length()).mapNotNull { i ->
+        val o = array.optJSONObject(i) ?: return@mapNotNull null
+        CustomAction(
+            id = o.optString("id").ifBlank { return@mapNotNull null },
+            name = o.optString("name"),
+            kind = CustomAction.Kind.of(o.optString("kind")),
+            keyword = o.optString("keyword"),
+            favourite = o.optBoolean("favourite"),
+            app = o.optString("app").ifBlank { null },
+            target = o.optString("target"),
+            travel = CustomAction.Travel.of(o.optString("travel")),
+            check = CustomAction.Check.of(o.optString("check")),
+            method = o.optString("method", "GET"),
+            body = o.optString("body"),
+            pkg = o.optString("pkg"),
+            extras = pairs(o.optJSONArray("extras")),
+            // Headers that can't be read back (a new keystore key) are dropped, not shown garbled.
+            headers = o.optString("headers").ifBlank { null }?.let(reveal)
+                ?.let { runCatching { pairs(JSONArray(it)) }.getOrNull() }.orEmpty(),
+        )
+    }
+
+    private fun pairs(list: List<Pair<String, String>>) = JSONArray().apply {
+        for ((k, v) in list) put(JSONArray().put(k).put(v))
+    }
+
+    private fun pairs(array: JSONArray?): List<Pair<String, String>> = array?.let { a ->
+        (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optString(1) } }
+    }.orEmpty()
+
+    // --- Encryption: AES-GCM with a key that never leaves the keystore.
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build())
+        return gen.generateKey()
+    }
+
+    private fun hide(plain: String): String? = runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        Base64.encodeToString(sealed, Base64.NO_WRAP)
+    }.getOrNull()
+
+    private fun reveal(stored: String): String? = runCatching {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+    }.getOrNull()
+
+    // --- Running.
+
+    /** How a run ended, for Search's card or a toast. */
+    sealed class Ran {
+        /** An app or link opened; whoever ran it gets out of the way. */
+        object Opened : Ran()
+        /** A reply to show: an IP, whether the phone is online, a request's status and text. */
+        class Answer(val title: String, val text: String, val ok: Boolean) : Ran()
+    }
+
+    /**
+     * Runs [action] with [input] as its `{text}`, and [file] as a request's body when shared one.
+     * Opening an app or a link happens at once; a check or a request goes over the network on
+     * [network], and [done] hears either on the main thread. Nothing here asks to unlock: whoever
+     * calls it does that first.
+     */
+    fun run(context: Context, action: CustomAction, input: String, file: Uri? = null, done: (Ran) -> Unit) {
+        val app = context.applicationContext
+        when (action.kind) {
+            CustomAction.Kind.APP -> done(open(context, action, input))
+            CustomAction.Kind.LINK -> done(view(context, Template.address(Template.fill(action.target, input, encode = true)), action))
+            CustomAction.Kind.PLACE -> done(place(context, action))
+            CustomAction.Kind.BROADCAST -> done(broadcast(context, action, input))
+            CustomAction.Kind.NETWORK -> network.run({ check(app, action) }, done)
+            CustomAction.Kind.REQUEST -> network.run({ request(app, action, input, file) }, done)
+        }
+    }
+
+    /**
+     * Starts the action [id] names from where nothing can be typed: an edge-handle gesture or a
+     * Lock-screen shortcut. One that takes text and has a keyword opens Search with the keyword
+     * typed, so the text goes after it; any other runs with no text. A reply shows as a toast.
+     * [first] runs before anything opens, such as the lock-screen view's unlock.
+     */
+    fun startAlone(context: Context, id: String?, first: (() -> Unit) -> Unit = { it() }) {
+        val app = context.applicationContext
+        find(context, id) { a ->
+            if (a == null || !a.complete) {
+                android.widget.Toast.makeText(app, R.string.action_gone, android.widget.Toast.LENGTH_SHORT).show()
+                return@find
+            }
+            first {
+                if (a.takesText && a.keyword.isNotBlank()) {
+                    runCatching { SearchActivity.open(context, a.keyword + " ") }
+                    return@first
+                }
+                run(context, a, "") { ran ->
+                    if (ran is Ran.Answer) {
+                        android.widget.Toast.makeText(app, app.getString(R.string.action_answer, ran.title, ran.text),
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun failed(context: Context, action: CustomAction, text: Int) =
+        Ran.Answer(action.name, context.getString(text), ok = false)
+
+    private fun start(context: Context, intent: Intent): Boolean =
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+    private fun putExtras(intent: Intent, extras: List<Pair<String, String>>, input: String) {
+        for ((k, v) in extras) if (k.isNotBlank()) intent.putExtra(k.trim(), Template.fill(v, input, encode = false))
+    }
+
+    /**
+     * An app: at its link when one is set, sent only to that app so nothing else answers it; else its
+     * launcher screen, with the extras when there are any. An app in a work profile or a dual copy
+     * can only be opened at its launcher screen, through LauncherApps.
+     */
+    private fun open(context: Context, action: CustomAction, input: String): Ran {
+        val a = Launchables.find(context, action.app) ?: return failed(context, action, R.string.action_app_gone)
+        val link = action.target.trim()
+        if (a.mine && (link.isNotEmpty() || action.extras.isNotEmpty())) {
+            val intent = if (link.isNotEmpty()) {
+                Intent(Intent.ACTION_VIEW, Uri.parse(Template.fill(link, input, encode = true))).setPackage(a.component.packageName)
+            } else {
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component)
+            }
+            putExtras(intent, action.extras, input)
+            return if (start(context, intent)) Ran.Opened else failed(context, action, R.string.action_link_refused)
+        }
+        return if (Launchables.launch(context, a)) Ran.Opened else failed(context, action, R.string.action_app_gone)
+    }
+
+    private fun view(context: Context, url: String, action: CustomAction): Ran {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        if (url.startsWith("http", ignoreCase = true)) intent.addCategory(Intent.CATEGORY_BROWSABLE)
+        return if (start(context, intent)) Ran.Opened else failed(context, action, R.string.action_no_app)
+    }
+
+    /**
+     * Directions start in Google Maps when it's there, which is the only map app with a public
+     * intent for turn-by-turn; any other map app gets a geo: link to the place and starts from there.
+     */
+    private fun place(context: Context, action: CustomAction): Ran {
+        val q = Uri.encode(action.target.trim())
+        val maps = "com.google.android.apps.maps"
+        val hasMaps = runCatching { context.packageManager.getPackageInfo(maps, 0) }.isSuccess
+        if (hasMaps && start(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q&mode=${action.travel.mode}")).setPackage(maps))) {
+            return Ran.Opened
+        }
+        return if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")))) Ran.Opened
+        else failed(context, action, R.string.action_no_maps)
+    }
+
+    /**
+     * A broadcast, for Tasker, MacroDroid and Automate, whose intent triggers listen while they
+     * run. Sent to [CustomAction.pkg] when set, so only that app hears it.
+     */
+    private fun broadcast(context: Context, action: CustomAction, input: String): Ran {
+        val intent = Intent(action.target.trim())
+        if (action.pkg.isNotBlank()) intent.setPackage(action.pkg.trim())
+        putExtras(intent, action.extras, input)
+        // Android refuses an action only the system may send, such as BOOT_COMPLETED.
+        if (runCatching { context.sendBroadcast(intent) }.isFailure) return failed(context, action, R.string.action_broadcast_refused)
+        return Ran.Answer(action.name, context.getString(R.string.action_broadcast_sent), ok = true)
+    }
+
+    /** Where the public IP comes from: Cloudflare's trace page, which answers with `ip=` and nothing personal. */
+    @Volatile var traceUrl = "https://one.one.one.one/cdn-cgi/trace"
+    /** What the online check asks for: Google's empty page, the one Android's own check uses. */
+    @Volatile var onlineUrl = "https://www.gstatic.com/generate_204"
+
+    private fun check(context: Context, action: CustomAction): Ran = when (action.check) {
+        CustomAction.Check.PUBLIC_IP -> {
+            val reply = fetch(traceUrl, "GET", emptyList(), null, null)
+            val ip = reply?.text?.lineSequence()?.firstOrNull { it.startsWith("ip=") }?.substringAfter("ip=")
+            if (ip != null) Ran.Answer(action.name, ip, ok = true) else failed(context, action, R.string.action_offline)
+        }
+        CustomAction.Check.LOCAL_IP -> {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val net = cm.activeNetwork
+            val addresses = net?.let { cm.getLinkProperties(it) }?.linkAddresses.orEmpty().map { it.address }
+            val ip = (addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull { !it.isLinkLocalAddress })?.hostAddress
+            if (ip != null) Ran.Answer(action.name, ip, ok = true) else failed(context, action, R.string.action_no_network)
+        }
+        CustomAction.Check.ONLINE -> {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+            if (caps == null) {
+                failed(context, action, R.string.action_no_network)
+            } else {
+                val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                val via = context.getString(if (wifi) R.string.action_via_wifi else R.string.action_via_mobile)
+                val started = android.os.SystemClock.elapsedRealtime()
+                val reply = fetch(onlineUrl, "GET", emptyList(), null, null)
+                val ms = android.os.SystemClock.elapsedRealtime() - started
+                if (reply != null && reply.code in 200..399) {
+                    Ran.Answer(action.name, context.getString(R.string.action_online, via, ms), ok = true)
+                } else {
+                    Ran.Answer(action.name, context.getString(R.string.action_online_not, via), ok = false)
+                }
+            }
+        }
+    }
+
+    private fun request(context: Context, action: CustomAction, input: String, file: Uri?): Ran {
+        val url = Template.address(Template.fill(action.target, input, encode = true))
+        val headers = action.headers.filter { it.first.isNotBlank() }.map { it.first.trim() to Template.fill(it.second, input, encode = false) }
+        val body: Body? = when {
+            action.takesFile -> file?.let { uri ->
+                val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(MAX_UPLOAD + 1) }
+                }.getOrNull() ?: return failed(context, action, R.string.action_file_unreadable)
+                if (bytes.size > MAX_UPLOAD) return failed(context, action, R.string.action_file_too_big)
+                Body(bytes, type)
+            } ?: return failed(context, action, R.string.action_needs_file)
+            action.body.isNotBlank() -> Body(Template.fill(action.body, input, encode = false).toByteArray(Charsets.UTF_8), null)
+            else -> null
+        }
+        val reply = fetch(url, action.method, headers, body?.bytes, body?.type)
+            ?: return failed(context, action, R.string.action_request_failed)
+        return Ran.Answer(action.name, reply.summary(), ok = reply.code in 200..299)
+    }
+
+    private class Body(val bytes: ByteArray, val type: String?)
+
+    class Reply(val code: Int, val message: String, val text: String) {
+        /** The status, then the reply's first words on one line, for a card or a toast. */
+        fun summary(): String {
+            val status = "$code ${message}".trim()
+            val first = text.replace(Regex("\\s+"), " ").trim().take(SHOWN_CHARS)
+            return if (first.isEmpty()) status else "$status · $first"
+        }
+    }
+
+    /**
+     * One request, with redirects followed as HttpURLConnection does within a scheme. The reply's
+     * text is read up to [MAX_REPLY]; a body over that is cut. Null when the server couldn't be
+     * reached. A request with a body and no Content-Type header says JSON when it looks like JSON.
+     */
+    fun fetch(url: String, method: String, headers: List<Pair<String, String>>, body: ByteArray?, type: String?): Reply? {
+        val c = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull() ?: return null
+        return try {
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            // A redirect is shown, not followed: following would send the headers, a token among
+            // them, on to wherever it points, and a streamed body can't be sent twice anyway.
+            c.instanceFollowRedirects = false
+            c.requestMethod = method.uppercase().ifBlank { "GET" }
+            c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
+            for ((k, v) in headers) c.setRequestProperty(k, v)
+            if (body != null && c.requestMethod != "GET") {
+                if (headers.none { it.first.equals("Content-Type", ignoreCase = true) }) {
+                    val looksJson = body.firstOrNull()?.toInt()?.toChar()?.let { it == '{' || it == '[' } == true
+                    c.setRequestProperty("Content-Type", type ?: if (looksJson) "application/json" else "text/plain; charset=utf-8")
+                }
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
+            val code = c.responseCode
+            val stream = if (code >= 400) c.errorStream else c.inputStream
+            val text = stream?.use { String(it.readNBytesCompat(MAX_REPLY), Charsets.UTF_8) }.orEmpty()
+            Reply(code, c.responseMessage.orEmpty(), text)
+        } catch (_: Exception) {
+            null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** What a card or toast shows of a reply. */
+    private const val SHOWN_CHARS = 160
+    private const val MAX_REPLY = 64 * 1024
+    /** A shared file larger than this isn't sent: it'd be read whole into memory first. */
+    private const val MAX_UPLOAD = 25 * 1024 * 1024
+
+    /** An app's name for [pkg], for the editor's Broadcast row; null when it isn't installed. */
+    fun appName(context: Context, pkg: String): String? = runCatching {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION") pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull()
+}

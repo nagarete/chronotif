@@ -26,18 +26,21 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import app.chronotif.CustomActions
 import app.chronotif.Launchable
 import app.chronotif.Launchables
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.core.AppMatch
+import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
 import app.chronotif.core.LockShortcut
 
 /**
  * What a Lock-screen shortcut slot or a Handle gesture is set to, picked on one bottom sheet: the
- * built-in actions as tiles with their icons, then every app with its icon, searchable. Picking
- * either closes it. [onPick] gets the action, and for [HandleAction.APP] the app. A Lock-screen
+ * built-in actions as tiles with their icons, the user's Custom actions when [onAction] is given
+ * (ADR 0060), then every app with its icon, searchable. Picking any closes it. [onPick] gets the
+ * action, and for [HandleAction.APP] the app; [onAction] gets a Custom action. A Lock-screen
  * shortcut's choices are the [HandleAction]s with the same keys.
  */
 internal class ShortcutPicker(
@@ -48,6 +51,8 @@ internal class ShortcutPicker(
     private val current: HandleAction,
     private val currentApp: String?,
     lens: Boolean,
+    private val currentAction: String? = null,
+    private val onAction: ((CustomAction) -> Unit)? = null,
     private val onPick: (HandleAction, Launchable?) -> Unit,
 ) {
     private val dialog = Dialog(activity)
@@ -85,7 +90,8 @@ internal class ShortcutPicker(
     init {
         actions = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(tiles(choices.filter { it != HandleAction.APP && !it.system }, lens))
+            addView(tiles(choices.filter { it != HandleAction.APP && it != HandleAction.ACTION && !it.system }, lens))
+            if (onAction != null) addView(customActions(), Ui.lp())
             // The System actions only run through the accessibility service, so they're kept
             // apart, under a heading that says so (ADR 0051).
             val system = choices.filter { it.system }
@@ -277,6 +283,63 @@ internal class ShortcutPicker(
         }
     }
 
+    /**
+     * The Custom actions, under their own heading, three to a row like the built-in ones. The
+     * library is read off the main thread, so they fill in once it's read; with none yet, the
+     * heading says where they're made.
+     */
+    private fun customActions(): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(text(activity.getString(R.string.actions_heading), 14f, weight = 600, color = c.primary).apply {
+            setPadding(dp(8), 0, dp(8), 0)
+        }, Ui.lp().apply { topMargin = dp(20) })
+        val holder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        addView(holder, Ui.lp().apply { topMargin = dp(10) })
+        CustomActions.load(activity) { all ->
+            val ready = all.filter { it.complete }
+            if (ready.isEmpty()) {
+                holder.addView(text(activity.getString(R.string.actions_none_yet), 13f, color = c.textSecondary).apply {
+                    setPadding(dp(8), 0, dp(8), 0)
+                })
+                return@load
+            }
+            ready.chunked(3).forEachIndexed { r, chunk ->
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                for (col in 0 until 3) {
+                    val a = chunk.getOrNull(col)
+                    val v = a?.let { actionTile(it) } ?: android.widget.Space(activity)
+                    row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
+                }
+                holder.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
+            }
+        }
+    }
+
+    private fun actionTile(a: CustomAction): View {
+        val on = current == HandleAction.ACTION && a.id == currentAction
+        val fg = if (on) c.onPrimaryContainer else c.text
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(14), dp(6), dp(12))
+            background = c.pressable(if (on) c.primaryContainer else c.high, dp(if (on) 24 else 16).toFloat())
+            isSelected = on
+            addView(ImageView(context).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                ActionLook.bind(context, this, a, fg)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(text(a.name, 13f, weight = 500, color = fg).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, Ui.lp().apply { topMargin = dp(8) })
+            setOnClickListener {
+                dialog.dismiss()
+                onAction?.invoke(a)
+            }
+        }
+    }
+
     /** The built-in actions, three to a row, the one set now filled. */
     private fun tiles(kinds: List<HandleAction>, lens: Boolean): View {
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -361,6 +424,7 @@ internal class ShortcutPicker(
     companion object {
         fun icon(kind: HandleAction): Int? = when (kind) {
             HandleAction.NONE, HandleAction.APP -> null
+            HandleAction.ACTION -> R.drawable.ic_bolt
             HandleAction.PANEL -> R.drawable.ic_section_panel
             HandleAction.SEARCH -> R.drawable.ic_search
             HandleAction.SLEEP -> R.drawable.ic_sleep

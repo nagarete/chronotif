@@ -100,7 +100,7 @@ How far down the lock-screen view's Clock face rests, from the top to just above
 _Avoid_: Clock style, clock layout
 
 **Lock-screen shortcut**:
-One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the photo camera, the video camera, the QR scanner, Do Not Disturb, an app, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.
+One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the photo camera, the video camera, the QR scanner, Do Not Disturb, an app, a Custom action, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.
 _Avoid_: Quick affordance, corner button, quick action
 
 **QR scanner**:
@@ -184,7 +184,7 @@ One of the ways to touch the edge handle that the user can give an action: tap, 
 _Avoid_: Trigger, binding, shortcut
 
 **Handle action**:
-What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a System action, one of the Lock-screen shortcut's actions, or nothing.
+What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a System action, one of the Lock-screen shortcut's actions, a Custom action, or nothing.
 _Avoid_: Shortcut, command, binding
 
 **System action**:
@@ -202,6 +202,22 @@ _Avoid_: Lock, screen off
 **Search**:
 Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web, in a normal or a private tab, or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
 _Avoid_: Spotlight, App search
+
+**Custom action**:
+Something the user sets up once under *Settings → Actions*, of one of six kinds (open an app, open a link, directions, a network check, a web request, a broadcast), and runs from Search, an edge-handle gesture, a Lock-screen shortcut or the Share menu. It runs only when picked.
+_Avoid_: Plugin, shortcut, macro, automation, routine
+
+**Keyword**:
+A Custom action's optional word that, typed first in Search, offers that action with the rest of what's typed as its text.
+_Avoid_: Command, trigger, alias
+
+**Favourite action**:
+A Custom action set to *Show when Search opens*, listed in Search's *Actions* row before anything is typed.
+_Avoid_: Pinned action, quick action
+
+**Template**:
+A Custom action's address, body, header or extra with `{text}`, `{url}` or `{file}` in it, filled in when it runs with what was typed or shared.
+_Avoid_: Variable, placeholder, parameter
 
 **ECB rates**:
 The European Central Bank's daily reference rates, which Search converts currencies with whenever the bank publishes both currencies of a question.

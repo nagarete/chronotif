@@ -8,7 +8,12 @@
   0052) chain through cross-signs to USERTrust RSA and GlobalSign Root CA, and Binance's live prices
   (data-api.binance.vision) to Amazon Root CA 1, all of which Android 11 ships.
 -->
-<network-security-config>
+<!--
+  A Custom action's web request (ADR 0060) goes where the user points it, often a server at home
+  that only speaks http://, so cleartext is allowed. Every address Chronotif itself reaches is https.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
     <domain-config>
         <domain includeSubdomains="false">www.ecb.europa.eu</domain>
         <trust-anchors>
