@@ -20,6 +20,8 @@ and you can turn it off under *Settings → Privacy and about*.
 [Website & interactive demo](https://chronotif.com) ·
 [Setup help](docs/guide.md#install)
 
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522app.chronotif%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fnagarete%252Fchronotif%2522%252C%2522author%2522%253A%2522nagarete%2522%252C%2522name%2522%253A%2522Chronotif%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522verifyLatestTag%255C%2522%253Atrue%257D%2522%257D"><img src="website/public/badge-obtainium.png" height="48" alt="Get it on Obtainium"></a>
+
 
 
 
@@ -149,6 +151,8 @@ everything off without uninstalling.
 
 1. Download the APK from [GitHub Releases](https://github.com/nagarete/chronotif/releases)
    and open it. Allow your browser or file manager to install unknown apps if asked.
+   If you use [Obtainium](https://github.com/ImranR98/Obtainium), the badge above adds
+   Chronotif to it, set to follow stable releases only.
 2. Open Chronotif and grant **Notification access** so it can show and act on your notifications.
 3. Allow **Display over other apps** for the edge handle and lock-screen view.
 4. Optionally add the **Chronotif** Quick Settings tile, or turn on the
