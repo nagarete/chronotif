@@ -22,8 +22,11 @@ data class LockLook(
     val picture: Boolean,
     val left: LockShortcut,
     val leftApp: String?,
+    /** The Custom action a corner set to one runs, by its id (ADR 0060). */
+    val leftAction: String?,
     val right: LockShortcut,
     val rightApp: String?,
+    val rightAction: String?,
 ) {
     companion object {
         /** The setup in use. */
@@ -39,8 +42,10 @@ data class LockLook(
             picture = Prefs.lockPicture,
             left = Prefs.lockShortcutLeft,
             leftApp = Prefs.lockShortcutLeftApp,
+            leftAction = Prefs.lockShortcutLeftAction,
             right = Prefs.lockShortcutRight,
             rightApp = Prefs.lockShortcutRightApp,
+            rightAction = Prefs.lockShortcutRightAction,
         )
 
         /** A saved setup; the one in use is read from the settings instead. */
@@ -56,8 +61,10 @@ data class LockLook(
             picture = s.bool("lock_picture", false),
             left = LockShortcut.of(s.string("lock_shortcut_left"), LockShortcut.DEFAULT_LEFT),
             leftApp = s.string("lock_shortcut_left_app"),
+            leftAction = s.string("lock_shortcut_left_action"),
             right = LockShortcut.of(s.string("lock_shortcut_right"), LockShortcut.DEFAULT_RIGHT),
             rightApp = s.string("lock_shortcut_right_app"),
+            rightAction = s.string("lock_shortcut_right_action"),
         )
     }
 }

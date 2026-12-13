@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import app.chronotif.Background
+import app.chronotif.CustomActions
 import app.chronotif.Launchables
 import app.chronotif.LockLook
 import app.chronotif.LockPicture
@@ -166,15 +167,19 @@ class LockClockPreview(
         drawn = l
         showClockFace(clockBox, date, clock, l.showDate, l.showTime)
         styleClockFace(clockBox, date, clock, l)
-        if (was == null || was.left != l.left || was.leftApp != l.leftApp) shortcutIcon(leftButton, l.left, l.leftApp)
-        if (was == null || was.right != l.right || was.rightApp != l.rightApp) shortcutIcon(rightButton, l.right, l.rightApp)
+        if (was == null || was.left != l.left || was.leftApp != l.leftApp || was.leftAction != l.leftAction) {
+            shortcutIcon(leftButton, l.left, l.leftApp, l.leftAction)
+        }
+        if (was == null || was.right != l.right || was.rightApp != l.rightApp || was.rightAction != l.rightAction) {
+            shortcutIcon(rightButton, l.right, l.rightApp, l.rightAction)
+        }
         if (was == null || was.id != l.id || was.picture != l.picture) loadWallpaper()
         // A new size lays the stage out again, which places the clock; a new position only moves it.
         if (!stage.isLayoutRequested) place()
     }
 
     /** A shortcut's icon as the view shows it at rest; an app's is looked up off the main thread. */
-    private fun shortcutIcon(v: ImageView, kind: LockShortcut, appKey: String?) {
+    private fun shortcutIcon(v: ImageView, kind: LockShortcut, appKey: String?, actionId: String?) {
         v.setImageDrawable(null)
         v.imageTintList = null
         v.visibility = if (kind == LockShortcut.NONE) View.INVISIBLE else View.VISIBLE
@@ -183,6 +188,13 @@ class LockClockPreview(
         if (res != null) {
             v.setImageResource(res)
             v.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+        } else if (kind == LockShortcut.ACTION) {
+            // The action library is read off the main thread the first time.
+            CustomActions.find(app, actionId) { a ->
+                if (a != null && drawn?.let { if (v === leftButton) it.leftAction else it.rightAction } == actionId) {
+                    ActionLook.bind(context, v, a, 0xFFFFFFFF.toInt())
+                }
+            }
         } else if (kind == LockShortcut.APP) {
             Background.run({ runCatching { Launchables.find(app, appKey) }.getOrNull() }) { a ->
                 if (a != null && drawn?.let { if (v === leftButton) it.leftApp else it.rightApp } == appKey) {

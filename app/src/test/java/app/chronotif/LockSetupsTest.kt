@@ -103,6 +103,24 @@ class LockSetupsTest {
         assertEquals(LockShortcut.CAMERA_VIDEO, LockLook.of(LockSetups.all().first { it.id == 1 }).right)
     }
 
+    @Test fun eachSetupKeepsItsOwnCustomActionCorner() {
+        Prefs.lockShortcutLeft = LockShortcut.ACTION
+        Prefs.lockShortcutLeftAction = "transcribe-video"
+        LockSetups.add(context)
+        Prefs.lockShortcutLeft = LockShortcut.FLASHLIGHT
+        Prefs.lockShortcutLeftAction = null
+        LockSetups.use(1)
+        assertEquals(LockShortcut.ACTION, Prefs.lockShortcutLeft)
+        assertEquals("transcribe-video", Prefs.lockShortcutLeftAction)
+        assertEquals("transcribe-video", LockLook.inUse().leftAction)
+        LockSetups.use(2)
+        assertEquals(LockShortcut.FLASHLIGHT, Prefs.lockShortcutLeft)
+        assertNull("Setup 2 dropped the action", Prefs.lockShortcutLeftAction)
+        val saved = LockLook.of(LockSetups.all().first { it.id == 1 })
+        assertEquals(LockShortcut.ACTION, saved.left)
+        assertEquals("transcribe-video", saved.leftAction)
+    }
+
     @Test fun settingsOutsideTheLookStayWhenSetupsSwitch() {
         Prefs.lockDoubleTapSleep = false
         LockSetups.add(context)
