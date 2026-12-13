@@ -204,7 +204,9 @@ object HandleActions {
                 val app = Launchables.find(context, Prefs.handleActionApp(gesture))
                 if (app == null || !Launchables.launch(context, app)) say(context, note, action, R.string.handle_app_gone)
             }
-            HandleAction.ACTION -> CustomActions.startAlone(context, Prefs.handleActionId(gesture))
+            HandleAction.ACTION -> CustomActions.startAlone(context, Prefs.handleActionId(gesture)) { icon, text ->
+                note.show(icon, text, null)
+            }
         }
         when (action) {
             HandleAction.SLEEP -> UsageData.count(Usage.Count.HANDLE_SLEEP)

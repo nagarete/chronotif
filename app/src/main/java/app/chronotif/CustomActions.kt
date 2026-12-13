@@ -14,6 +14,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import app.chronotif.core.CustomAction
 import app.chronotif.core.Template
+import app.chronotif.ui.ActionLook
 import app.chronotif.ui.SearchActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -269,14 +270,23 @@ object CustomActions {
      * Starts the action [id] names from where nothing can be typed: an edge-handle gesture or a
      * Lock-screen shortcut. One that takes text and has a keyword opens Search with the keyword
      * typed, so the text goes after it; one that takes text without a keyword isn't run with none,
-     * and says to run it from Search or Share. Any other runs. A reply shows as a toast.
+     * and says to run it from Search or Share. Any other runs. What it has to say (a reply, or why
+     * it didn't run) goes to [tell] with an icon: a Handle note from the handle (ADR 0056), a toast
+     * over the lock-screen view, which is in front, so the toast shows.
      * [first] runs before anything opens, such as the lock-screen view's unlock.
      */
-    fun startAlone(context: Context, id: String?, first: (() -> Unit) -> Unit = { it() }) {
+    fun startAlone(
+        context: Context,
+        id: String?,
+        first: (() -> Unit) -> Unit = { it() },
+        tell: (icon: Int, text: CharSequence) -> Unit = { _, text ->
+            android.widget.Toast.makeText(context.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+        },
+    ) {
         val app = context.applicationContext
         find(context, id) { a ->
             if (a == null || !a.complete) {
-                android.widget.Toast.makeText(app, R.string.action_gone, android.widget.Toast.LENGTH_SHORT).show()
+                tell(R.drawable.ic_bolt, app.getString(R.string.action_gone))
                 return@find
             }
             first {
@@ -284,15 +294,13 @@ object CustomActions {
                     runCatching { SearchActivity.open(context, a.keyword + " ") }
                     return@first
                 }
+                val icon = ActionLook.icon(a.kind)
                 if (a.takesText) {
-                    android.widget.Toast.makeText(app, R.string.action_needs_text, android.widget.Toast.LENGTH_LONG).show()
+                    tell(icon, app.getString(R.string.action_needs_text))
                     return@first
                 }
                 run(context, a, "") { ran ->
-                    if (ran is Ran.Answer) {
-                        android.widget.Toast.makeText(app, app.getString(R.string.action_answer, ran.title, ran.text),
-                            android.widget.Toast.LENGTH_LONG).show()
-                    }
+                    if (ran is Ran.Answer) tell(icon, app.getString(R.string.action_answer, ran.title, ran.text))
                 }
             }
         }
