@@ -133,8 +133,8 @@ internal class LockShortcuts(
         leftKind = Prefs.lockShortcutLeft
         rightKind = Prefs.lockShortcutRight
         val bound = ++binds
-        icon(left, leftKind, Prefs.lockShortcutLeftApp, bound)
-        icon(right, rightKind, Prefs.lockShortcutRightApp, bound)
+        icon(left, leftKind, Prefs.lockShortcutLeftApp, Prefs.lockShortcutLeftAction, bound)
+        icon(right, rightKind, Prefs.lockShortcutRightApp, Prefs.lockShortcutRightAction, bound)
         paint()
     }
 
@@ -201,7 +201,7 @@ internal class LockShortcuts(
         paint()
     }
 
-    private fun icon(v: ImageView, kind: LockShortcut, appKey: String?, bound: Int) {
+    private fun icon(v: ImageView, kind: LockShortcut, appKey: String?, actionId: String?, bound: Int) {
         v.setImageDrawable(null)
         v.imageTintList = null
         val res = when (kind) {
@@ -213,6 +213,16 @@ internal class LockShortcuts(
             LockShortcut.DO_NOT_DISTURB -> R.drawable.ic_dnd
             LockShortcut.APP -> {
                 appIcon(v, appKey, bound)
+                null
+            }
+            LockShortcut.ACTION -> {
+                // The library is read off the main thread the first time; the icon lands once it is.
+                app.chronotif.CustomActions.find(appContext, actionId) { a ->
+                    if (bound != binds || a == null) return@find
+                    ActionLook.bind(activity, v, a, 0xFFFFFFFF.toInt())
+                    // Posted: with the library already read this runs before the label below is set.
+                    v.post { if (bound == binds) v.contentDescription = a.name }
+                }
                 null
             }
         }
@@ -256,7 +266,8 @@ internal class LockShortcuts(
         v.background = Ui.rounded(if (lit) 0xFFFFFFFF.toInt() else look.fill, v.dp(SIZE_DP / 2).toFloat()).apply {
             if (!lit && look.rim != 0) setStroke(v.dp(1), look.rim)
         }
-        if (kind != LockShortcut.APP) v.imageTintList = ColorStateList.valueOf(if (lit) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+        // An app's icon keeps its colours; a Custom action's icon is tinted by ActionLook.
+        if (kind != LockShortcut.APP && kind != LockShortcut.ACTION) v.imageTintList = ColorStateList.valueOf(if (lit) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
         v.isActivated = lit
     }
 
@@ -290,6 +301,9 @@ internal class LockShortcuts(
                 val app = Launchables.find(activity, if (onLeft) Prefs.lockShortcutLeftApp else Prefs.lockShortcutRightApp)
                 if (app == null) say(R.string.lock_shortcut_app_gone) else unlock { if (!Launchables.launch(activity, app)) say(R.string.lock_shortcut_app_gone) }
             }
+            // Every Custom action asks to unlock first: it may open an app or reach a personal server (ADR 0060).
+            LockShortcut.ACTION -> app.chronotif.CustomActions.startAlone(activity,
+                if (onLeft) Prefs.lockShortcutLeftAction else Prefs.lockShortcutRightAction, first = unlock)
         }
         UsageData.count(when (kind) {
             LockShortcut.FLASHLIGHT -> Usage.Count.SHORTCUT_FLASHLIGHT
@@ -297,6 +311,7 @@ internal class LockShortcuts(
             LockShortcut.CAMERA_VIDEO -> Usage.Count.SHORTCUT_CAMERA_VIDEO
             LockShortcut.QR_SCANNER -> Usage.Count.SHORTCUT_QR
             LockShortcut.DO_NOT_DISTURB -> Usage.Count.SHORTCUT_DND
+            LockShortcut.ACTION -> Usage.Count.CUSTOM_ACTION_SHORTCUT
             else -> Usage.Count.SHORTCUT_APP
         })
     }
@@ -323,6 +338,7 @@ internal class LockShortcuts(
         LockShortcut.CAMERA_VIDEO -> R.string.tutorial_shortcut_camera_video
         LockShortcut.QR_SCANNER -> R.string.tutorial_shortcut_qr
         LockShortcut.DO_NOT_DISTURB -> R.string.tutorial_shortcut_dnd
+        LockShortcut.ACTION -> R.string.tutorial_shortcut_action
         else -> R.string.tutorial_shortcut_app
     })
 
@@ -369,6 +385,7 @@ internal class LockShortcuts(
             LockShortcut.QR_SCANNER -> R.string.qr_scanner
             LockShortcut.DO_NOT_DISTURB -> R.string.lock_shortcut_dnd
             LockShortcut.APP -> R.string.lock_shortcut_app
+            LockShortcut.ACTION -> R.string.lock_shortcut_action
         }
     }
 }

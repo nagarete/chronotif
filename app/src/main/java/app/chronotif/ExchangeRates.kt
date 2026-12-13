@@ -174,18 +174,6 @@ object ExchangeRates {
         }
     }
 
-    /** InputStream.readNBytes needs API 33. */
-    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        while (out.size() < max) {
-            val n = read(buf, 0, minOf(buf.size, max - out.size()))
-            if (n < 0) break
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
-
     /**
      * The currency an amount converts to when none is named: the one of the country the phone is
      * in (by its mobile network, then SIM), else of its language's region, else US dollars.

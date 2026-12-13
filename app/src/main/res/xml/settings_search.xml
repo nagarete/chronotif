@@ -200,6 +200,10 @@
         </tab>
     </section>
 
+    <section name="ACTIONS" keywords="@string/settings_keywords_actions">
+        <setting title="@string/action_add" summary="@string/action_add_desc" />
+    </section>
+
     <section name="UPDATES">
         <setting title="@string/update_channel_label" summary="@string/update_channel_desc" keywords="@string/settings_keywords_update_channel_label" />
         <setting title="@string/update_auto" summary="@string/update_auto_desc" keywords="@string/settings_keywords_update_auto" />

@@ -29,6 +29,7 @@ import app.chronotif.BrowserTabs
 import app.chronotif.PrivateTab
 import app.chronotif.CalendarEvent
 import app.chronotif.Contact
+import app.chronotif.CustomActions
 import app.chronotif.ClockActions
 import app.chronotif.Dictionary
 import app.chronotif.ExchangeRates
@@ -41,7 +42,9 @@ import app.chronotif.PersonalData
 import app.chronotif.R
 import app.chronotif.Prefs
 import app.chronotif.SettingsPages
+import app.chronotif.core.ActionMatch
 import app.chronotif.core.Answer
+import app.chronotif.core.CustomAction
 import app.chronotif.core.AppMatch
 import app.chronotif.core.ClockCommand
 import app.chronotif.core.Definitions
@@ -53,8 +56,9 @@ import app.chronotif.core.Usage
 import app.chronotif.core.WebQuery
 
 /**
- * Search (ADR 0008, ADR 0023, ADR 0026, ADR 0038), laid over the panel, the lock-screen view or its own
- * window. Before typing: the apps that notified most recently. Typing: an answer (math, units, time
+ * Search (ADR 0008, ADR 0023, ADR 0026, ADR 0038, ADR 0061), laid over the panel, the lock-screen view or its own
+ * window. Before typing: the favourite Custom actions and the apps that notified most recently. Typing: the
+ * Custom actions whose keyword or name it matches, an answer (math, units, time
  * in a place, a timer or alarm, a `define …`), apps, contacts or a typed number, Settings pages,
  * calendar events, Files, a bare word's Definition and, last, the web row, the private row and the hand-off rows. It
  * never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
@@ -91,6 +95,15 @@ class SearchOverlay private constructor(
     private val pal = Palette(context)
     private val column = LinearLayout(context)
     private val suggestionsBlock = LinearLayout(context)
+    /** The favourite Custom actions, before typing (ADR 0061). */
+    private val favouritesBlock = LinearLayout(context)
+    private val favouritesRows = LinearLayout(context)
+    /** A Custom action's reply, over the field, until it's tapped away or Search closes. */
+    private val actionAnswer = LinearLayout(context)
+    private val actionAnswerTitle = Ui.text(context, 13f, pal.textSecondary, lines = 1)
+    private val actionAnswerText = Ui.text(context, 17f, pal.text, bold = true, lines = 4)
+    /** The Custom actions library, read off the main thread when Search opens. */
+    private var actions: List<CustomAction> = emptyList()
     private val suggestionsRow = LinearLayout(context)
     private val resultsScroll = ScrollView(context)
     /** Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
@@ -167,6 +180,22 @@ class SearchOverlay private constructor(
         column.orientation = LinearLayout.VERTICAL
         column.setPadding(dp(12), 0, dp(12), 0)
 
+        favouritesBlock.orientation = LinearLayout.VERTICAL
+        favouritesBlock.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
+            setText(R.string.actions_heading)
+            Ui.shadow(this)
+            setPadding(dp(8), 0, dp(8), dp(8))
+        })
+        favouritesRows.apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.card(dp(22).toFloat())
+            setPadding(dp(6), dp(12), dp(6), dp(10))
+            isClickable = true
+        }
+        favouritesBlock.addView(favouritesRows, Ui.lp())
+        favouritesBlock.visibility = GONE
+        column.addView(favouritesBlock, Ui.lp().apply { bottomMargin = dp(12) })
+
         suggestionsBlock.orientation = LinearLayout.VERTICAL
         suggestionsBlock.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
             setText(R.string.search_suggestions)
@@ -233,7 +262,11 @@ class SearchOverlay private constructor(
                 if (id != EditorInfo.IME_ACTION_GO) return@setOnEditorActionListener false
                 val q = text.toString()
                 val clock = (Answer.of(q, numbers) as? Answer.Clock)?.command
-                if (clock != null) {
+                // A typed keyword runs its action, with the rest as its text (ADR 0061).
+                val keyword = ActionMatch.search(actions, q).firstOrNull { it.keyword }
+                if (keyword != null) {
+                    runAction(keyword)
+                } else if (clock != null) {
                     setClock(clock)
                 } else if (AppMatch.fold(q).isNotEmpty()) {
                     val top = shown?.takeIf { it.query == q }?.apps?.firstOrNull()
@@ -243,6 +276,20 @@ class SearchOverlay private constructor(
                 true
             }
         }
+        actionAnswer.apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.pressableCard(dp(22).toFloat())
+            setPadding(dp(18), dp(12), dp(18), dp(14))
+            addView(actionAnswerTitle, Ui.lp())
+            addView(actionAnswerText.apply { setTextIsSelectable(false) }, Ui.lp().apply { topMargin = dp(2) })
+            visibility = GONE
+            // Tapping copies the reply, as an answer's card does, and puts it away.
+            setOnClickListener {
+                copy(actionAnswerText.text.toString())
+                visibility = GONE
+            }
+        }
+        column.addView(actionAnswer, Ui.lp().apply { topMargin = dp(12) })
         column.addView(fieldBox, Ui.lp().apply { topMargin = dp(12); bottomMargin = dp(10) })
 
         addView(column, LayoutParams(-1, -1))
@@ -267,6 +314,10 @@ class SearchOverlay private constructor(
             if (tab != null && shown != null) refreshWhenShown()
         }
         loadApps()
+        CustomActions.load(context) { list ->
+            actions = list.filter { it.complete }
+            if (actions.isNotEmpty()) refreshWhenShown()
+        }
         PersonalData.contacts(context) { list ->
             if (list.isEmpty()) return@contacts
             lane.run({
@@ -309,6 +360,7 @@ class SearchOverlay private constructor(
             suggestionsBlock.visibility = if (picks.isEmpty()) GONE else VISIBLE
             suggestionsRow.removeAllViews()
             for (a in picks) suggestionsRow.addView(cell(a), LinearLayout.LayoutParams(0, -2, 1f))
+            showFavourites()
             ExchangeRates.cancelLive(ratesArrived)
             // Keep four columns, so fewer suggestions don't stretch apart.
             repeat(AppMatch.SUGGESTIONS - picks.size) {
@@ -353,6 +405,7 @@ class SearchOverlay private constructor(
         val query = found.query
         shown = found
         suggestionsBlock.visibility = GONE
+        favouritesBlock.visibility = GONE
         resultsScroll.visibility = VISIBLE
         spacer.visibility = GONE
         if (query != shownQuery) {
@@ -366,6 +419,9 @@ class SearchOverlay private constructor(
         dictionaryState = Dictionary.state()
         progressLabel = null
         liveWanted = false
+        // A keyword typed is asked for by name, so its action comes before everything else.
+        val hits = ActionMatch.search(actions, query)
+        if (hits.isNotEmpty()) results.addView(card(R.string.actions_heading, hits.map(::actionRow)), cardLp())
         Answer.of(query, numbers)?.let { a ->
             val card = when (a) {
                 is Answer.Currency -> currencyCard(a.query)
@@ -414,6 +470,113 @@ class SearchOverlay private constructor(
     }
 
     private fun cardLp() = Ui.lp().apply { bottomMargin = dp(10) }
+
+    /** The favourite Custom actions, four to a row like the suggestions, before anything is typed. */
+    private fun showFavourites() {
+        val favourites = actions.filter { it.favourite }
+        favouritesBlock.visibility = if (favourites.isEmpty()) GONE else VISIBLE
+        favouritesRows.removeAllViews()
+        favourites.chunked(AppMatch.SUGGESTIONS).forEachIndexed { i, chunk ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            for (a in chunk) row.addView(actionCell(a), LinearLayout.LayoutParams(0, -2, 1f))
+            repeat(AppMatch.SUGGESTIONS - chunk.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f)) }
+            favouritesRows.addView(row, Ui.lp().apply { if (i > 0) topMargin = dp(10) })
+        }
+    }
+
+    /** A favourite: its icon in a round tile, its name under it. */
+    private fun actionCell(a: CustomAction): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        background = Ui.pressable(0, dp(14).toFloat(), pal.ripple)
+        setPadding(dp(2), dp(4), dp(2), dp(4))
+        val icon = ImageView(context).apply {
+            background = Ui.rounded(pal.chip, dp(26).toFloat())
+            val pad = if (a.kind == CustomAction.Kind.APP) 0 else dp(14)
+            setPadding(pad, pad, pad, pad)
+            ActionLook.bind(context, this, a, pal.text)
+        }
+        addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)))
+        addView(Ui.text(context, 12f, pal.text, lines = 1).apply {
+            text = a.name
+            gravity = Gravity.CENTER_HORIZONTAL
+        }, Ui.lp().apply { topMargin = dp(6) })
+        contentDescription = a.name
+        setOnClickListener { runAction(ActionMatch.Hit(a, "", keyword = false)) }
+    }
+
+    /** A matched action: its name, and the text it'll take, or where to type it. */
+    private fun actionRow(hit: ActionMatch.Hit): View = LinearLayout(context).apply {
+        val a = hit.action
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = Ui.pressable(0, 0f, pal.ripple)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        addView(ImageView(context).apply {
+            val pad = if (a.kind == CustomAction.Kind.APP) 0 else dp(8)
+            setPadding(pad, pad, pad, pad)
+            ActionLook.bind(context, this, a, pal.textSecondary)
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+        val detail = when {
+            hit.input.isNotBlank() -> context.getString(R.string.action_with_text, hit.input)
+            a.takesText && a.keyword.isNotBlank() -> context.getString(R.string.action_type_after, a.keyword)
+            else -> context.getString(ActionLook.label(a.kind))
+        }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = a.name })
+            addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply {
+                text = detail
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        setOnClickListener { runAction(hit) }
+    }
+
+    /**
+     * Runs a Custom action from Search (ADR 0061). One that takes text, picked before any was
+     * typed, puts its keyword in the field instead, so the text goes after it, or says it needs a
+     * keyword when it has none. Anything else runs
+     * through [NotifList.Host.guarded], so on the lock screen it unlocks first; nothing goes over
+     * the network until this tap. A reply shows over the field; an app or link opening closes Search.
+     */
+    private fun runAction(hit: ActionMatch.Hit) {
+        val a = hit.action
+        if (a.takesText && hit.input.isBlank() && a.keyword.isNotBlank()) {
+            val typed = a.keyword + " "
+            field.setText(typed)
+            field.setSelection(typed.length)
+            focusField()
+            return
+        }
+        // With no keyword there's no way to type its text here, and an empty {text} isn't sent.
+        if (a.takesText && hit.input.isBlank()) {
+            showActionAnswer(a.name, context.getString(R.string.action_needs_text_keyword), ok = false)
+            return
+        }
+        hideKeyboard()
+        if (app.chronotif.Tutorial.holdsLaunch(context, a.name)) return
+        host.guarded {
+            app.chronotif.UsageData.count(Usage.Count.CUSTOM_ACTION_SEARCH)
+            showActionAnswer(a.name, context.getString(R.string.action_running_short), ok = true)
+            CustomActions.run(host.context, a, hit.input) { ran ->
+                when (ran) {
+                    CustomActions.Ran.Opened -> {
+                        actionAnswer.visibility = GONE
+                        host.launched()
+                    }
+                    is CustomActions.Ran.Answer -> showActionAnswer(ran.title, ran.text, ran.ok)
+                }
+            }
+        }
+    }
+
+    private fun showActionAnswer(title: String, text: String, ok: Boolean) {
+        actionAnswerTitle.text = title
+        actionAnswerText.text = text
+        actionAnswerText.setTextColor(if (ok) pal.text else 0xFFE5534B.toInt())
+        actionAnswer.visibility = VISIBLE
+    }
 
     /** A rounded card with an optional section title over its rows. */
     private fun card(title: Int?, rows: List<View>): View = LinearLayout(context).apply {

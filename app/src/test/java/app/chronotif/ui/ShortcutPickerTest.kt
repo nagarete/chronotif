@@ -69,4 +69,22 @@ class ShortcutPickerTest {
         assertEquals(LockShortcut.DO_NOT_DISTURB, Prefs.lockShortcutLeft)
         assertFalse(dialog.isShowing)
     }
+
+    // ADR 0060: a corner can run a Custom action, picked from the same sheet.
+    @Test fun aCornerOffersTheCustomActionsAndPickingOneSetsIt() {
+        val action = app.chronotif.core.CustomAction("a1", "Server status", app.chronotif.core.CustomAction.Kind.NETWORK)
+        app.chronotif.CustomActions.save(context, listOf(action))
+        try {
+            val dialog = openSheet(R.string.lock_shortcut_left)
+            val sheet = dialog.window!!.decorView
+            val texts = all(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+            assertTrue(texts.contains(context.getString(R.string.actions_heading)))
+            clickText(sheet, "Server status")
+            assertEquals(LockShortcut.ACTION, Prefs.lockShortcutLeft)
+            assertEquals("a1", Prefs.lockShortcutLeftAction)
+            assertFalse(dialog.isShowing)
+        } finally {
+            app.chronotif.CustomActions.save(context, emptyList())
+        }
+    }
 }

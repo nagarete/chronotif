@@ -626,8 +626,12 @@ object Prefs {
     /** The app a gesture set to An app opens, as [Launchables.key]; never sent anywhere. */
     fun handleActionApp(g: app.chronotif.core.HandleGesture): String? = sp.getString("handle_gesture_${g.key}_app", null)
 
-    fun setHandleAction(g: app.chronotif.core.HandleGesture, action: app.chronotif.core.HandleAction, appKey: String?) {
-        sp.edit().putString("handle_gesture_${g.key}", action.key).putString("handle_gesture_${g.key}_app", appKey).apply()
+    /** The Custom action a gesture set to one runs, by its id (ADR 0060); never sent anywhere. */
+    fun handleActionId(g: app.chronotif.core.HandleGesture): String? = sp.getString("handle_gesture_${g.key}_action", null)
+
+    fun setHandleAction(g: app.chronotif.core.HandleGesture, action: app.chronotif.core.HandleAction, appKey: String?, actionId: String? = null) {
+        sp.edit().putString("handle_gesture_${g.key}", action.key).putString("handle_gesture_${g.key}_app", appKey)
+            .putString("handle_gesture_${g.key}_action", actionId).apply()
     }
 
     /**
@@ -702,6 +706,15 @@ object Prefs {
     var lockShortcutRightApp: String?
         get() = sp.getString("lock_shortcut_right_app", null)
         set(v) = sp.edit().putString("lock_shortcut_right_app", v).apply()
+
+    /** The Custom action a slot set to one runs, by its id (ADR 0060); never sent anywhere. */
+    var lockShortcutLeftAction: String?
+        get() = sp.getString("lock_shortcut_left_action", null)
+        set(v) = sp.edit().putString("lock_shortcut_left_action", v).apply()
+
+    var lockShortcutRightAction: String?
+        get() = sp.getString("lock_shortcut_right_action", null)
+        set(v) = sp.edit().putString("lock_shortcut_right_action", v).apply()
 
     /** Whether the Chronotif QR scanner tile is in Quick Settings, as far as Android has told the tile. */
     var qrTileAdded: Boolean

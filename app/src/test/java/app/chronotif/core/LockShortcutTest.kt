@@ -27,5 +27,6 @@ class LockShortcutTest {
         assertTrue(LockShortcut.CAMERA in beside)
         assertTrue(LockShortcut.NONE in LockShortcut.choicesBeside(LockShortcut.NONE))
         assertTrue(LockShortcut.APP in LockShortcut.choicesBeside(LockShortcut.APP))
+        assertTrue("Two different Custom actions are two shortcuts", LockShortcut.ACTION in LockShortcut.choicesBeside(LockShortcut.ACTION))
     }
 }

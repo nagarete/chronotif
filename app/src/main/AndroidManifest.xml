@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Three uses: the updater (Updater.kt) reads GitHub Releases, Search's currency rates
-         (ExchangeRates.kt) read the ECB's daily rates, Wider rates and live coin prices (ADR 0052), and Usage data (UsageData.kt) sends what
-         docs/usage-data.md lists. Nothing from a notification is ever sent. -->
+    <!-- Four uses: the updater (Updater.kt) reads GitHub Releases, Search's currency rates
+         (ExchangeRates.kt) read the ECB's daily rates, Wider rates and live coin prices (ADR 0052), Usage data (UsageData.kt) sends what
+         docs/usage-data.md lists, and a Custom action (ADR 0060) sends the request the user set up when they pick it.
+         Nothing from a notification is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 16 requires it for the update jobs' network constraints; the updater also reads whether the network is metered. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -63,6 +64,55 @@
         <activity
             android:name=".ui.TutorialActivity"
             android:exported="false" />
+
+        <!-- Settings → Actions → one Custom action (ADR 0060). -->
+        <activity
+            android:name=".ui.ActionEditorActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Chronotif in Android's Share menu (ADR 0062): the sheet of Custom actions that take what
+             was shared. The aliases are what the Share menu lists; both start off, and ShareTargets
+             turns each on only while an action takes text, or a file. -->
+        <activity
+            android:name=".ui.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.share"
+            android:theme="@style/Theme.Chronotif.Panel" />
+
+        <activity-alias
+            android:name=".ui.ShareText"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/share_label"
+            android:targetActivity=".ui.ShareActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Files only: text/plain stays with ShareText, so Chronotif is listed once for a link. -->
+        <activity-alias
+            android:name=".ui.ShareFile"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/share_label"
+            android:targetActivity=".ui.ShareActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Settings → Lock screen → Fit to your fingerprint sensor. -->
         <activity
