@@ -58,6 +58,7 @@ class ShortcutPickerTest {
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_flashlight)))
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_dnd)))
         assertFalse("Camera is in the other corner", texts.contains(context.getString(R.string.lock_shortcut_camera)))
+        assertTrue("Video mode is a choice of its own", texts.contains(context.getString(R.string.lock_shortcut_camera_video)))
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_apps)))
         assertTrue(all(sheet).any { it is android.widget.EditText })
     }

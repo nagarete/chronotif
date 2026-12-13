@@ -2459,6 +2459,39 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun theVideoCameraShortcutAsksToUnlockThenOpensTheCameraInVideoMode() {
+        val video = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "example.camera"
+                name = "example.camera.Video"
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "example.camera" }
+            }
+        }
+        shadowOf(context.packageManager).addResolveInfoForIntent(
+            android.content.Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA), video)
+        Prefs.lockShortcutRight = app.chronotif.core.LockShortcut.CAMERA_VIDEO
+        withLockView { activity ->
+            activity.shortcut(R.string.lock_shortcut_camera_video)!!.performLongClick()
+            assertNull("Android has no secure video mode, so nothing opens before the unlock", shadowOf(activity).nextStartedActivity)
+            unlockSucceeds()
+            val started = shadowOf(activity).nextStartedActivity
+            assertEquals(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA, started.action)
+            assertEquals("example.camera.Video", started.component?.className)
+        }
+    }
+
+    @Test
+    fun aCameraWithoutVideoModeOpensInPhotoModeAndSaysSo() {
+        Prefs.lockShortcutRight = app.chronotif.core.LockShortcut.CAMERA_VIDEO
+        withLockView { activity ->
+            activity.shortcut(R.string.lock_shortcut_camera_video)!!.performLongClick()
+            unlockSucceeds()
+            assertEquals(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, shadowOf(activity).nextStartedActivity.action)
+            assertEquals(context.getString(R.string.camera_no_video), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
     fun aShortcutSetToNoneLeavesItsCornerEmpty() {
         Prefs.lockShortcutLeft = app.chronotif.core.LockShortcut.NONE
         Prefs.lockShortcutRight = app.chronotif.core.LockShortcut.DO_NOT_DISTURB

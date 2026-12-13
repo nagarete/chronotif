@@ -374,6 +374,7 @@ internal class ShortcutPicker(
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.FLASHLIGHT -> R.drawable.ic_flashlight
             HandleAction.CAMERA -> R.drawable.ic_camera
+            HandleAction.CAMERA_VIDEO -> R.drawable.ic_videocam
             HandleAction.QR_SCANNER -> R.drawable.ic_qr
             HandleAction.DO_NOT_DISTURB -> R.drawable.ic_dnd
         }

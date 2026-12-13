@@ -20,7 +20,8 @@
       "Fixed the panel sometimes showing before the screen behind it had blurred. It now waits for the blur, then slides in over it, when opened from the edge handle, the tile or a tap, and on a status-bar swipe with Instant blur on.",
       "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
       "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live price or currency-api's daily rate, whichever is newer. Each answer names its source and date or time.",
-      "Settings' option buttons, such as Priority time limit and Animation speed, now all have the same rounded shape. The one you pick changes colour instead of changing shape and showing a check."
+      "Settings' option buttons, such as Priority time limit and Animation speed, now all have the same rounded shape. The one you pick changes colour instead of changing shape and showing a check.",
+      "The camera now comes in two: Photo camera and Video camera, for an edge-handle gesture or a lock-screen corner. Video camera opens straight into video mode. On the lock screen it asks you to unlock first, since Android has no way to open video mode over the lock screen. Your Camera choices are now Photo camera and work as before."
     ]
   },
   "stable": [

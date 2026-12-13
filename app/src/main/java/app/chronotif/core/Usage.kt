@@ -57,6 +57,7 @@ object Usage {
         /** Lock-screen shortcuts used, by what they're set to; never which app. */
         SHORTCUT_FLASHLIGHT("shortcut_flashlight"),
         SHORTCUT_CAMERA("shortcut_camera"),
+        SHORTCUT_CAMERA_VIDEO("shortcut_camera_video"),
         SHORTCUT_QR("shortcut_qr"),
         SHORTCUT_DND("shortcut_dnd"),
         SHORTCUT_APP("shortcut_app"),
