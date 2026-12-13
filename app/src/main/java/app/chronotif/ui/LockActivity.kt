@@ -103,15 +103,14 @@ class LockActivity : Activity(), NotifList.Host {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         val date = TextClock(this).apply {
-            format12Hour = "EEEE, d MMMM"
-            format24Hour = "EEEE, d MMMM"
+            format12Hour = Clocks.lockDatePattern()
+            format24Hour = format12Hour
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTextColor(pal.onScrim)
             setShadowLayer(dp(6).toFloat(), 0f, 0f, 0x40000000)
         }
         val clock = TextClock(this).apply {
-            format12Hour = "h:mm"
-            format24Hour = "H:mm"
+            Clocks.face(this)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, Prefs.lockClockSize.toFloat())
             setTextColor(pal.onScrim)
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false)

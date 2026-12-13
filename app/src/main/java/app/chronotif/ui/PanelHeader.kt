@@ -30,10 +30,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The panel header: a clock and the date, set up by the header settings. Android decides what
- * they say (12/24h, the locale's date order); the settings decide what shows, where and how big
- * (ADR 0005). Tapping the clock opens the alarms, the date opens the calendar and the gear opens
- * Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
+ * The panel header: a clock and the date, set up by the header settings. The locale decides how
+ * the date reads, and 12/24h follows Android unless Time format picks one (ADR 0057); the
+ * settings decide what shows, where and how big (ADR 0005). Tapping the clock opens the alarms,
+ * the date opens the calendar and the gear opens Android's Settings, as in the stock shade. The rest of the header isn't a tap target, so a tap there still closes the panel.
  * With the clock, the date and the gear all off, the header is gone and the cards start at the top (ADR 0044).
  */
 internal object PanelHeader {
@@ -62,7 +62,7 @@ internal object PanelHeader {
         val date = if (!Prefs.headerDate) null else date(ctx).apply {
             tapTarget(host, R.string.header_open_calendar) { listOf(calendarIntent(System.currentTimeMillis())) }
         }
-        val clock = if (!Prefs.headerClock) null else clock(ctx, Prefs.headerClockSize.toFloat()).apply {
+        val clock = if (!Prefs.headerClock) null else FitClock(ctx, Prefs.headerClockSize.toFloat()).apply {
             tapTarget(host, R.string.header_open_alarms) { alarmsIntents(ctx) }
         }
         when {
@@ -97,20 +97,8 @@ internal object PanelHeader {
 
     fun datePattern(locale: Locale = Locale.getDefault()): String = DateFormat.getBestDateTimePattern(
         locale,
-        HeaderDate.skeleton(Prefs.headerWeekday, Prefs.headerYear, Prefs.headerShortNames),
+        HeaderDate.skeleton(Prefs.headerWeekday, Prefs.headerYear, Prefs.headerShortWeekday, Prefs.headerShortMonth),
     )
-
-    /** Same face as the lock-screen clock; [TextClock] picks 12 or 24h from Android's setting. */
-    private fun clock(ctx: Context, sp: Float) = TextClock(ctx).apply {
-        format12Hour = "h:mm"
-        format24Hour = "H:mm"
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        setTextColor(Palette(ctx).onScrim)
-        typeface = Typeface.create(Typeface.DEFAULT, 500, false)
-        includeFontPadding = false
-        maxLines = 1
-        setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
-    }
 
     /** The gear, white on the scrim like the clock. */
     private fun settings(ctx: Context) = ImageView(ctx).apply {
@@ -163,6 +151,61 @@ internal object PanelHeader {
                 )
             }
         }
+    }
+}
+
+/**
+ * The header's clock: the lock-screen clock's face at [sp], 12 or 24h as [Clocks.face] sets it.
+ * A size that doesn't fit the header's width (112 sp on a phone, a large system font) shrinks
+ * to fit instead of being cut off. It fits the widest time the face can show, not the one
+ * showing, so the size and the header's height hold still as the minutes turn over.
+ */
+@SuppressLint("ViewConstructor")
+internal class FitClock(context: Context, sp: Float) : TextClock(context) {
+    private val full = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+    private val probe = android.text.TextPaint()
+    private var fitting = false
+
+    init {
+        Clocks.face(this)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, full)
+        setTextColor(Palette(context).onScrim)
+        typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+        includeFontPadding = false
+        maxLines = 1
+        setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
+    }
+
+    /** The face's widest time: a two-digit hour in either format, in the locale's own digits. */
+    private fun widest(): CharSequence {
+        val format = if (is24HourModeEnabled) format24Hour else format12Hour
+        val at = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 22); set(java.util.Calendar.MINUTE, 58) }
+        return DateFormat.format(format ?: "H:mm", at)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var size = full
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val room = MeasureSpec.getSize(widthMeasureSpec) - totalPaddingLeft - totalPaddingRight
+            val sample = widest()
+            probe.set(paint)
+            probe.textSize = full
+            val wanted = probe.measureText(sample, 0, sample.length)
+            // A pixel short of the room: TextView rounds the width up, and a line one pixel too wide is cut.
+            if (wanted > room && room > 1) size = full * (room - 1) / wanted
+        }
+        if (kotlin.math.abs(textSize - size) > 0.5f) {
+            // setTextSize asks for a layout, but this is the measure it would ask for: the
+            // super call below lays the text out again at the new size, so no second pass runs.
+            fitting = true
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            fitting = false
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun requestLayout() {
+        if (!fitting) super.requestLayout()
     }
 }
 

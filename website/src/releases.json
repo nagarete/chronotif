@@ -21,7 +21,11 @@
       "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
       "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live price or currency-api's daily rate, whichever is newer. Each answer names its source and date or time.",
       "Settings' option buttons, such as Priority time limit and Animation speed, now all have the same rounded shape. The one you pick changes colour instead of changing shape and showing a check.",
-      "The camera now comes in two: Photo camera and Video camera, for an edge-handle gesture or a lock-screen corner. Video camera opens straight into video mode. On the lock screen it asks you to unlock first, since Android has no way to open video mode over the lock screen. Your Camera choices are now Photo camera and work as before."
+      "The camera now comes in two: Photo camera and Video camera, for an edge-handle gesture or a lock-screen corner. Video camera opens straight into video mode. On the lock screen it asks you to unlock first, since Android has no way to open video mode over the lock screen. Your Camera choices are now Photo camera and work as before.",
+      "The panel clock can now be much bigger, up to 112 under Settings → Panel → Header → Clock size, handy on a tablet. On a phone a clock too wide for the screen shrinks to fit instead of being cut off.",
+      "A new Time format choice under Settings → Panel → Header shows Chronotif's clocks in 12-hour or 24-hour time without changing your phone's setting. It covers the panel and lock-screen clocks and the times in Search and Snooze. System, the default, keeps following your phone.",
+      "Short names in the panel's date is now two switches, Short weekday and Short month, so you can have Sat, 13 December or Saturday, 13 Dec. If you had Short names on, both stay on.",
+      "The date on the lock screen now follows your language's order, so in US English it reads Sunday, December 13 instead of Sunday, 13 December."
     ]
   },
   "stable": [

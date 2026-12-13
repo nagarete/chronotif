@@ -714,14 +714,15 @@ object Prefs {
         get() = sp.getFloat("fingerprint_top", 0f)
         set(v) = sp.edit().putFloat("fingerprint_top", v).apply()
 
-    // --- Panel header. Android decides what the time and date say; these choose what shows,
-    // where and how big (ADR 0005).
+    // --- Panel header. These choose what shows, where and how big (ADR 0005); the locale decides
+    // how the date reads, and Time format may choose 12 or 24 hours (ADR 0057).
 
     const val DATE_ALIGN_TOP = 0
     const val DATE_ALIGN_CENTER = 1
     const val DATE_ALIGN_BOTTOM = 2
     const val CLOCK_SIZE_MIN = 32
-    const val CLOCK_SIZE_MAX = 64
+    // Room for a tablet's header; a phone's narrower header shrinks a clock that doesn't fit (ADR 0057).
+    const val CLOCK_SIZE_MAX = 112
 
     var headerClock: Boolean
         get() = sp.getBoolean("header_clock", true)
@@ -755,9 +756,19 @@ object Prefs {
         get() = sp.getBoolean("header_year", false)
         set(v) = sp.edit().putBoolean("header_year", v).apply()
 
-    var headerShortNames: Boolean
-        get() = sp.getBoolean("header_short_names", false)
-        set(v) = sp.edit().putBoolean("header_short_names", v).apply()
+    // Each falls back to the one Short names switch they replaced, so an install that had it on keeps its date (ADR 0057).
+    var headerShortWeekday: Boolean
+        get() = sp.getBoolean("header_short_weekday", sp.getBoolean("header_short_names", false))
+        set(v) = sp.edit().putBoolean("header_short_weekday", v).apply()
+
+    var headerShortMonth: Boolean
+        get() = sp.getBoolean("header_short_month", sp.getBoolean("header_short_names", false))
+        set(v) = sp.edit().putBoolean("header_short_month", v).apply()
+
+    /** 12 or 24 hours for every clock and time of day Chronotif shows, or Android's setting (ADR 0057). */
+    var timeFormat: app.chronotif.core.TimeFormat
+        get() = app.chronotif.core.TimeFormat.of(sp.getInt("time_format", 0))
+        set(v) = sp.edit().putInt("time_format", v.ordinal).apply()
 
     /** A gear at the header's end that opens Android's Settings. */
     var headerSettings: Boolean

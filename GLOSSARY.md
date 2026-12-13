@@ -91,6 +91,10 @@ _Avoid_: Double-tap to lock (the phone is already locked), screen off
 The date and the time together at the top of the lock-screen view. *Show time* and *Show date* in *Settings → Lock screen → Clock* hide either or both (ADR 0046); with both hidden the Clock face takes no room and the list starts under the status bar.
 _Avoid_: Clock widget, lock clock
 
+**Time format**:
+Whether Chronotif's clocks and times of day use 12 or 24 hours: System (Android's setting, the default), 12-hour or 24-hour, set in *Settings → Panel → Header* (ADR 0057). It covers the Panel and lock-screen clocks, Search and Snooze, not the status bar or other apps.
+_Avoid_: Clock format, hour format, 24-hour switch
+
 **Clock position**:
 How far down the lock-screen view's Clock face rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock rises to clear the Pile, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
 _Avoid_: Clock style, clock layout

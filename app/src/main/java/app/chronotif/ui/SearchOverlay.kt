@@ -445,7 +445,7 @@ class SearchOverlay private constructor(
             }
             is Answer.Time -> {
                 val now = java.time.ZonedDateTime.now(a.place.zone)
-                val time = android.text.format.DateFormat.getTimeFormat(context).apply {
+                val time = Clocks.timeFormat(context).apply {
                     timeZone = java.util.TimeZone.getTimeZone(a.place.zone)
                 }.format(java.util.Date())
                 val day = now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, numbers.locale)
@@ -535,7 +535,7 @@ class SearchOverlay private constructor(
         }
         val result = Money.convertLive(q.amount, q.from, to, live, fiat) ?: return null
         val (toFewest, toMost) = Money.decimals(to, result)
-        val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(live.at!!.toEpochMilli()))
+        val time = Clocks.timeFormat(context).format(java.util.Date(live.at!!.toEpochMilli()))
         val note = if (fiatSource == null || fiat == null) context.getString(R.string.search_currency_note_live, time)
         else context.getString(R.string.search_currency_note_live_with, time, dailyNote(fiatSource, fiat))
         return resultCard(amount, numbers.money(result, toMost, toFewest) + " " + to, note) {
@@ -691,7 +691,7 @@ class SearchOverlay private constructor(
             set(java.util.Calendar.HOUR_OF_DAY, a.hour)
             set(java.util.Calendar.MINUTE, a.minute)
         }
-        return android.text.format.DateFormat.getTimeFormat(context).format(at.time)
+        return Clocks.timeFormat(context).format(at.time)
     }
 
     private fun duration(seconds: Int): String {
@@ -1003,6 +1003,8 @@ class SearchOverlay private constructor(
         val flags = android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or
             android.text.format.DateUtils.FORMAT_ABBREV_ALL or
             (if (e.allDay) 0 else android.text.format.DateUtils.FORMAT_SHOW_TIME) or
+            // Stated, not left to Android's setting, so an event's time reads like the clocks (ADR 0057).
+            (if (Clocks.is24(context)) android.text.format.DateUtils.FORMAT_24HOUR else android.text.format.DateUtils.FORMAT_12HOUR) or
             (if (sameYear(e.begin)) 0 else android.text.format.DateUtils.FORMAT_SHOW_YEAR)
         // All-day events are stored at midnight UTC.
         val time = android.text.format.DateUtils.formatDateRange(

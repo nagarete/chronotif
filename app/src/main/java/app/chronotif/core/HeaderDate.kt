@@ -9,12 +9,13 @@ package app.chronotif.core
 object HeaderDate {
     /**
      * The skeleton for the chosen parts, for `DateFormat.getBestDateTimePattern`. The day and
-     * month always show when the date does: a date without its month is ambiguous.
+     * month always show when the date does: a date without its month is ambiguous. The weekday
+     * and the month are shortened separately (ADR 0057).
      */
-    fun skeleton(weekday: Boolean, year: Boolean, shortNames: Boolean): String = buildString {
-        if (weekday) append(if (shortNames) "EEE" else "EEEE")
+    fun skeleton(weekday: Boolean, year: Boolean, shortWeekday: Boolean, shortMonth: Boolean): String = buildString {
+        if (weekday) append(if (shortWeekday) "EEE" else "EEEE")
         append("d")
-        append(if (shortNames) "MMM" else "MMMM")
+        append(if (shortMonth) "MMM" else "MMMM")
         if (year) append("y")
     }
 }
