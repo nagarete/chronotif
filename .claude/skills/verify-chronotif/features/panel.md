@@ -12,6 +12,7 @@ The Panel lists notifications newest first. Cards that arrived since the user la
 - `panel-stack-chats` *(Settings → Panel → General → "Stack chats from different people")*: off, one-message chats from different people (`emu.sh chat` with different conversation names) stay separate cards in Earlier; other Shell cards still stack.
 - `panel-clear` clears a section with its `Clear` chip.
 - `panel-header` shows the clock, date and gear at the top, each with a switch under Settings → Panel → Header; with all three off the header is gone.
+- `panel-blur-first` shows the Backdrop's blur before the Panel's header and cards, which then slide in over it (ADR 0059).
 - `panel-empty` *(no step yet)* shows "No notifications" and "You're all caught up." with nothing posted.
 
 ## How to get to it (user POV)
@@ -34,6 +35,7 @@ Preconditions:
 - **New over Earlier.** With the Panel open, run `emu.sh post coffee "Your order is ready" "Coffee"`. The header group reads `"NEW 1, EARLIER"`, Coffee sits above Parcel and Maya. Save `03-arrival`.
 - **Handle entry.** Run `$AD back --settle`, `$AD home`, then `$AD swipe 1050 520 1050 900` (the handle's frame, see `edge-handle.md`). The Panel opens over the launcher under `"EARLIER"`: Coffee and Parcel, both from Shell and minutes apart, join one App stack (`"Coffee, now, …"` with a `"2"` count badge and a `"1 more"` chip), and Maya's Conversation stays its own stack. Save `04-handle`.
 - **Clear.** Run `$AD press 'text="Clear"'`. Only the header and the `"2 running"` pill stay, and `adb -s <serial> shell cmd notification list` no longer lists `com.android.shell`. Save `05-cleared`.
+- **Blur first.** The AVD renders window blur. Over the launcher (Android Settings hides other apps' overlays, so the Panel never shows over it), record the open while the events log runs: `adb -s <serial> logcat -b all -c`, `adb -s <serial> shell screenrecord --bit-rate 20000000 --size 540x1168 /sdcard/rec.mp4 &`, then `adb -s <serial> shell am start -n app.chronotif.debug/app.chronotif.ui.OpenPanelActivity`. Stop the recording with `pkill -INT screenrecord`, pull it, and split it with `ffmpeg -i rec.mp4 -fps_mode passthrough f%04d.png`. Every frame that shows the clock or a card shows the screen behind already blurred. In `adb -s <serial> logcat -b all -v monotonic -d | grep -E 'wm_dim|reportDraw|panel '`, `panel cards shown` comes after `wm_dim_animate` (the blur), and the animate line's dim is `0.000000`. Open it once before recording: the first open after an install is slow on the AVD. Save the frames as `08-blur-first`.
 - **Header.** In Settings → Panel, press the `"Header"` Tab chip, then the switch row `"Date"`. Weekday, year, short names and Date position leave the page. Open the Panel: the clock and the `"Open settings"` gear show, no date. Save `06-no-date`. Back in Header, turn off `"Clock"` and `"Settings button"`, and open the Panel: the first card sits right under the status bar. Save `07-no-header`. Turn the three back on.
 
 ## Gotchas
