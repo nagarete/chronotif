@@ -99,7 +99,23 @@ class ShareActivity : Activity() {
             }
         }
         setContentView(root)
-        CustomActions.load(this) { all -> fill(all) }
+        // The Tutorial's Actions part shares a sample link to its sample actions (ADR 0066).
+        val samples = app.chronotif.Tutorial.sampleActions(this)
+        practice = samples != null
+        if (samples != null) fill(samples) else CustomActions.load(this) { all -> fill(all) }
+    }
+
+    /** Opened by the Tutorial with its sample actions. */
+    private var practice = false
+
+    override fun onStart() {
+        super.onStart()
+        if (practice) app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SHARE, true)
+    }
+
+    override fun onStop() {
+        if (practice) app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SHARE, false)
+        super.onStop()
     }
 
     private fun readShare(i: Intent) {
@@ -149,16 +165,19 @@ class ShareActivity : Activity() {
         result.visibility = View.VISIBLE
         result.setTextColor(c.textSecondary)
         result.text = getString(R.string.action_running, a.name)
+        if (app.chronotif.Tutorial.runSample(this, a, text, shared = true, ::ran)) return
         UsageData.count(Usage.Count.CUSTOM_ACTION_SHARE)
-        CustomActions.run(this, a, text, file) { ran ->
-            running = false
-            when (ran) {
-                CustomActions.Ran.Opened -> finish()
-                is CustomActions.Ran.Answer -> {
-                    if (isFinishing || isDestroyed) return@run
-                    result.setTextColor(if (ran.ok) c.text else c.error)
-                    result.text = getString(R.string.action_answer, ran.title, ran.text)
-                }
+        CustomActions.run(this, a, text, file, ::ran)
+    }
+
+    private fun ran(ran: CustomActions.Ran) {
+        running = false
+        when (ran) {
+            CustomActions.Ran.Opened -> finish()
+            is CustomActions.Ran.Answer -> {
+                if (isFinishing || isDestroyed) return
+                result.setTextColor(if (ran.ok) c.text else c.error)
+                result.text = getString(R.string.action_answer, ran.title, ran.text)
             }
         }
     }

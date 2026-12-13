@@ -280,7 +280,7 @@ The plain-language account of what a Stable changed for the people using it, plu
 _Avoid_: Changelog, What's Changed (GitHub's generated list of pull requests)
 
 **Tutorial**:
-A hands-on run through Chronotif in the real Panel, with its own place in Settings above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications are hidden, nothing reaches Android or another app, and nothing counts as a check.
+A hands-on run through Chronotif in the real Panel, with its own place in Settings above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications and Custom actions are hidden behind samples, nothing is sent anywhere, and nothing counts as a check; a setting a step asks you to change, such as the handle's place or a Lock setup, changes for real.
 _Avoid_: Tour, Onboarding, Demo (demo mode is the debug build's setup for recording the promo video)
 
 **What's new**:

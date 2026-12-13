@@ -32,6 +32,7 @@ import app.chronotif.Contact
 import app.chronotif.CustomActions
 import app.chronotif.ClockActions
 import app.chronotif.Dictionary
+import app.chronotif.Tutorial
 import app.chronotif.ExchangeRates
 import app.chronotif.Files
 import app.chronotif.FoundFile
@@ -314,7 +315,10 @@ class SearchOverlay private constructor(
             if (tab != null && shown != null) refreshWhenShown()
         }
         loadApps()
-        CustomActions.load(context) { list ->
+        // The Tutorial's Actions part offers its sample actions in place of the library (ADR 0066).
+        val samples = Tutorial.sampleActions(context)
+        if (samples != null) actions = samples
+        else CustomActions.load(context) { list ->
             actions = list.filter { it.complete }
             if (actions.isNotEmpty()) refreshWhenShown()
         }
@@ -432,6 +436,7 @@ class SearchOverlay private constructor(
             card?.let {
                 results.addView(it, cardLp())
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
+                if (a is Answer.Define) app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.DEFINE_SHOWN)
             }
         }
         if (!liveWanted) ExchangeRates.cancelLive(ratesArrived)
@@ -451,7 +456,10 @@ class SearchOverlay private constructor(
         }
         // A number no contact has can still be called or messaged.
         val typed = TypedNumber.of(query)
-        if (typed != null && people.isEmpty()) results.addView(card(null, listOf(numberRow(typed))), cardLp())
+        if (typed != null && people.isEmpty()) {
+            results.addView(card(null, listOf(numberRow(typed))), cardLp())
+            app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.NUMBER_SHOWN)
+        }
         if (found.pages.isNotEmpty()) results.addView(card(R.string.search_settings, found.pages.map(::settingsRow)), cardLp())
         if (found.events.isNotEmpty()) results.addView(card(R.string.search_calendar, found.events.map(::eventRow)), cardLp())
         val files = found.files
@@ -555,7 +563,10 @@ class SearchOverlay private constructor(
             return
         }
         hideKeyboard()
-        if (app.chronotif.Tutorial.holdsLaunch(context, a.name)) return
+        val sample = app.chronotif.Tutorial.runSample(context, a, hit.input, shared = false) { ran ->
+            if (ran is CustomActions.Ran.Answer) showActionAnswer(ran.title, ran.text, ran.ok)
+        }
+        if (sample || app.chronotif.Tutorial.holdsLaunch(context, a.name)) return
         host.guarded {
             app.chronotif.UsageData.count(Usage.Count.CUSTOM_ACTION_SEARCH)
             showActionAnswer(a.name, context.getString(R.string.action_running_short), ok = true)
@@ -871,7 +882,7 @@ class SearchOverlay private constructor(
     /** Sets [command] in the clock app and closes Search, saying what was set; the Tutorial only says what would be. */
     private fun setClock(command: ClockCommand) {
         hideKeyboard()
-        if (app.chronotif.Tutorial.holdsLaunch(context, context.getString(R.string.tutorial_clock))) return
+        if (app.chronotif.Tutorial.holdsLaunch(context, context.getString(R.string.tutorial_clock), app.chronotif.TutorialSource.Event.CLOCK_SET)) return
         if (!ClockActions.set(host.context, command)) {
             android.widget.Toast.makeText(context, R.string.search_clock_none, android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -1204,7 +1215,7 @@ class SearchOverlay private constructor(
     private val contactApp get() = context.getString(R.string.tutorial_contacts_app)
 
     /**
-     * Everything Search opens goes through here. In the Search part of the Tutorial nothing opens:
+     * Everything Search opens goes through here. In the Edge handle, Search and Actions parts of the Tutorial nothing opens:
      * Search says what would have ([what]) instead. [kind] is what Usage data counts: which sort of
      * result was opened, never which one.
      */

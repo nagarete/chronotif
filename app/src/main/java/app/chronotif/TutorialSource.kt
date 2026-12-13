@@ -26,6 +26,14 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
          * double tap slept, a Lock-screen shortcut held, a mode picked.
          */
         PILE_FOLDED, PILE_TAPPED, UNLOCK_ASKED, SLEPT, SHORTCUT_HELD, LOCK_MODE_PICKED,
+        /** On the stand-in: the Lock setups switcher opened. */
+        SWITCHER_OPENED,
+        /** An edge-handle gesture used, or the handle moved. */
+        HANDLE_GESTURE, HANDLE_MOVED,
+        /** In Search: a timer or alarm asked for, a Definition shown, a typed number's rows shown. */
+        CLOCK_SET, DEFINE_SHOWN, NUMBER_SHOWN,
+        /** A sample action run: the check from Search, the request from Search, either from the Share sheet. */
+        SAMPLE_CHECKED, SAMPLE_SENT, SAMPLE_SHARED,
     }
 
     private val entries = initial.toMutableList()

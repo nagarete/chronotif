@@ -24,7 +24,9 @@
 
     <section name="TUTORIAL" keywords="@string/settings_keywords_setup_tutorial">
         <setting title="@string/tutorial_notifications" summary="@string/tutorial_notifications_desc" />
+        <setting title="@string/tutorial_handle" summary="@string/tutorial_handle_desc" />
         <setting title="@string/tutorial_search" summary="@string/tutorial_search_desc" />
+        <setting title="@string/tutorial_actions" summary="@string/tutorial_actions_desc" />
         <setting title="@string/tutorial_lock" summary="@string/tutorial_lock_desc" />
     </section>
 

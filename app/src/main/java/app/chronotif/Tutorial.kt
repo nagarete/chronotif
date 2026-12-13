@@ -7,9 +7,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import app.chronotif.TutorialSource.Event
+import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
+import app.chronotif.core.LockShortcut
 import app.chronotif.ui.Panel
+import app.chronotif.ui.ShortcutPicker
 
 /**
  * A hands-on run through Chronotif in the real Panel, with [Samples] in place of the phone's
@@ -19,25 +22,34 @@ import app.chronotif.ui.Panel
  * A run lives only in memory: it ends once the tutorial screen, the Panel and Search are all
  * gone, or Android stops Chronotif, and the real Panel is back at once. Only the step reached
  * is saved, so the part continues there next time.
+ *
+ * A part keeps the user's notifications and Custom actions untouched and sends nothing anywhere;
+ * a setting a step asks them to change, such as the handle's place or a Lock setup, changes for
+ * real (ADR 0066).
  */
 object Tutorial {
 
     enum class Part(val title: Int, val desc: Int) {
         NOTIFICATIONS(R.string.tutorial_notifications, R.string.tutorial_notifications_desc),
+        HANDLE(R.string.tutorial_handle, R.string.tutorial_handle_desc),
         SEARCH(R.string.tutorial_search, R.string.tutorial_search_desc),
+        ACTIONS(R.string.tutorial_actions, R.string.tutorial_actions_desc),
         LOCK_SCREEN(R.string.tutorial_lock, R.string.tutorial_lock_desc),
     }
 
     /**
      * One step: what to try, and the moment it counts as tried, by an [Event] or, for what the
-     * user does outside Chronotif (placing a widget), by how things stand when they're back.
+     * user does outside Chronotif (placing a widget, a change in Settings), by how things stand
+     * when they're back. [baseline] is how things stood when the step began, handed to [triedNow]
+     * so a step can count a change rather than a state.
      */
     class Step(
         val title: Int,
         val body: (Context) -> CharSequence,
         val tried: (Run, Event) -> Boolean = { _, _ -> false },
-        val triedNow: ((Context) -> Boolean)? = null,
+        val triedNow: ((Context, Any?) -> Boolean)? = null,
         val extras: List<Extra> = emptyList(),
+        val baseline: ((Context) -> Any?)? = null,
     )
 
     /**
@@ -66,6 +78,8 @@ object Tutorial {
         internal var mayaWroteAgain = false
         /** The steps' fresh Parcelly and Daybook cards have arrived. */
         internal var arrived = HashSet<Int>()
+        /** The Handle gestures used in the Edge handle part's first step. */
+        internal val gestures = HashSet<HandleGesture>()
         val steps get() = steps(part)
     }
 
@@ -76,7 +90,7 @@ object Tutorial {
     val source: CardSource? get() = run?.source
 
     /** Where a run is being followed. Once none of them is up, the run ends. */
-    enum class Surface { SCREEN, PANEL, SEARCH, LOCK }
+    enum class Surface { SCREEN, PANEL, SEARCH, LOCK, SHARE }
 
     private val shown = HashSet<Surface>()
 
@@ -103,7 +117,9 @@ object Tutorial {
 
     fun steps(part: Part): List<Step> = when (part) {
         Part.NOTIFICATIONS -> notificationSteps
+        Part.HANDLE -> handleSteps
         Part.SEARCH -> searchSteps
+        Part.ACTIONS -> actionSteps
         Part.LOCK_SCREEN -> lockSteps
     }
 
@@ -119,21 +135,88 @@ object Tutorial {
     fun recheck(context: Context) {
         val r = run ?: return
         if (r.finished || r.tried) return
-        if (r.steps[r.step].triedNow?.invoke(context) == true) {
+        if (r.steps[r.step].triedNow?.invoke(context, baseline?.second) == true) {
             r.tried = true
             changed()
         }
     }
 
     /**
-     * While the Search part runs, Search says what a tap would open instead of opening it, so the
-     * user stays in the tutorial. True when it did.
+     * While the Edge handle, Search or Actions part runs, Search says what a tap would open instead
+     * of opening it, so the user stays in the tutorial. True when it did. [event] is what the tap
+     * counts as: an app tapped, or a timer or alarm set.
      */
-    fun holdsLaunch(context: Context, what: CharSequence): Boolean {
+    fun holdsLaunch(context: Context, what: CharSequence, event: Event = Event.APP_TAPPED): Boolean {
         val r = run ?: return false
-        if (r.part != Part.SEARCH || r.finished) return false
+        if (r.part !in HOLDING || r.finished) return false
         android.widget.Toast.makeText(context, context.getString(R.string.tutorial_would_open, what), android.widget.Toast.LENGTH_SHORT).show()
-        onEvent(r, Event.APP_TAPPED)
+        onEvent(r, event)
+        return true
+    }
+
+    /** The parts where Search opens nothing; the Lock screen part's stand-in asks to unlock instead. */
+    private val HOLDING = setOf(Part.HANDLE, Part.SEARCH, Part.ACTIONS)
+
+    /**
+     * An edge-handle gesture while the Edge handle part runs (ADR 0066). It counts as tried; the
+     * Panel and Search open as usual, over the samples, and any other action only says on the
+     * Handle note what it would have done, so a Hold set to Sleep doesn't end the lesson. True
+     * when the action was held.
+     */
+    fun holdsGesture(context: Context, g: HandleGesture, note: HandleActions.Note): Boolean {
+        val r = run ?: return false
+        if (r.part != Part.HANDLE || r.finished) return false
+        val action = Prefs.handleAction(g)
+        r.gestures += g
+        onEvent(r, Event.HANDLE_GESTURE)
+        if (action == HandleAction.PANEL || action == HandleAction.SEARCH) return false
+        note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_bolt,
+            context.getString(R.string.tutorial_would_do, context.getString(ShortcutPicker.label(action))), null)
+        return true
+    }
+
+    // --- Sample actions (ADR 0066): what Search and the Share sheet offer in the Actions part.
+
+    private const val SAMPLE_ACTION = "tutorial:"
+    private const val SAMPLE_LINK = "https://youtu.be/abc123"
+
+    /** The Actions part's sample actions, in place of the library, or null outside it. */
+    fun sampleActions(context: Context): List<CustomAction>? {
+        val r = run ?: return null
+        if (r.part != Part.ACTIONS || r.finished) return null
+        return listOf(
+            // Reads the phone's own address on its network: no request.
+            CustomAction(SAMPLE_ACTION + "wifi", context.getString(R.string.tutorial_sample_wifi), CustomAction.Kind.NETWORK,
+                favourite = true, check = CustomAction.Check.LOCAL_IP),
+            CustomAction(SAMPLE_ACTION + "transcribe", context.getString(R.string.tutorial_sample_transcribe), CustomAction.Kind.REQUEST,
+                keyword = "yt", favourite = true, target = "https://transcribe.example/add", method = "POST",
+                body = "{\"url\": \"{url}\"}"),
+        )
+    }
+
+    /**
+     * Runs a sample action, or returns false for one of the user's own. The local-IP check runs
+     * for real, since it sends nothing; the request only says what it would have sent. [shared]
+     * when it came from the Share sheet.
+     */
+    fun runSample(context: Context, a: CustomAction, input: String, shared: Boolean, done: (CustomActions.Ran) -> Unit): Boolean {
+        if (!a.id.startsWith(SAMPLE_ACTION)) return false
+        val event = when {
+            shared -> Event.SAMPLE_SHARED
+            a.kind == CustomAction.Kind.NETWORK -> Event.SAMPLE_CHECKED
+            else -> Event.SAMPLE_SENT
+        }
+        if (a.kind == CustomAction.Kind.NETWORK) {
+            CustomActions.run(context, a, input) { ran ->
+                done(ran)
+                notice(event)
+            }
+        } else {
+            val host = android.net.Uri.parse(a.target).host.orEmpty()
+            done(CustomActions.Ran.Answer(a.name, context.getString(R.string.tutorial_would_send, a.method, host,
+                app.chronotif.core.Template.firstUrl(input) ?: input), ok = true))
+            notice(event)
+        }
         return true
     }
 
@@ -199,11 +282,19 @@ object Tutorial {
         changed()
     }
 
+    /**
+     * How things stood when the current step began, by the step's place. Kept across a pause, so
+     * a change made in Settings (which ends the run while it's in front) still counts on return.
+     */
+    private var baseline: Pair<String, Any?>? = null
+
     private fun enter(app: Context, r: Run) {
         r.tried = false
         r.checked = false
         r.stackOpened = false
-        Prefs.tutorialPlace = "${r.part.name}:${r.step}"
+        val place = "${r.part.name}:${r.step}"
+        Prefs.tutorialPlace = place
+        if (baseline?.first != place) baseline = place to r.steps[r.step].baseline?.invoke(app)
         if (r.part == Part.NOTIFICATIONS && r.step == NEW_AND_EARLIER && !r.mayaWroteAgain) {
             // A new message arrives while the user watches the Panel.
             main.postDelayed({
@@ -266,13 +357,21 @@ object Tutorial {
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
     }
 
-    /** Settings → Edge handle, offered by a step while no gesture does its [action]. */
-    private fun gestures(action: HandleAction) = Extra(R.string.tutorial_gestures, null, { handleGesture(action) == null }) { ctx ->
-        Prefs.settingsSection = "HANDLE"
-        Prefs.setSettingsTab("HANDLE", "handle_gestures")
+    /** Opens Settings at [section], on its Tab [tab] (a Tab's string name) when it has Tabs. */
+    private fun openSettings(ctx: Context, section: String, tab: String? = null) {
+        Prefs.settingsSection = section
+        if (tab != null) Prefs.setSettingsTab(section, tab)
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /** A button to a Settings page, offered whenever [available] says. */
+    private fun settings(label: Int, section: String, tab: String? = null, available: (Context) -> Boolean = { true }) =
+        Extra(label, null, available) { openSettings(it, section, tab) }
+
+    /** Settings → Edge handle, offered by a step while no gesture does its [action]. */
+    private fun gestures(action: HandleAction) =
+        settings(R.string.tutorial_gestures, "HANDLE", "handle_gestures") { handleGesture(action) == null }
 
     private val notificationSteps = listOf(
         Step(R.string.tutorial_open_title, { ctx ->
@@ -301,6 +400,78 @@ object Tutorial {
             { _, e -> e == Event.PANEL_CLOSED }),
     )
 
+    // --- Edge handle
+
+    /** Whether the edge handle is on screen: Chronotif on, the handle on, and drawing over apps allowed. */
+    private fun handleShown(ctx: Context) =
+        Prefs.enabled && Prefs.handleEnabled && android.provider.Settings.canDrawOverlays(ctx)
+
+    /** Every gesture's action, and the app or Custom action it keeps, to tell when one changed. */
+    private fun gestureMap(): List<Any?> = HandleGesture.entries.flatMap { g ->
+        listOf(Prefs.handleAction(g), Prefs.handleActionApp(g), Prefs.handleActionId(g))
+    }
+
+    /** What the Look and Colours Tabs change. */
+    private fun handleLook(): List<Any?> = listOf(Prefs.handleShape, Prefs.handleLook, Prefs.handleCount, Prefs.handleOpacity,
+        Prefs.handleColour, Prefs.handleNewColour, Prefs.handlePendingColour)
+
+    private val handleSteps = listOf(
+        // A gesture other than the Panel's or Search's is held while this part runs (ADR 0066).
+        Step(R.string.tutorial_handle_try_title, { ctx ->
+            if (!handleShown(ctx)) return@Step ctx.getString(R.string.tutorial_handle_off)
+            val lines = HandleGesture.entries.filter { Prefs.handleAction(it) != HandleAction.NONE }.joinToString("\n") {
+                ctx.getString(R.string.tutorial_handle_line, ctx.getString(doing(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
+            }
+            ctx.getString(R.string.tutorial_handle_try_body) + "\n\n" + lines
+        }, { r, e -> e == Event.HANDLE_GESTURE && r.gestures.size >= 2 },
+            extras = listOf(settings(R.string.tutorial_handle_settings, "HANDLE", "handle_gestures") { !handleShown(it) })),
+        Step(R.string.tutorial_handle_move_title, { it.getString(R.string.tutorial_handle_move_body) },
+            { _, e -> e == Event.HANDLE_MOVED }),
+        Step(R.string.tutorial_handle_gestures_title, { it.getString(R.string.tutorial_handle_gestures_body) },
+            triedNow = { _, before -> gestureMap() != before }, baseline = { gestureMap() },
+            extras = listOf(settings(R.string.tutorial_gestures, "HANDLE", "handle_gestures"))),
+        Step(R.string.tutorial_handle_look_title, { it.getString(R.string.tutorial_handle_look_body) },
+            triedNow = { _, before -> handleLook() != before }, baseline = { handleLook() },
+            extras = listOf(
+                settings(R.string.handle_look, "HANDLE", "handle_look"),
+                settings(R.string.handle_colours, "HANDLE", "handle_colours"),
+            )),
+    )
+
+    // --- Actions, with sample actions in place of the library (ADR 0066).
+
+    private val shareSample = Extra(R.string.tutorial_share_sample, null, { true }) { ctx ->
+        ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.ShareActivity::class.java)
+            .setAction(android.content.Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, SAMPLE_LINK)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** A gesture or a Lock-screen corner runs a Custom action. */
+    private fun actionPlaced(): Boolean =
+        HandleGesture.entries.any { Prefs.handleAction(it) == HandleAction.ACTION } ||
+            Prefs.lockShortcutLeft == LockShortcut.ACTION || Prefs.lockShortcutRight == LockShortcut.ACTION
+
+    private val actionSteps = listOf(
+        Step(R.string.tutorial_favourites_title, { it.getString(R.string.tutorial_favourites_body) },
+            { _, e -> e == Event.SAMPLE_CHECKED }),
+        Step(R.string.tutorial_keyword_title, { it.getString(R.string.tutorial_keyword_body, SAMPLE_LINK) },
+            { _, e -> e == Event.SAMPLE_SENT }),
+        Step(R.string.tutorial_share_title, { it.getString(R.string.tutorial_share_body) },
+            { _, e -> e == Event.SAMPLE_SHARED }, extras = listOf(shareSample)),
+        Step(R.string.tutorial_place_action_title, { it.getString(R.string.tutorial_place_action_body) },
+            triedNow = { _, _ -> actionPlaced() },
+            extras = listOf(
+                settings(R.string.tutorial_gestures, "HANDLE", "handle_gestures"),
+                settings(R.string.lock_shortcuts, "LOCK", "lock_shortcuts"),
+            )),
+        Step(R.string.tutorial_own_action_title, { it.getString(R.string.tutorial_own_action_body) },
+            triedNow = { ctx, before -> CustomActions.count(ctx) > (before as? Int ?: Int.MAX_VALUE) },
+            baseline = { CustomActions.count(it) },
+            extras = listOf(settings(R.string.setup_actions, "ACTIONS"))),
+    )
+
     // --- Search
 
     private val searchSteps = listOf(
@@ -310,9 +481,12 @@ object Tutorial {
                 ?: ctx.getString(R.string.tutorial_hold_none)
         }, { _, e -> e == Event.SEARCH_ELSEWHERE }, extras = listOf(gestures(HandleAction.SEARCH))),
         Step(R.string.tutorial_answer_title, { it.getString(R.string.tutorial_answer_body) }, { _, e -> e == Event.ANSWER_SHOWN }),
+        Step(R.string.tutorial_timer_title, { it.getString(R.string.tutorial_timer_body) }, { _, e -> e == Event.CLOCK_SET }),
+        Step(R.string.tutorial_define_title, { it.getString(R.string.tutorial_define_body) }, { _, e -> e == Event.DEFINE_SHOWN }),
+        Step(R.string.tutorial_number_title, { it.getString(R.string.tutorial_number_body) }, { _, e -> e == Event.NUMBER_SHOWN }),
         Step(R.string.tutorial_app_title, { it.getString(R.string.tutorial_app_body) }, { _, e -> e == Event.APP_TAPPED }),
         Step(R.string.tutorial_home_title, { it.getString(R.string.tutorial_home_body) },
-            triedNow = SearchSetup::widgetPlaced,
+            triedNow = { ctx, _ -> SearchSetup.widgetPlaced(ctx) },
             extras = listOf(
                 Extra(R.string.search_setup_widget, R.string.search_setup_widget_manual, SearchSetup::canPinWidget, act = SearchSetup::pinWidget),
                 Extra(R.string.search_setup_tile, R.string.search_setup_tile_manual, canAddTile) { SearchSetup.addTile(it) },
@@ -323,7 +497,7 @@ object Tutorial {
                 (if (SearchSetup.done(ctx, it)) "✓  " else "○  ") + ctx.getString(SearchSetup.title(it))
             }
             ctx.getString(R.string.tutorial_more_body) + "\n\n" + lines
-        }, triedNow = { ctx -> SearchSetup.left(ctx) == 0 },
+        }, triedNow = { ctx, _ -> SearchSetup.left(ctx) == 0 },
             extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
                 Prefs.settingsSection = "SEARCH"
                 Prefs.setSettingsTab("SEARCH", "settings_tab_general")
@@ -364,6 +538,13 @@ object Tutorial {
                     Prefs.lockShortcutRight != app.chronotif.core.LockShortcut.NONE) "" else "\n\n" + ctx.getString(R.string.tutorial_shortcut_none)) +
                 (if (Haptics.on(ctx)) "" else "\n\n" + ctx.getString(R.string.lock_shortcut_haptics_off_desc))
         }, { _, e -> e == Event.SHORTCUT_HELD }, extras = listOf(showLock)),
+        // The stand-in opens the real switcher, with the user's own setups (ADR 0066).
+        Step(R.string.tutorial_setups_title, { it.getString(R.string.tutorial_setups_body) },
+            { _, e -> e == Event.SWITCHER_OPENED }, extras = listOf(showLock)),
+        Step(R.string.tutorial_clock_place_title, { it.getString(R.string.tutorial_clock_place_body) },
+            triedNow = { _, before -> listOf(Prefs.lockClockPosition, Prefs.lockClockSize) != before },
+            baseline = { listOf(Prefs.lockClockPosition, Prefs.lockClockSize) },
+            extras = listOf(settings(R.string.lock_clock, "LOCK", "lock_clock"))),
         Step(R.string.tutorial_lock_mode_title, { it.getString(R.string.tutorial_lock_mode_body) },
             { _, e -> e == Event.LOCK_MODE_PICKED },
             extras = listOf(
@@ -378,7 +559,7 @@ object Tutorial {
     /** Every part shows the same samples: Search opens over them, and the lock-screen stand-in rests them as its Pile. */
     private fun samples(app: Context, part: Part, now: Long, onEvent: (Event) -> Unit): TutorialSource {
         return when (part) {
-            Part.NOTIFICATIONS, Part.SEARCH, Part.LOCK_SCREEN -> TutorialSource(listOf(
+            Part.NOTIFICATIONS, Part.HANDLE, Part.SEARCH, Part.ACTIONS, Part.LOCK_SCREEN -> TutorialSource(listOf(
                 // Checked already: Earlier.
                 Samples.entry(app, Samples.stride, 1, now - 180 * MINUTE) {
                     setContentTitle(app.getString(R.string.sample_stride_title)).setContentText(app.getString(R.string.sample_stride_text))
