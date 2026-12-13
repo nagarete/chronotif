@@ -83,7 +83,8 @@ class LockActivity : Activity(), NotifList.Host {
     /**
      * The Tutorial's stand-in, on an unlocked phone: it shows the samples and stays up, says what
      * would wait for an unlock instead of asking for one, goes black only for a moment on a double
-     * tap, and never touches the real check or the screen timeout.
+     * tap, and never touches the real check or the screen timeout. Its switcher shows the real
+     * Lock setups, and Customise opens Settings without an unlock (ADR 0066).
      */
     private val practice by lazy { intent.getBooleanExtra(EXTRA_PRACTICE, false) && Tutorial.source != null }
 
@@ -191,7 +192,7 @@ class LockActivity : Activity(), NotifList.Host {
         this.hint = hint
         column.setOnClickListener { tapped() }
         // TalkBack can't hold empty space, so the switcher is also an action on the view.
-        if (!practice) switcherAction(column)
+        switcherAction(column)
         // The Lock setup's own picture over the phone's wallpaper (ADR 0064).
         picture = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -389,6 +390,14 @@ class LockActivity : Activity(), NotifList.Host {
 
         override fun customise(id: Int) {
             if (id != LockSetups.current) use(id)
+            // The Tutorial's stand-in runs on an unlocked phone: Settings opens at once, over the tutorial screen (ADR 0066).
+            if (practice) {
+                Prefs.settingsSection = "LOCK"
+                Prefs.setSettingsTab("LOCK", "lock_setups")
+                startActivity(Intent(this@LockActivity, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
+                return
+            }
             unlock { LockSetups.openSettings(this@LockActivity) }
         }
     }
@@ -404,7 +413,7 @@ class LockActivity : Activity(), NotifList.Host {
 
             override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
                 if (action != id) return super.performAccessibilityAction(host, action, args)
-                LockSetupSwitcher.show(root, switcher)
+                openSwitcher()
                 return true
             }
         }
@@ -415,7 +424,11 @@ class LockActivity : Activity(), NotifList.Host {
         holding = true
         holdCancelled = false
         root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        LockSetupSwitcher.show(root, switcher)
+        openSwitcher()
+    }
+
+    private fun openSwitcher() {
+        if (LockSetupSwitcher.show(root, switcher) != null && practice) Tutorial.notice(TutorialSource.Event.SWITCHER_OPENED)
     }
     /** Set once [held] ran, until the touch ends. */
     private var holding = false
@@ -703,7 +716,7 @@ class LockActivity : Activity(), NotifList.Host {
                 // Holding still on empty space or the clock opens the Lock setups switcher.
                 // A held shortcut is used instead, so it doesn't count.
                 val onShortcut = onView(shortcuts.left, ev) || onView(shortcuts.right, ev)
-                if (!practice && !onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
+                if (!onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
                     main.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 tracker?.recycle()
