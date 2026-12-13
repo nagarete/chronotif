@@ -48,7 +48,9 @@ enum class HandleAction(val key: String, val system: Boolean = false) {
     HOME("home"),
     PLAY_PAUSE("play_pause"),
     FLASHLIGHT("flashlight"),
+    /** The camera in photo mode; its key predates the video one, so it stays "camera". */
     CAMERA("camera"),
+    CAMERA_VIDEO("camera_video"),
     QR_SCANNER("qr"),
     DO_NOT_DISTURB("dnd"),
     /** An app the user picked; which one is saved beside it, never sent. */
