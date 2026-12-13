@@ -96,7 +96,7 @@ How far down the lock-screen view's Clock face rests, from the top to just above
 _Avoid_: Clock style, clock layout
 
 **Lock-screen shortcut**:
-One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the camera, the QR scanner, Do Not Disturb, an app, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.
+One of two buttons in the bottom corners of Chronotif's lock-screen view, each set by the user to the flashlight, the photo camera, the video camera, the QR scanner, Do Not Disturb, an app, or nothing. Holding one uses it; a tap only says to hold. The stock lock screen's own shortcuts are a different thing and are covered while Chronotif's view shows.
 _Avoid_: Quick affordance, corner button, quick action
 
 **QR scanner**:

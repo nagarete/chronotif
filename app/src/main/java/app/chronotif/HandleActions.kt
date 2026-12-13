@@ -189,6 +189,11 @@ object HandleActions {
             HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext, note)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, note, action, R.string.handle_no_camera)
+            HandleAction.CAMERA_VIDEO -> when (Camera.openVideo(context)) {
+                Camera.Opened.YES -> Unit
+                Camera.Opened.PHOTO_INSTEAD -> say(context, note, action, R.string.handle_camera_photo_instead)
+                Camera.Opened.NO -> say(context, note, action, R.string.handle_no_camera)
+            }
             HandleAction.QR_SCANNER -> qrScanner(context, note)
             HandleAction.DO_NOT_DISTURB -> when (QuietMode.toggle(context)) {
                 QuietMode.Toggle.CHANGED -> Unit

@@ -208,6 +208,7 @@ internal class LockShortcuts(
             LockShortcut.NONE -> null
             LockShortcut.FLASHLIGHT -> R.drawable.ic_flashlight
             LockShortcut.CAMERA -> R.drawable.ic_camera
+            LockShortcut.CAMERA_VIDEO -> R.drawable.ic_videocam
             LockShortcut.QR_SCANNER -> R.drawable.ic_qr
             LockShortcut.DO_NOT_DISTURB -> R.drawable.ic_dnd
             LockShortcut.APP -> {
@@ -273,6 +274,7 @@ internal class LockShortcuts(
                 if (id == null || !Torch.set(activity, id, !torchOn)) say(R.string.lock_shortcut_no_flashlight)
             }
             LockShortcut.CAMERA -> camera()
+            LockShortcut.CAMERA_VIDEO -> unlock { video() }
             LockShortcut.QR_SCANNER ->
                 if (GoogleLens.installed(activity)) unlock { GoogleLens.open(activity) } else showLensMissing(activity, unlock)
             LockShortcut.DO_NOT_DISTURB -> when (QuietMode.toggle(activity)) {
@@ -292,6 +294,7 @@ internal class LockShortcuts(
         UsageData.count(when (kind) {
             LockShortcut.FLASHLIGHT -> Usage.Count.SHORTCUT_FLASHLIGHT
             LockShortcut.CAMERA -> Usage.Count.SHORTCUT_CAMERA
+            LockShortcut.CAMERA_VIDEO -> Usage.Count.SHORTCUT_CAMERA_VIDEO
             LockShortcut.QR_SCANNER -> Usage.Count.SHORTCUT_QR
             LockShortcut.DO_NOT_DISTURB -> Usage.Count.SHORTCUT_DND
             else -> Usage.Count.SHORTCUT_APP
@@ -303,11 +306,21 @@ internal class LockShortcuts(
         if (!app.chronotif.Camera.open(activity, locked)) say(R.string.lock_shortcut_no_camera)
     }
 
+    // Android has no secure video request, so video mode opens once the phone is unlocked (ADR 0058).
+    private fun video() {
+        when (app.chronotif.Camera.openVideo(activity)) {
+            app.chronotif.Camera.Opened.YES -> Unit
+            app.chronotif.Camera.Opened.PHOTO_INSTEAD -> say(R.string.camera_no_video)
+            app.chronotif.Camera.Opened.NO -> say(R.string.camera_none)
+        }
+    }
+
     private fun say(text: Int) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
 
     private fun practiceSays(kind: LockShortcut) = activity.getString(when (kind) {
         LockShortcut.FLASHLIGHT -> R.string.tutorial_shortcut_flashlight
         LockShortcut.CAMERA -> R.string.tutorial_shortcut_camera
+        LockShortcut.CAMERA_VIDEO -> R.string.tutorial_shortcut_camera_video
         LockShortcut.QR_SCANNER -> R.string.tutorial_shortcut_qr
         LockShortcut.DO_NOT_DISTURB -> R.string.tutorial_shortcut_dnd
         else -> R.string.tutorial_shortcut_app
@@ -352,6 +365,7 @@ internal class LockShortcuts(
             LockShortcut.NONE -> R.string.lock_shortcut_none
             LockShortcut.FLASHLIGHT -> R.string.lock_shortcut_flashlight
             LockShortcut.CAMERA -> R.string.lock_shortcut_camera
+            LockShortcut.CAMERA_VIDEO -> R.string.lock_shortcut_camera_video
             LockShortcut.QR_SCANNER -> R.string.qr_scanner
             LockShortcut.DO_NOT_DISTURB -> R.string.lock_shortcut_dnd
             LockShortcut.APP -> R.string.lock_shortcut_app

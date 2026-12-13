@@ -209,6 +209,7 @@
     <string name="tutorial_shortcut_none">Both shortcuts are set to None in Settings → Lock screen → Shortcuts.</string>
     <string name="tutorial_shortcut_flashlight">On the lock screen, this turns the flashlight on or off.</string>
     <string name="tutorial_shortcut_camera">On the lock screen, this opens the camera without unlocking.</string>
+    <string name="tutorial_shortcut_camera_video">On the lock screen, this opens the camera in video mode once you unlock.</string>
     <string name="tutorial_shortcut_qr">On the lock screen, this opens Google Lens to scan a code once you unlock.</string>
     <string name="tutorial_shortcut_dnd">On the lock screen, this turns Do Not Disturb on or off.</string>
     <string name="tutorial_shortcut_app">On the lock screen, this opens your app once you unlock.</string>
@@ -428,12 +429,13 @@
     <string name="handle_lens_didnt_open">Google Lens didn\'t open</string>
     <string name="handle_nothing_to_play">Nothing to play</string>
     <string name="handle_no_camera">No camera app found</string>
+    <string name="handle_camera_photo_instead">Your camera can\'t start in video mode, so photo opened</string>
     <string name="handle_no_flashlight">No flashlight on this phone</string>
     <string name="handle_flashlight_busy">The camera is using the flashlight</string>
     <string name="handle_no_dnd">Do Not Disturb needs notification access</string>
     <string name="handle_dnd_not_ours">Another mode keeps Do Not Disturb on. Tap for Settings</string>
     <string name="handle_app_gone">That app isn\'t installed any more</string>
-    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles power menu restart split screen multi-window flashlight camera</string>
+    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles power menu restart split screen multi-window flashlight camera photo video record</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>
@@ -710,12 +712,13 @@
     <string name="lock_clock_desc">Lower down, the clock moves up when a card, a call or a player needs the room, and goes to the top while album art shows. Changes show the next time the lock screen comes up.</string>
     <string name="lock_double_tap_desc">Double-tap empty space to turn the screen off, as on your phone\'s own lock screen. It goes black at once, and the phone sleeps a few seconds later, or at once while the status-bar swipe is on. When off, a single tap asks to unlock without the short wait for a second tap.</string>
     <string name="lock_shortcuts">Shortcuts</string>
-    <string name="lock_shortcuts_desc">Press and hold a button in a bottom corner of the lock screen to use it. The camera opens without unlocking; the QR scanner and apps ask you to unlock first.</string>
+    <string name="lock_shortcuts_desc">Press and hold a button in a bottom corner of the lock screen to use it. The photo camera opens without unlocking; the video camera, the QR scanner and apps ask you to unlock first.</string>
     <string name="lock_shortcut_left">Left</string>
     <string name="lock_shortcut_right">Right</string>
     <string name="lock_shortcut_none">None</string>
     <string name="lock_shortcut_flashlight">Flashlight</string>
-    <string name="lock_shortcut_camera">Camera</string>
+    <string name="lock_shortcut_camera">Photo camera</string>
+    <string name="lock_shortcut_camera_video">Video camera</string>
     <string name="lock_shortcut_dnd">Do Not Disturb</string>
     <string name="lock_shortcut_app">An app…</string>
     <string name="lock_shortcut_app_missing">App not installed</string>
@@ -728,6 +731,8 @@
     <string name="lock_shortcut_haptics_open">Open</string>
     <string name="lock_shortcut_no_flashlight">The flashlight can\'t turn on while the camera is in use.</string>
     <string name="lock_shortcut_no_camera">No camera app opens over the lock screen.</string>
+    <string name="camera_none">No camera app opens.</string>
+    <string name="camera_no_video">Your camera app can\'t be opened in video mode, so it opened in photo mode.</string>
     <string name="lock_shortcut_no_dnd">Do Not Disturb needs Chronotif\'s notification access.</string>
     <string name="lock_shortcut_dnd_not_ours">Another mode is keeping Do Not Disturb on. Turn it off in Settings.</string>
     <string name="lock_shortcut_app_gone">That app isn\'t installed any more. Pick another in Settings → Lock screen.</string>
