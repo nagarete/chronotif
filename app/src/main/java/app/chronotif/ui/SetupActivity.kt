@@ -1098,7 +1098,6 @@ class SetupActivity : Activity() {
             }.also { if (glass) unavailable(it) }
             accentRow(preview)
         }
-        footnote(getString(R.string.appearance_lock_note))
     }
 
     /**
@@ -1202,7 +1201,6 @@ class SetupActivity : Activity() {
         group(R.string.handle_gestures) {
             app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
         }
-        footnote(getString(R.string.handle_gestures_desc))
     }
 
     private fun handleLook() {
@@ -1267,7 +1265,6 @@ class SetupActivity : Activity() {
                 applyHandle()
             }
         }
-        footnote(getString(R.string.handle_pending_desc))
     }
 
     private fun handlePlacement() {
@@ -1437,7 +1434,6 @@ class SetupActivity : Activity() {
                 addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickLockPicture() }, Ui.lp(-2))
             })
         }
-        footnote(getString(R.string.lock_setups_hold))
     }
 
     private fun pickLockPicture() {
@@ -1497,7 +1493,6 @@ class SetupActivity : Activity() {
                 Prefs.lockClockSize = LockClock.SIZE_MIN + it
                 preview.refresh()
             }
-            item(null, getString(R.string.lock_clock_desc))
         }
         group(R.string.lock_clock_look) {
             val styles = LockClock.Style.entries
@@ -1637,7 +1632,6 @@ class SetupActivity : Activity() {
                 })
             }
         }
-        footnote(getString(R.string.lock_shortcuts_desc))
         // Back from the Play Store with Lens, or from Quick Settings with the tile: show it.
         val tile = Prefs.qrTileAdded
         refreshers += {
@@ -1935,7 +1929,6 @@ class SetupActivity : Activity() {
                 }, Ui.lp(-2))
             })
         }
-        footnote(getString(R.string.support_note))
     }
 
     // --- Support sheet ---
