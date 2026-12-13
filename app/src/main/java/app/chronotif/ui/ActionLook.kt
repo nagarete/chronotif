@@ -13,7 +13,7 @@ import app.chronotif.core.CustomAction
 /** How a Custom action shows wherever it's listed: its icon and its kind's name (ADR 0060). */
 internal object ActionLook {
     fun icon(kind: CustomAction.Kind): Int = when (kind) {
-        CustomAction.Kind.APP -> R.drawable.ic_section_general
+        CustomAction.Kind.APP -> R.drawable.ic_apps
         CustomAction.Kind.LINK -> R.drawable.ic_link
         CustomAction.Kind.PLACE -> R.drawable.ic_place
         CustomAction.Kind.NETWORK -> R.drawable.ic_network

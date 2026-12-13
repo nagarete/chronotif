@@ -123,7 +123,7 @@ class ActionEditorActivity : Activity() {
             setPadding(dp(4), dp(4), dp(4), 0)
         }, Ui.lp())
         group {
-            field(R.string.action_name, draft.name, hint = getString(R.string.action_name_hint)) { draft = draft.copy(name = it) }
+            field(R.string.action_name, draft.name, hint = getString(R.string.action_name_hint), single = true) { draft = draft.copy(name = it) }
         }
         heading(R.string.action_kind)
         body.addView(kindTiles(), gap(10))
@@ -197,6 +197,7 @@ class ActionEditorActivity : Activity() {
                 }
                 field(R.string.action_url, draft.target, hint = getString(R.string.action_request_url_hint), single = true, uri = true) {
                     draft = draft.copy(target = it)
+                    cleartext?.visibility = if (plain(it)) View.VISIBLE else View.GONE
                 }
                 field(R.string.action_headers, ActionLines.format(draft.headers, ':'), hint = getString(R.string.action_headers_hint),
                     note = getString(R.string.action_headers_desc)) {
@@ -217,12 +218,18 @@ class ActionEditorActivity : Activity() {
             }
         }
         target = null
-        if (draft.kind == CustomAction.Kind.REQUEST && draft.target.trim().startsWith("http://", ignoreCase = true)) {
-            kindBox.addView(text(getString(R.string.action_cleartext), 13f, color = c.textSecondary).apply {
-                setPadding(dp(4), 0, dp(4), 0)
-            }, gap(12))
+        cleartext = if (draft.kind != CustomAction.Kind.REQUEST) null
+        else text(getString(R.string.action_cleartext), 13f, color = c.textSecondary).apply {
+            setPadding(dp(4), 0, dp(4), 0)
+            visibility = if (plain(draft.target)) View.VISIBLE else View.GONE
+            kindBox.addView(this, gap(12))
         }
     }
+
+    /** The warning under a request's address while it's http://, which follows the typing. */
+    private var cleartext: TextView? = null
+
+    private fun plain(url: String) = url.trim().startsWith("http://", ignoreCase = true)
 
     private fun kindTiles(): View {
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
