@@ -39,7 +39,8 @@ import kotlin.math.abs
  * drag to move it: it snaps to the nearer side at the height it's let go.
  * What's drawn spans the area that takes touches, so it's easy to hit and never catches a touch
  * where nothing shows, except the thin line and the Button, which sit in a wider touch area. It
- * lights up while anything is NEW, in the accent colour unless another (or none) is picked.
+ * lights up while anything is NEW, in the accent colour unless another (or none) is picked, and
+ * while anything is Pending in the Pending colour, if one is picked (ADR 0055).
  * At rest it shows at the opacity the user picks, so it can sit over text that's being read;
  * touched, it shows at full strength, and fades back a moment after it's let go.
  *
@@ -73,7 +74,14 @@ class EdgeHandle(service: Context) {
         update()
     }
 
-    private val onChange: () -> Unit = { view?.newCount = NotifStore.newCount() }
+    private val onChange: () -> Unit = { view?.let(::count) }
+
+    /** Gives [v] its counts; the Pending count only when its count or colour shows it. */
+    private fun count(v: HandleView) {
+        val c = NotifStore.handleCounts(withPending = v.showsPending)
+        v.newCount = c.new
+        v.pendingCount = c.pending
+    }
 
     /** Lays the handle out again for a rotation or another screen size, once [ctx] has the new configuration. */
     private val onConfig = object : ComponentCallbacks {
@@ -128,7 +136,10 @@ class EdgeHandle(service: Context) {
             else -> 0x9A9AA2
         }
 
-        /** The handle's colour while anything is New, as RGB, or null to keep the usual one: see [Prefs.handleNewColour]. */
+        /**
+         * The handle's colour for one of the NEW_ constants, as RGB, or null to keep the usual one: the
+         * New colour ([Prefs.handleNewColour]) or the Pending colour ([Prefs.handlePendingColour]).
+         */
         fun newColour(context: Context, colour: Int = Prefs.handleNewColour): Int? = when (colour) {
             Prefs.NEW_UNCHANGED -> null
             Prefs.NEW_BLUE -> 0x0A84FF
@@ -148,9 +159,10 @@ class EdgeHandle(service: Context) {
             val handle = HandleView(context, { _, _ -> }, { _, _ -> }, preview = true).apply {
                 this.shape = shape
                 look = Prefs.handleLook
-                showCount = Prefs.handleCount
+                countMode = Prefs.handleCount
                 idle = idleColour()
                 lit = newColour(context)
+                pending = newColour(context, Prefs.handlePendingColour)
                 alpha = Prefs.handleOpacity / 100f
             }
             return FrameLayout(context).apply {
@@ -231,11 +243,12 @@ class EdgeHandle(service: Context) {
         v.right = Prefs.handleRight
         v.idle = idleColour()
         v.lit = newColour(ctx)
+        v.pending = newColour(ctx, Prefs.handlePendingColour)
         v.shape = Prefs.handleShape
         v.look = Prefs.handleLook
-        v.showCount = Prefs.handleCount
+        v.countMode = Prefs.handleCount
         v.rest = Prefs.handleOpacity / 100f
-        v.newCount = NotifStore.newCount()
+        count(v)
         layout()
         runCatching { wm.updateViewLayout(v, params) }
     }
@@ -289,6 +302,14 @@ class EdgeHandle(service: Context) {
                     invalidate()
                 }
             }
+        /** How many notifications are Pending (ADR 0055); 0 unless [showsPending]. */
+        var pendingCount = 0
+            set(v) {
+                if (field != v) {
+                    field = v
+                    invalidate()
+                }
+            }
         var right = true
             set(v) {
                 if (field != v) {
@@ -312,6 +333,14 @@ class EdgeHandle(service: Context) {
                     invalidate()
                 }
             }
+        /** The colour while anything is Pending, as RGB, or null to keep [idle]: see [Prefs.handlePendingColour]. */
+        var pending: Int? = null
+            set(v) {
+                if (field != v) {
+                    field = v
+                    invalidate()
+                }
+            }
         var shape = Prefs.SHAPE_HALF_SMALL
             set(v) {
                 if (field != v) {
@@ -326,8 +355,8 @@ class EdgeHandle(service: Context) {
                     invalidate()
                 }
             }
-        /** Shows the New count, in either [look]: see [Prefs.handleCount]. */
-        var showCount = false
+        /** Which count shows, in either [look]: one of the COUNT_ constants, see [Prefs.handleCount]. */
+        var countMode = Prefs.COUNT_OFF
             set(v) {
                 if (field != v) {
                     field = v
@@ -371,12 +400,31 @@ class EdgeHandle(service: Context) {
         /** [rgb] at [alpha] (0 to 255). */
         private fun tint(rgb: Int, alpha: Int) = (alpha shl 24) or (rgb and 0xFFFFFF)
 
+        /** The Pending count or colour shows, so [pendingCount] is needed. */
+        val showsPending get() = countMode == Prefs.COUNT_ALL || pending != null
+
         /** Lit while anything is New, unless the New colour is set to stay unchanged. */
-        private val on get() = newCount > 0 && lit != null
-        /** The New count is drawn: Show count is on and anything is New. */
-        private val counting get() = showCount && newCount > 0
+        private val newLit get() = newCount > 0 && lit != null
+        /** In the Pending colour while anything is Pending and the New colour doesn't apply (ADR 0055). */
+        private val pendingLit get() = !newLit && pendingCount > 0 && pending != null
+        /** In a colour of its own, drawn at full strength. */
+        private val on get() = newLit || pendingLit
         /** The colour to draw in right now, as RGB. */
-        private val hue get() = if (on) lit!! else idle
+        private val hue get() = when {
+            newLit -> lit!!
+            pendingLit -> pending!!
+            else -> idle
+        }
+        /**
+         * The number drawn, 0 for none. On All it is the New count while anything is New, else the
+         * Pending count, so it goes back to the Pending count after a check (ADR 0055).
+         */
+        private val shown get() = when (countMode) {
+            Prefs.COUNT_NEW -> newCount
+            Prefs.COUNT_ALL -> if (newCount > 0) newCount else pendingCount
+            else -> 0
+        }
+        private val counting get() = shown > 0
         /** White text on the count badge, black on a light one. */
         private val badgeText get() = if (Color.luminance(tint(hue, 255)) > 0.6f) Color.BLACK else Color.WHITE
 
@@ -428,7 +476,7 @@ class EdgeHandle(service: Context) {
         /**
          * A ring and a dot in the handle's colour, with nothing drawn around them: the rest of
          * the square takes touches but stays clear, so it hides less of what's under it. Lit while
-         * anything is New, the bold style thicker. With Show count on, the number takes the dot's
+         * anything is New or Pending, the bold style thicker. With a count on, the number takes the dot's
          * place inside the ring.
          */
         private fun drawButton(canvas: Canvas) {
@@ -456,7 +504,7 @@ class EdgeHandle(service: Context) {
             canvas.drawCircle(c, c, dot, fill)
         }
 
-        /** A slim line, lit while anything is New. Too thin for a count or the bold style, it takes neither. */
+        /** A slim line, lit while anything is New or Pending. Too thin for a count or the bold style, it takes neither. */
         private fun drawLine(canvas: Canvas) {
             val w = context.dp(if (on) 5 else 4).toFloat()
             val h = height * 0.62f
@@ -473,7 +521,7 @@ class EdgeHandle(service: Context) {
 
         /**
          * Circles and half circles are only a border, so what's behind shows through: lit while
-         * anything is New, the bold style thicker. With Show count on, the number sits inside.
+         * anything is New or Pending, the bold style thicker. With a count on, the number sits inside.
          * A half circle is a circle centred on the screen edge, its other half off screen.
          */
         private fun drawRing(canvas: Canvas) {
@@ -498,7 +546,7 @@ class EdgeHandle(service: Context) {
 
         private fun drawCount(canvas: Canvas, x: Float, y: Float, colour: Int) {
             count.color = colour
-            val label = if (newCount > 99) "99" else newCount.toString()
+            val label = if (shown > 99) "99" else shown.toString()
             canvas.drawText(label, x, y - (count.ascent() + count.descent()) / 2, count)
         }
 

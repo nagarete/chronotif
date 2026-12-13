@@ -390,7 +390,9 @@ object UsageData {
         "set_handle_new_colour" to Prefs.handleNewColour,
         // 0 Subtle, 1 Bold; before 0.3.5, 2 meant Subtle with count.
         "set_handle_look" to Prefs.handleLook,
+        // 0 Off, 1 New, 2 All.
         "set_handle_count" to Prefs.handleCount,
+        "set_handle_pending_colour" to Prefs.handlePendingColour,
         "set_handle_opacity" to Prefs.handleOpacity,
         "set_handle_hide_landscape" to Prefs.handleHideLandscape,
         // What each edge-handle gesture does, as an action key; never which app.

@@ -1,5 +1,7 @@
 # The handle's count is its own switch
 
+Superseded in part by [ADR 0055](0055-the-handle-can-show-what-is-pending.md): Show count is now Count (Off, New or All), and All shows the Pending count; the handle can also take a Pending colour.
+
 The edge handle's Style was one choice of three: Subtle, Bold, and Subtle with count. Width and the New count were tied together, so a Bold handle could not show the count. A user asked for them apart. Style is now Subtle or Bold, and *Show count* is a switch under it, so any Style can show the count.
 
 Bold with count draws as Bold does, with the number where Subtle with count puts it: inside the thicker ring on the circles and half circles, in place of the dot on the Button. The Bold Tab is solid already, so the number sits straight on it in white or black, whichever reads, with no badge of its own. The number is the same size in both styles. The thin line is too thin for either, so Style and Show count grey out while it is the Shape, with a note saying why.

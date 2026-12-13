@@ -112,6 +112,7 @@
             <group heading="@string/handle_colours">
                 <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
                 <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
+                <setting title="@string/handle_pending_colour" summary="@string/handle_pending_desc" keywords="@string/settings_keywords_handle_pending_colour" />
             </group>
         </tab>
         <tab title="@string/handle_placement">

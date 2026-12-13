@@ -127,6 +127,35 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun theHandleCountsPendingAsWhatWaitsToBeCleared() {
+        // ADR 0055: New and Earlier cards, Quiet apps' too, one per conversation; not Pinned cards,
+        // Running work, Media players or calls.
+        post(notification("hi", "are you there?"), time = 1000, id = 1, pkg = "example.chat")
+        plain("Parcel arrives today", 1100, 2, "example.courier")
+        val pinned = plain("Boarding pass", 1200, 3, "example.airline")
+        Prefs.pin(pinned.key, Prefs.PIN_FOREVER)
+        post(Notification.Builder(context, "steps").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("1,204 steps").setOngoing(true).build(), time = 1300, id = 4, pkg = "example.steps")
+        post(Notification.Builder(context, "calls").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Maya Chen").setCategory(Notification.CATEGORY_CALL).setOngoing(true).build(),
+            time = 1400, id = 5, pkg = "example.dialer")
+        Prefs.markChecked(2000)
+
+        val checked = NotifStore.handleCounts(withPending = true)
+        assertEquals("Nothing New after a check", 0, checked.new)
+        assertEquals("The chat and the parcel wait to be cleared", 2, checked.pending)
+        assertEquals("Without the Pending count asked for, it isn't counted", 0,
+            NotifStore.handleCounts(withPending = false).pending)
+
+        plain("Running late", 3000, 6, "example.mail")
+        Prefs.setAppLevel(appId("example.shop"), app.chronotif.core.Level.QUIET)
+        plain("Sale ends tonight", 3100, 7, "example.shop")
+        val now = NotifStore.handleCounts(withPending = true)
+        assertEquals("A Quiet app's card is never New", 1, now.new)
+        assertEquals("but it is Pending, as is the New card", 4, now.pending)
+    }
+
+    @Test
     fun chronotifsOwnUpdateNoticeShowsInNewButIsNoSearchSuggestion() {
         val update = plain("Chronotif 0.3.3 is available", 1000, 1, BuildConfig.APPLICATION_ID)
         assertTrue("The update notice is listed", NotifStore.visible().contains(update))

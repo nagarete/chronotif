@@ -551,6 +551,11 @@ class SetupActivity : Activity() {
         Prefs.NEW_PURPLE to R.string.colour_purple,
         Prefs.NEW_UNCHANGED to R.string.colour_unchanged,
     )
+    private val countModes = listOf(
+        Prefs.COUNT_OFF to R.string.handle_count_off,
+        Prefs.COUNT_NEW to R.string.handle_count_new,
+        Prefs.COUNT_ALL to R.string.handle_count_all,
+    )
     private val styles = listOf(
         Appearance.Style.CLASSIC to R.string.style_classic,
         Appearance.Style.STOCK to R.string.style_stock,
@@ -1190,7 +1195,7 @@ class SetupActivity : Activity() {
                 val wasLine = Prefs.handleShape == Prefs.SHAPE_LINE
                 Prefs.handleShape = shapes[it].second
                 applyHandle()
-                // Style and Show count grey out on the thin line, and come back off it.
+                // Style and Count grey out on the thin line, and come back off it.
                 if (wasLine != (Prefs.handleShape == Prefs.SHAPE_LINE)) reshow()
             }
             // The thin line is too thin for a count or the bold style, so it takes neither.
@@ -1201,10 +1206,16 @@ class SetupActivity : Activity() {
                 applyHandle()
                 reshow()
             }.also { if (line) unavailable(it) }
-            toggle(R.string.handle_count, R.string.handle_count_desc, { Prefs.handleCount }) {
-                Prefs.handleCount = it
+            // New and pending counts are told apart by colour, which a New colour left unchanged takes away.
+            val alike = Prefs.handleCount == Prefs.COUNT_ALL && Prefs.handleNewColour == Prefs.NEW_UNCHANGED
+            val countNote = getString(R.string.handle_count_desc) +
+                if (alike) "\n" + getString(R.string.handle_count_alike) else ""
+            segmented(R.string.handle_count, countModes.map { getString(it.second) },
+                countModes.indexOfFirst { it.first == Prefs.handleCount }, note = countNote) {
+                Prefs.handleCount = countModes[it].first
                 applyHandle()
-            }.also { if (line) unavailable(it.parent.parent as View) }
+                reshow()
+            }.also { if (line) unavailable(it) }
             // The handle follows the slider live; the shape previews catch up when it's let go.
             slider(R.string.handle_opacity, (Prefs.HANDLE_OPACITY_MAX - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
                 (Prefs.handleOpacity - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
@@ -1228,7 +1239,13 @@ class SetupActivity : Activity() {
                 Prefs.handleNewColour = newColours[it].first
                 applyHandle()
             }
+            swatches(R.string.handle_pending_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
+                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handlePendingColour }) {
+                Prefs.handlePendingColour = newColours[it].first
+                applyHandle()
+            }
         }
+        footnote(getString(R.string.handle_pending_desc))
     }
 
     private fun handlePlacement() {
@@ -2156,7 +2173,8 @@ class SetupActivity : Activity() {
             R.string.handle_side -> getString(if (Prefs.handleRight) R.string.side_right else R.string.side_left)
             R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
             R.string.handle_fill -> picked(looks, Prefs.handleLook)
-            R.string.handle_count -> onOff(Prefs.handleCount)
+            R.string.handle_count -> picked(countModes, Prefs.handleCount)
+            R.string.handle_pending_colour -> picked(newColours, Prefs.handlePendingColour)
             R.string.handle_colour -> picked(usualColours, Prefs.handleColour)
             R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
