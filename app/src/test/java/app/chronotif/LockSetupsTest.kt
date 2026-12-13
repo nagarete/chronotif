@@ -88,6 +88,21 @@ class LockSetupsTest {
         assertNull(sp.getString("lock_shortcut_left_action", null))
     }
 
+    @Test fun eachSetupKeepsItsOwnShortcutsVideoCameraIncluded() {
+        Prefs.lockShortcutRight = LockShortcut.CAMERA_VIDEO
+        LockSetups.add(context)
+        Prefs.lockShortcutRight = LockShortcut.APP
+        Prefs.lockShortcutRightApp = "com.example.music|0"
+        LockSetups.use(1)
+        assertEquals(LockShortcut.CAMERA_VIDEO, Prefs.lockShortcutRight)
+        assertNull("Setup 1 never picked an app", Prefs.lockShortcutRightApp)
+        assertEquals(LockShortcut.CAMERA_VIDEO, LockLook.inUse().right)
+        LockSetups.use(2)
+        assertEquals(LockShortcut.APP, Prefs.lockShortcutRight)
+        assertEquals("com.example.music|0", Prefs.lockShortcutRightApp)
+        assertEquals(LockShortcut.CAMERA_VIDEO, LockLook.of(LockSetups.all().first { it.id == 1 }).right)
+    }
+
     @Test fun settingsOutsideTheLookStayWhenSetupsSwitch() {
         Prefs.lockDoubleTapSleep = false
         LockSetups.add(context)
