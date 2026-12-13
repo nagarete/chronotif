@@ -86,6 +86,8 @@ class EdgeHandle(service: Context) {
     /** Says beside the handle what an action couldn't do (ADR 0056). */
     private val note = HandleNote(ctx, wm)
     private val showNote = HandleActions.Note { icon, text, onTap ->
+        // A note from a gesture made before the handle hid (Play/pause's look-again, the torch) has nowhere to show.
+        if (view == null) return@Note
         note.show(icon, text, onTap, Prefs.handleRight, params.x, params.width, params.y + params.height / 2)
     }
 
@@ -226,6 +228,7 @@ class EdgeHandle(service: Context) {
 
     fun hide() {
         note.dismiss()
+        HandleActions.handleHidden()
         view?.removeCallbacks(back)
         asideForShot = false
         NotifStore.removeListener(onChange)

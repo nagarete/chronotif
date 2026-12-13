@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
@@ -46,6 +47,12 @@ internal class HandleNote(private val ctx: Context, private val wm: WindowManage
     ) {
         dismiss()
         val pal = Palette(ctx, overBlur = false)
+        val screen = wm.currentWindowMetrics.bounds
+        val x = handleX + handleWidth + ctx.dp(6)
+        // Room between the handle and the far edge, so a narrow screen, landscape or a large font
+        // wraps the line instead of pushing the card off screen and cutting off a "Tap for…".
+        val room = (screen.width() - x - ctx.dp(EDGE_DP)).coerceAtLeast(ctx.dp(120))
+        val textRoom = minOf(ctx.dp(MAX_TEXT_DP), room - ctx.dp(CHROME_DP))
         val radius = ctx.dp(20).toFloat()
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -66,19 +73,23 @@ internal class HandleNote(private val ctx: Context, private val wm: WindowManage
                 setPadding(pad, pad, pad, pad)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(ctx.dp(28), ctx.dp(28)).apply { marginEnd = ctx.dp(10) })
-            addView(Ui.text(ctx, 14f, pal.text, bold = true, lines = 2).apply {
+            addView(Ui.text(ctx, 14f, pal.text, bold = true, lines = MAX_LINES).apply {
                 this.text = text
-                maxWidth = ctx.dp(MAX_TEXT_DP)
-                // TalkBack reads the note as it appears.
-                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                maxWidth = textRoom
             })
+            // TalkBack reads a window's pane title when the window appears; text set before the
+            // window exists wouldn't be announced as a live region.
+            accessibilityPaneTitle = text
             if (onTap != null) setOnClickListener {
+                // One tap only: the card stays on screen while it slides back.
+                setOnClickListener(null)
+                isClickable = false
                 slideBack()
                 onTap()
             }
         }
-        row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val screenH = wm.currentWindowMetrics.bounds.height()
+        row.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val screenH = screen.height()
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -88,7 +99,7 @@ internal class HandleNote(private val ctx: Context, private val wm: WindowManage
         ).apply {
             title = "Chronotif handle note"
             gravity = Gravity.TOP or if (right) Gravity.RIGHT else Gravity.LEFT
-            x = handleX + handleWidth + ctx.dp(6)
+            this.x = x
             y = (handleCentreY - row.measuredHeight / 2).coerceIn(0, (screenH - row.measuredHeight).coerceAtLeast(0))
         }
         try {
@@ -107,7 +118,13 @@ internal class HandleNote(private val ctx: Context, private val wm: WindowManage
         row.translationX = tuck
         row.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f)
             .setDuration(Motion.ms(OUT_MS)).setInterpolator(DecelerateInterpolator(2f)).withLayer()
-        row.postDelayed(leave, if (onTap != null) READ_TAP_MS else READ_MS)
+        // Someone who asked Android for more time to read or act gets it.
+        val read = ctx.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(
+            if (onTap != null) READ_TAP_MS.toInt() else READ_MS.toInt(),
+            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS or
+                (if (onTap != null) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0),
+        )
+        row.postDelayed(leave, read.toLong())
     }
 
     /** Slides the note back into the handle, then takes its window away. */
@@ -142,6 +159,11 @@ internal class HandleNote(private val ctx: Context, private val wm: WindowManage
         const val READ_TAP_MS = 4000L
         const val TUCK_DP = 16
         const val MAX_TEXT_DP = 220
+        /** Lines the text may take before it's cut; three fit the longest note at a large font. */
+        const val MAX_LINES = 3
+        /** The card's padding and icon beside the text, and the gap kept from the far screen edge, in dp. */
+        const val CHROME_DP = 12 + 16 + 28 + 10
+        const val EDGE_DP = 12
         /** The least alpha a Flat note's card keeps, out of 255. */
         const val MIN_ALPHA = 0xE6
     }

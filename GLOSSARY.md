@@ -188,7 +188,7 @@ A Handle action only the accessibility service can do: Recents, Back, Screenshot
 _Avoid_: Global action (Android's name for the call), accessibility action
 
 **Handle note**:
-A small card that slides out of the edge handle with an icon and one or two short lines, saying why a Handle action couldn't run or did nothing, then slides back (ADR 0056). One that offers something, such as *Get Google Lens*, does it on a tap.
+A small card that slides out of the edge handle with an icon and a short line, saying why a Handle action couldn't run or did nothing, then slides back (ADR 0056). One that offers something, such as *Get Google Lens*, does it on a tap.
 _Avoid_: Toast, popup, snackbar, error
 
 **Sleep**:

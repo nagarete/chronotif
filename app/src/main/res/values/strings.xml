@@ -420,7 +420,7 @@
     <string name="handle_system_actions">With the status-bar swipe</string>
     <string name="handle_system_actions_desc">Android lets an app do these only through the accessibility service, which the status-bar swipe already uses.</string>
     <string name="handle_system_actions_off">Android lets an app do these only through the accessibility service. They work while the status-bar swipe is on, which it isn\'t now.</string>
-    <!-- Handle notes (ADR 0056): one or two short lines beside the edge handle, so no full stop. -->
+    <!-- Handle notes (ADR 0056): a short line beside the edge handle, so no full stop; two lines at most at the default font. -->
     <string name="handle_needs_swipe">%1$s needs the status-bar swipe</string>
     <string name="handle_split_in_recents">This phone splits the screen from Recents</string>
     <string name="handle_system_refused">Android didn\'t allow that just now</string>

@@ -110,6 +110,9 @@ object HandleActions {
      */
     private fun playPause(context: Context, note: Note) {
         val audio = context.getSystemService(AudioManager::class.java)
+        // A second press (play, then pause) supersedes the first one's look-again.
+        val press = ++playPress
+        main.removeCallbacks(playRecheck)
         Background.run({
             val was = playing(context, audio)
             val now = SystemClock.uptimeMillis()
@@ -117,13 +120,29 @@ object HandleActions {
             audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
             was
         }) { was ->
-            if (was) return@run
-            main.postDelayed({
+            if (was || press != playPress) return@run
+            playRecheck = Runnable {
                 Background.run({ playing(context, audio) }) { started ->
-                    if (!started) say(context, note, HandleAction.PLAY_PAUSE, R.string.handle_nothing_to_play)
+                    if (!started && press == playPress) say(context, note, HandleAction.PLAY_PAUSE, R.string.handle_nothing_to_play)
                 }
-            }, PLAY_WAIT)
+            }
+            main.postDelayed(playRecheck, PLAY_WAIT)
         }
+    }
+
+    /** Counts Play/pause presses, so only the latest one's look-again can show a note. */
+    private var playPress = 0
+    private var playRecheck = Runnable {}
+
+    /**
+     * The handle went away: no note from an earlier gesture may show after it, and nothing here
+     * keeps hold of its window.
+     */
+    fun handleHidden() {
+        playPress++
+        main.removeCallbacks(playRecheck)
+        playRecheck = Runnable {}
+        torchNote = null
     }
 
     /**
@@ -148,10 +167,11 @@ object HandleActions {
      * for Lens asks the package manager, so it runs on [Background].
      */
     private fun qrScanner(context: Context, note: Note) {
-        Background.run({ GoogleLens.installed(context) }) { found ->
+        Background.run({ GoogleLens.intent(context) }) { lens ->
             when {
-                !found -> say(context, note, HandleAction.QR_SCANNER, R.string.handle_qr_needs_lens) { GoogleLens.get(context) }
-                !GoogleLens.open(context) -> say(context, note, HandleAction.QR_SCANNER, R.string.handle_lens_didnt_open)
+                lens == null -> say(context, note, HandleAction.QR_SCANNER, R.string.handle_qr_needs_lens) { GoogleLens.get(context) }
+                runCatching { context.startActivity(lens) }.isFailure ->
+                    say(context, note, HandleAction.QR_SCANNER, R.string.handle_lens_didnt_open)
             }
         }
     }
@@ -216,7 +236,10 @@ object HandleActions {
         }
     }
     private var appContext: Context? = null
-    /** Where the latest Flashlight gesture's note shows, for a flip that happens once the callback answers. */
+    /**
+     * Where the latest Flashlight gesture's note shows, for a flip that happens once the callback
+     * answers. It holds the handle, so [handleHidden] lets it go; [appContext] is the application's.
+     */
     private var torchNote: Note? = null
 
     private fun flashlight(context: Context, note: Note) {
