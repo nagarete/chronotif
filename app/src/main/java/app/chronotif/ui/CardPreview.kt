@@ -330,7 +330,7 @@ class CardPreview private constructor(
         val themed = android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_DayNight)
         val picker = android.view.LayoutInflater.from(themed).inflate(R.layout.snooze_time_picker, buttons, false)
             as android.widget.TimePicker
-        picker.setIs24HourView(android.text.format.DateFormat.is24HourFormat(context))
+        picker.setIs24HourView(Clocks.is24(context))
         picker.hour = start.hour
         picker.minute = start.minute
         // Scrolling only: a tap on a number would otherwise bring up the keyboard.
@@ -349,7 +349,7 @@ class CardPreview private constructor(
         val confirm = buttons.getChildAt(buttons.childCount - 1) as android.widget.TextView
         fun label() {
             val at = until()
-            val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(at))
+            val time = Clocks.timeFormat(context).format(java.util.Date(at))
             val today = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == java.time.LocalDate.now(zone)
             confirm.text = context.getString(if (today) R.string.snooze_until else R.string.snooze_until_tomorrow, time)
         }
