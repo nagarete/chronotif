@@ -92,6 +92,32 @@ object NotifStore {
         return visible().count { showsNew(it, lastCheck) }
     }
 
+    /** The edge handle's New and Pending counts, from one pass over what shows. */
+    class HandleCounts(val new: Int, val pending: Int)
+
+    /**
+     * How many notifications show something New ([newCount]) and, with [withPending], how many are
+     * Pending ([isPending]) at [now]. Pending is left at 0 without it, saving a look at each pin.
+     */
+    fun handleCounts(withPending: Boolean, now: Long = System.currentTimeMillis()): HandleCounts {
+        val lastCheck = Prefs.lastCheck
+        var new = 0
+        var pending = 0
+        for (e in visible()) {
+            if (showsNew(e, lastCheck)) new++
+            if (withPending && isPending(e, now)) pending++
+        }
+        return HandleCounts(new, pending)
+    }
+
+    /**
+     * Whether [e] waits to be cleared (ADR 0055): a notification in Priority, New or Earlier that shows
+     * anything, one per conversation. Running work, Media players and calls don't, since the user
+     * can't clear them, nor does a Pinned card, kept on purpose.
+     */
+    fun isPending(e: Entry, now: Long): Boolean =
+        e.kind == Kind.NOTIFICATION && Prefs.pinnedUntil(e.key) <= now && showsAnything(e)
+
     /**
      * Whether [e] shows something that arrived since the last check ([Attention.showsNew]), New or
      * Priority: a conversation whose new messages were all swiped away doesn't, even with older ones left.

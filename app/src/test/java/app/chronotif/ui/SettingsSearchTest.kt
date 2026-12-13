@@ -276,14 +276,15 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.settings_search_none, "zzzz")))
     }
 
-    @Test fun `Show count is its own switch beside Style, set aside on the thin line`() {
+    @Test fun `Count is its own row beside Style, set aside on the thin line`() {
         val root = openSection(R.string.handle_enabled)
         tabChips(root)[1].performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val count = all(root).first { it.tag == R.string.handle_count && it.isShown }
         assertTrue(count.isEnabled)
-        count.performClick()
-        assertTrue("Picked with Subtle, and Bold can have it too (ADR 0045)", Prefs.handleCount)
+        all(count).filterIsInstance<android.widget.TextView>()
+            .first { it.text.toString() == context.getString(R.string.handle_count_all) }.performClick()
+        assertEquals("Picked with Subtle, and Bold can have it too (ADR 0045, ADR 0055)", Prefs.COUNT_ALL, Prefs.handleCount)
 
         Prefs.handleShape = Prefs.SHAPE_LINE
         val line = openSection(R.string.handle_enabled)
@@ -291,9 +292,11 @@ class SettingsSearchTest {
         assertTrue(all(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
     }
 
-    @Test fun `badge finds Show count`() {
+    @Test fun `badge finds Count, and pending finds the Pending colour`() {
         val o = open()
         o.field.setText("badge")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.handle_count)))
+        o.field.setText("uncleared")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.handle_pending_colour)))
     }
 }
