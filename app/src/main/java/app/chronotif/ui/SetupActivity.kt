@@ -54,6 +54,7 @@ import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
 import app.chronotif.UsageData
 import app.chronotif.core.Appearance
+import app.chronotif.core.CardSize
 import app.chronotif.core.LockClock
 import app.chronotif.core.SettingMatch
 import app.chronotif.core.TimeFormat
@@ -988,6 +989,11 @@ class SetupActivity : Activity() {
             }
             toggle(R.string.stack_chats, R.string.stack_chats_desc, { Prefs.stackChats }) {
                 Prefs.stackChats = it
+            }
+            slider(R.string.card_size, (CardSize.MAX - CardSize.MIN) / CardSize.STEP,
+                (Prefs.cardSize - CardSize.MIN) / CardSize.STEP, note = getString(R.string.card_size_desc),
+                label = { getString(R.string.card_size, CardSize.MIN + it * CardSize.STEP) }) {
+                Prefs.cardSize = CardSize.MIN + it * CardSize.STEP
             }
             segmented(R.string.animation_speed,
                 listOf(getString(R.string.animation_quick), getString(R.string.animation_normal), getString(R.string.animation_relaxed)),
@@ -2361,6 +2367,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.card_size -> getString(R.string.card_size, Prefs.cardSize)
                                 else -> getString(title)
                             }
                             val desc = when (title) {
@@ -3142,7 +3149,7 @@ class SetupActivity : Activity() {
     /** A thick Material 3 slider; [label] replaces the title with one that shows the value. */
     private fun slider(
         title: Int, max: Int, progress: Int, label: ((Int) -> String)? = null, onDone: (() -> Unit)? = null,
-        onChange: (Int) -> Unit,
+        note: String? = null, onChange: (Int) -> Unit,
     ): View {
         val bar = SeekBar(this).apply {
             this.max = max
@@ -3167,7 +3174,7 @@ class SetupActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
             background = null
         }
-        val row = item(title, null, content = bar).also { labelStyle(it, title) }
+        val row = item(title, note, content = bar).also { labelStyle(it, title) }
         val titleView = (row.getChildAt(0) as LinearLayout).getChildAt(0).let { (it as LinearLayout).getChildAt(0) as TextView }
         if (label != null) titleView.text = label(progress)
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
