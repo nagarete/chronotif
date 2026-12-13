@@ -4,7 +4,9 @@ package app.chronotif.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.view.ContextThemeWrapper
+import app.chronotif.core.CardSize
 import kotlin.math.roundToInt
 
 /**
@@ -13,18 +15,29 @@ import kotlin.math.roundToInt
  * factor, and the system font size still applies on top. It's set once, when the panel is built.
  */
 internal object CardScale {
-    const val MIN = 80
-    const val MAX = 150
-    const val STEP = 5
-    const val DEFAULT = 100
 
-    /** [base] itself at 100%, so the default panel is built exactly as it was. */
-    fun context(base: Context, percent: Int): Context {
-        if (percent == DEFAULT) return base
-        val scaled = Configuration().apply {
-            densityDpi = (base.resources.configuration.densityDpi * percent / 100f).roundToInt()
+    /** A context drawn at [factor] times its base's density. */
+    class Scaled(base: Context, val factor: Float) : ContextThemeWrapper(base, 0) {
+        private val baseTheme = base.theme
+        private var scaledTheme: Resources.Theme? = null
+
+        init {
+            applyOverrideConfiguration(Configuration().apply {
+                densityDpi = (base.resources.configuration.densityDpi * factor).roundToInt()
+            })
         }
-        // The panel's own theme, with only the density overridden; inflating from it scales too.
-        return ContextThemeWrapper(base, base.theme).apply { applyOverrideConfiguration(scaled) }
+
+        // The panel's own theme, rebuilt on the scaled resources, so a dimension or drawable the
+        // theme resolves is at the new density too.
+        override fun getTheme(): Resources.Theme =
+            scaledTheme ?: resources.newTheme().apply { setTo(baseTheme) }.also { scaledTheme = it }
     }
+
+    /** [base] itself at the default size, so the default panel is built exactly as it was. */
+    fun context(base: Context, percent: Int): Context =
+        if (percent == CardSize.DEFAULT) base else Scaled(base, percent / 100f)
+
+    /** [dp] at the screen's own density, whatever Card size draws [context] at. */
+    fun unscaledPx(context: Context, dp: Int): Int =
+        (context.dp(dp) / ((context as? Scaled)?.factor ?: 1f)).roundToInt()
 }

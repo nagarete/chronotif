@@ -877,6 +877,8 @@ class NotifList(
                 setPadding(dp(7), dp(7), dp(7), dp(7))
                 contentDescription = ctx.getString(R.string.clear)
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(8) })
+            // Show less and × are drawn under 48 dp, more so at a small Card size.
+            touchDelegate = MinTouch(this) { listOf(getChildAt(1), getChildAt(2)) }
         }
     }) { v ->
         v as LinearLayout
