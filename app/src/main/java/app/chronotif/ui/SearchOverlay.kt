@@ -535,7 +535,8 @@ class SearchOverlay private constructor(
 
     /**
      * Runs a Custom action from Search (ADR 0061). One that takes text, picked before any was
-     * typed, puts its keyword in the field instead, so the text goes after it. Anything else runs
+     * typed, puts its keyword in the field instead, so the text goes after it, or says it needs a
+     * keyword when it has none. Anything else runs
      * through [NotifList.Host.guarded], so on the lock screen it unlocks first; nothing goes over
      * the network until this tap. A reply shows over the field; an app or link opening closes Search.
      */
@@ -546,6 +547,11 @@ class SearchOverlay private constructor(
             field.setText(typed)
             field.setSelection(typed.length)
             focusField()
+            return
+        }
+        // With no keyword there's no way to type its text here, and an empty {text} isn't sent.
+        if (a.takesText && hit.input.isBlank()) {
+            showActionAnswer(a.name, context.getString(R.string.action_needs_text_keyword), ok = false)
             return
         }
         hideKeyboard()

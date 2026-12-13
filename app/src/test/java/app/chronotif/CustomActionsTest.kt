@@ -11,6 +11,7 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import app.chronotif.R
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,17 +35,103 @@ class CustomActionsTest {
     @Test fun `the library reads back as it was written, headers only in their sealed form`() {
         val app = CustomAction("2", "RustDesk", CustomAction.Kind.APP, app = "com.carriez.flutter_hbb/.Main#0",
             target = "rustdesk://123", extras = listOf("k" to "v"))
-        val json = CustomActions.encode(listOf(request, app)) { "sealed:" + it.reversed() }
+        val json = CustomActions.encode(listOf(request, app)) { "sealed:" + it.reversed() }!!
         assertFalse("The token never sits in the stored JSON as written", "secret-token" in json.toString())
         val back = CustomActions.decode(json) { it.removePrefix("sealed:").reversed() }
         assertEquals(listOf(request, app), back)
     }
 
-    @Test fun `headers that can't be unsealed are dropped, the action kept`() {
-        val json = CustomActions.encode(listOf(request)) { "sealed" }
+    @Test fun `headers that can't be unsealed are kept sealed, and saving again keeps them`() {
+        val json = CustomActions.encode(listOf(request)) { "sealed-blob" }!!
         val back = CustomActions.decode(json) { null }.single()
-        assertTrue(back.headers.isEmpty())
-        assertEquals(request.copy(headers = emptyList()), back)
+        assertTrue("Never shown garbled", back.headers.isEmpty())
+        assertEquals("sealed-blob", back.sealedHeaders)
+        // Saving any action again writes the blob back as it was, without calling hide.
+        val again = CustomActions.encode(listOf(back)) { error("nothing to seal") }!!
+        assertEquals("sealed-blob", again.getJSONObject(0).getString("headers"))
+        // Typing the headers again replaces them.
+        val retyped = back.copy(headers = listOf("Authorization" to "Bearer new"), sealedHeaders = null)
+        assertEquals("new-seal", CustomActions.encode(listOf(retyped)) { "new-seal" }!!.getJSONObject(0).getString("headers"))
+    }
+
+    @Test fun `nothing is encoded when a header can't be sealed`() {
+        assertEquals(null, CustomActions.encode(listOf(request)) { null })
+    }
+
+    private fun prefs() = context.getSharedPreferences("custom_actions", Context.MODE_PRIVATE)
+
+    private fun idleFor(done: () -> Boolean) {
+        repeat(300) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
+    }
+
+    private fun saveAndWait(list: List<CustomAction>): Boolean? {
+        var result: Boolean? = null
+        CustomActions.save(context, list) { result = it }
+        idleFor { result != null }
+        return result
+    }
+
+    @Test fun `a keystore that refuses to seal fails the save and changes nothing`() {
+        CustomActions.forget()
+        prefs().edit().clear().commit()
+        val plain = CustomAction("2", "IP", CustomAction.Kind.NETWORK)
+        assertEquals(true, saveAndWait(listOf(plain)))
+        val before = prefs().getString("actions", null)
+        // Robolectric has no AndroidKeyStore, so sealing the header fails here, as a broken keystore would.
+        assertEquals(false, saveAndWait(listOf(plain, request)))
+        assertEquals(before, prefs().getString("actions", null))
+        assertEquals(listOf(plain), CustomActions.now)
+        CustomActions.forget()
+    }
+
+    @Test fun `a library that doesn't parse is backed up and never saved over`() {
+        CustomActions.forget()
+        prefs().edit().clear().putString("actions", "[{broken").commit()
+        assertEquals(false, saveAndWait(listOf(CustomAction("3", "IP", CustomAction.Kind.NETWORK))))
+        assertEquals("[{broken", prefs().getString("actions", null))
+        assertEquals("[{broken", prefs().getString("actions_unreadable", null))
+        prefs().edit().clear().commit()
+        CustomActions.forget()
+    }
+
+    @Test fun `an action that takes text isn't run without it from a gesture or corner`() {
+        CustomActions.forget()
+        prefs().edit().clear().commit()
+        val bookmark = CustomAction("4", "Bookmark", CustomAction.Kind.LINK, target = "https://b.example/?u={url}")
+        assertEquals(true, saveAndWait(listOf(bookmark)))
+        CustomActions.startAlone(context, "4")
+        idleFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        assertEquals(context.getString(R.string.action_needs_text), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("Nothing opened", null, org.robolectric.Shadows.shadowOf(context as Application).nextStartedActivity)
+        saveAndWait(emptyList())
+        CustomActions.forget()
+    }
+
+    @Test fun `a server that answers too slowly is cut off at the deadline`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/slow") { ex ->
+            ex.sendResponseHeaders(200, 0)
+            ex.responseBody.use { out ->
+                repeat(30) { out.write('x'.code); out.flush(); Thread.sleep(100) }
+            }
+        }
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+        server.start()
+        val was = CustomActions.deadlineMs
+        CustomActions.deadlineMs = 500
+        try {
+            val started = System.currentTimeMillis()
+            val reply = CustomActions.fetch("http://127.0.0.1:${server.address.port}/slow", "GET", emptyList(), null, null)!!
+            assertTrue(reply.timedOut)
+            assertTrue("Cut off near the deadline", System.currentTimeMillis() - started < 2500)
+        } finally {
+            CustomActions.deadlineMs = was
+            server.stop(0)
+        }
     }
 
     @Test fun `the Share menu lists Chronotif only while an action takes what's shared`() {

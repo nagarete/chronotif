@@ -29,6 +29,11 @@ data class CustomAction(
     val method: String = "GET",
     /** [Kind.REQUEST]'s headers; their values are the secrets, kept encrypted at rest. */
     val headers: List<Pair<String, String>> = emptyList(),
+    /**
+     * Headers saved sealed that this phone's keystore can no longer open, kept as stored so a save
+     * of any action never erases them; cleared only when the user types the headers again.
+     */
+    val sealedHeaders: String? = null,
     /** [Kind.REQUEST]'s body template. */
     val body: String = "",
     /** [Kind.APP]'s and [Kind.BROADCAST]'s intent extras, as text. */
@@ -105,8 +110,10 @@ data class CustomAction(
 /**
  * The words a Custom action fills in when it runs (ADR 0060): `{text}` is what was typed after its
  * keyword or shared to it, `{url}` the first web address in that text, or the whole text when it
- * has none. In an address they're percent-encoded; in a body, a header or an extra they go in as
- * they are. `{file}`, as a request's whole body, sends a shared file.
+ * has none. In an address they're percent-encoded. In a JSON body they're escaped as JSON
+ * string content, and in a form body form-encoded, so a quote or a newline can't break the body or
+ * add fields; in any other body, a header or an extra they go in as they are. `{file}`, as a
+ * request's whole body, sends a shared file.
  */
 object Template {
     const val TEXT = "{text}"
@@ -119,12 +126,57 @@ object Template {
     fun firstUrl(text: String): String? =
         web.find(text)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}')
 
-    /** [template] with [input] put in; [encode] percent-encodes it, for an address. */
-    fun fill(template: String, input: String, encode: Boolean): String {
+    /** How the text is written into a template. */
+    enum class Mode {
+        /** Percent-encoded, spaces as `%20`: an address. */
+        ADDRESS,
+        /** Escaped as the inside of a JSON string; the template supplies the quotes. */
+        JSON,
+        /** Form-encoded, spaces as `+`: an `application/x-www-form-urlencoded` body. */
+        FORM,
+        /** As it is: a plain-text body, a header, an extra. */
+        PLAIN,
+    }
+
+    /**
+     * How a request body is filled: JSON when its Content-Type says so or, with none set, when it
+     * starts with `{` or `[`; form-encoded for a form Content-Type; as it is otherwise.
+     */
+    fun bodyMode(body: String, contentType: String?): Mode {
+        val type = contentType?.lowercase().orEmpty()
+        return when {
+            "json" in type -> Mode.JSON
+            "x-www-form-urlencoded" in type -> Mode.FORM
+            type.isNotBlank() -> Mode.PLAIN
+            body.trimStart().startsWith("{") || body.trimStart().startsWith("[") -> Mode.JSON
+            else -> Mode.PLAIN
+        }
+    }
+
+    /** [s] escaped as the content of a JSON string, without the quotes. */
+    fun jsonEscape(s: String): String = buildString {
+        for (ch in s) when {
+            ch == '"' -> append("\\\"")
+            ch == '\\' -> append("\\\\")
+            ch == '\n' -> append("\\n")
+            ch == '\r' -> append("\\r")
+            ch == '\t' -> append("\\t")
+            ch < ' ' || ch == '\u2028' || ch == '\u2029' -> append("\\u%04x".format(ch.code))
+            else -> append(ch)
+        }
+    }
+
+    /** [template] with [input] put in, written as [mode] asks. */
+    fun fill(template: String, input: String, mode: Mode): String {
         if (Template.TEXT !in template && Template.URL !in template) return template
         val text = input.trim()
         val url = firstUrl(text) ?: text
-        fun put(s: String) = if (encode) java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") else s
+        fun put(s: String) = when (mode) {
+            Mode.ADDRESS -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+            Mode.FORM -> java.net.URLEncoder.encode(s, "UTF-8")
+            Mode.JSON -> jsonEscape(s)
+            Mode.PLAIN -> s
+        }
         // One pass, so a shared text that itself holds "{url}" isn't filled in a second time.
         return Regex(Regex.escape(TEXT) + "|" + Regex.escape(URL)).replace(template) { m ->
             put(if (m.value == TEXT) text else url)

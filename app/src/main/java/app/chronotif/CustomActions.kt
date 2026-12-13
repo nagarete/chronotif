@@ -40,10 +40,16 @@ object CustomActions {
     private val main = Handler(Looper.getMainLooper())
     private const val FILE = "custom_actions"
     private const val KEY = "actions"
+    private const val KEY_BACKUP = "actions_unreadable"
     private const val KEY_ALIAS = "chronotif_custom_actions"
 
     /** The library once read; null before the first [load]. Written on [lane], read anywhere. */
     @Volatile private var cached: List<CustomAction>? = null
+    /**
+     * The stored library couldn't be parsed. Saving is refused until the process restarts, so a
+     * save made from the empty list it loaded as never writes over what's there (a backup is kept).
+     */
+    @Volatile private var unreadable = false
     private val watchers = ArrayList<() -> Unit>()
 
     /** The library as last read, or empty before the first [load] finished. */
@@ -72,14 +78,35 @@ object CustomActions {
     fun watch(w: () -> Unit) { watchers += w }
     fun unwatch(w: () -> Unit) { watchers -= w }
 
-    /** Replaces the library; written off the main thread, and the Share targets follow it (ADR 0062). */
-    fun save(context: Context, list: List<CustomAction>) {
-        cached = list
+    /**
+     * Replaces the library, off the main thread; the Share targets follow it (ADR 0062). [done] hears
+     * on the main thread whether it was written. It isn't when a header can't be sealed (the
+     * keystore refused) or the stored library couldn't be read; the library then stays as it was.
+     */
+    fun save(context: Context, list: List<CustomAction>, done: (Boolean) -> Unit = {}) {
         val app = context.applicationContext
         lane.run({
-            write(app, list)
-            ShareTargets.update(app, list)
-        }) { watchers.toList().forEach { it() } }
+            // Load first, so a save never races the first read and an unreadable library is known.
+            if (cached == null) cached = read(app)
+            val ok = !unreadable && write(app, list)
+            if (ok) {
+                cached = list
+                ShareTargets.update(app, list)
+            }
+            ok
+        }) { ok ->
+            if (ok) watchers.toList().forEach { it() }
+            done(ok)
+        }
+    }
+
+    /** Runs on [lane] before each read from disk; tests use it to hold the read back. */
+    @Volatile internal var beforeRead: (() -> Unit)? = null
+
+    /** Forgets what was read, so the next [load] reads again. For tests. */
+    internal fun forget() = lane.run {
+        cached = null
+        unreadable = false
     }
 
     fun newId(): String = java.util.UUID.randomUUID().toString()
@@ -87,19 +114,33 @@ object CustomActions {
     // --- Storage. One JSON list in its own preferences file, which backups and transfers skip
     // (data_extraction_rules.xml): the keystore key wouldn't travel with it.
 
+    // Runs on [lane]. A library that doesn't parse is copied aside once, as it was, and saving is
+    // refused for the rest of the process rather than replacing it with what loaded (nothing).
+    @android.annotation.SuppressLint("ApplySharedPref")
     private fun read(context: Context): List<CustomAction> {
-        val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
-        return runCatching { decode(JSONArray(raw)) { reveal(it) } }.getOrDefault(emptyList())
+        beforeRead?.invoke()
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY, null) ?: return emptyList()
+        return runCatching { decode(JSONArray(raw)) { reveal(it) } }.getOrElse {
+            unreadable = true
+            if (prefs.getString(KEY_BACKUP, null) == null) prefs.edit().putString(KEY_BACKUP, raw).commit()
+            emptyList()
+        }
     }
 
     // Runs on [lane]: committing there keeps the write off the main thread and in order with loads.
     @android.annotation.SuppressLint("ApplySharedPref")
-    private fun write(context: Context, list: List<CustomAction>) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, encode(list) { hide(it) }.toString()).commit()
+    private fun write(context: Context, list: List<CustomAction>): Boolean {
+        val json = encode(list) { hide(it) } ?: return false
+        return context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, json.toString()).commit()
     }
 
-    /** The library as JSON; [hide] turns the headers' JSON into what's stored. Public for tests. */
-    fun encode(list: List<CustomAction>, hide: (String) -> String?): JSONArray = JSONArray().apply {
+    /**
+     * The library as JSON; [hide] turns the headers' JSON into what's stored. Null when [hide]
+     * fails for any action, so nothing is written without the headers it was given. Headers that
+     * couldn't be unsealed when read go back as they were stored. Public for tests.
+     */
+    fun encode(list: List<CustomAction>, hide: (String) -> String?): JSONArray? = JSONArray().apply {
         for (a in list) put(JSONObject().apply {
             put("id", a.id)
             put("name", a.name)
@@ -114,12 +155,17 @@ object CustomActions {
             put("body", a.body)
             put("pkg", a.pkg)
             put("extras", pairs(a.extras))
-            if (a.headers.isNotEmpty()) hide(pairs(a.headers).toString())?.let { put("headers", it) }
+            when {
+                a.headers.isNotEmpty() -> put("headers", hide(pairs(a.headers).toString()) ?: return null)
+                a.sealedHeaders != null -> put("headers", a.sealedHeaders)
+            }
         })
     }
 
     fun decode(array: JSONArray, reveal: (String) -> String?): List<CustomAction> = (0 until array.length()).mapNotNull { i ->
         val o = array.optJSONObject(i) ?: return@mapNotNull null
+        val stored = o.optString("headers").ifBlank { null }
+        val headers = stored?.let(reveal)?.let { runCatching { pairs(JSONArray(it)) }.getOrNull() }.orEmpty()
         CustomAction(
             id = o.optString("id").ifBlank { return@mapNotNull null },
             name = o.optString("name"),
@@ -134,9 +180,9 @@ object CustomActions {
             body = o.optString("body"),
             pkg = o.optString("pkg"),
             extras = pairs(o.optJSONArray("extras")),
-            // Headers that can't be read back (a new keystore key) are dropped, not shown garbled.
-            headers = o.optString("headers").ifBlank { null }?.let(reveal)
-                ?.let { runCatching { pairs(JSONArray(it)) }.getOrNull() }.orEmpty(),
+            headers = headers,
+            // Headers that can't be unsealed (a new keystore key) are kept sealed, never shown garbled.
+            sealedHeaders = stored?.takeIf { headers.isEmpty() },
         )
     }
 
@@ -195,18 +241,35 @@ object CustomActions {
         val app = context.applicationContext
         when (action.kind) {
             CustomAction.Kind.APP -> done(open(context, action, input))
-            CustomAction.Kind.LINK -> done(view(context, Template.address(Template.fill(action.target, input, encode = true)), action))
+            CustomAction.Kind.LINK -> done(view(context, Template.address(Template.fill(action.target, input, Template.Mode.ADDRESS)), action))
             CustomAction.Kind.PLACE -> done(place(context, action))
             CustomAction.Kind.BROADCAST -> done(broadcast(context, action, input))
-            CustomAction.Kind.NETWORK -> network.run({ check(app, action) }, done)
-            CustomAction.Kind.REQUEST -> network.run({ request(app, action, input, file) }, done)
+            CustomAction.Kind.NETWORK -> overNetwork(app, action, done) { check(app, action) }
+            CustomAction.Kind.REQUEST -> overNetwork(app, action, done) { request(app, action, input, file) }
+        }
+    }
+
+    /** Actions with a check or a request under way; read and written on the main thread. */
+    private val inFlight = HashSet<String>()
+
+    /**
+     * Runs [work] on [network]. A second tap while the same action is still under way is dropped,
+     * so a double tap never sends a request twice. Anything [work] throws comes back as a failure
+     * rather than ending the app, since the lane itself catches nothing.
+     */
+    private fun overNetwork(context: Context, action: CustomAction, done: (Ran) -> Unit, work: () -> Ran) {
+        if (!inFlight.add(action.id)) return
+        network.run({ runCatching(work).getOrElse { failed(context, action, R.string.action_request_failed) } }) { ran ->
+            inFlight.remove(action.id)
+            done(ran)
         }
     }
 
     /**
      * Starts the action [id] names from where nothing can be typed: an edge-handle gesture or a
      * Lock-screen shortcut. One that takes text and has a keyword opens Search with the keyword
-     * typed, so the text goes after it; any other runs with no text. A reply shows as a toast.
+     * typed, so the text goes after it; one that takes text without a keyword isn't run with none,
+     * and says to run it from Search or Share. Any other runs. A reply shows as a toast.
      * [first] runs before anything opens, such as the lock-screen view's unlock.
      */
     fun startAlone(context: Context, id: String?, first: (() -> Unit) -> Unit = { it() }) {
@@ -219,6 +282,10 @@ object CustomActions {
             first {
                 if (a.takesText && a.keyword.isNotBlank()) {
                     runCatching { SearchActivity.open(context, a.keyword + " ") }
+                    return@first
+                }
+                if (a.takesText) {
+                    android.widget.Toast.makeText(app, R.string.action_needs_text, android.widget.Toast.LENGTH_LONG).show()
                     return@first
                 }
                 run(context, a, "") { ran ->
@@ -238,7 +305,7 @@ object CustomActions {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 
     private fun putExtras(intent: Intent, extras: List<Pair<String, String>>, input: String) {
-        for ((k, v) in extras) if (k.isNotBlank()) intent.putExtra(k.trim(), Template.fill(v, input, encode = false))
+        for ((k, v) in extras) if (k.isNotBlank()) intent.putExtra(k.trim(), Template.fill(v, input, Template.Mode.PLAIN))
     }
 
     /**
@@ -251,7 +318,7 @@ object CustomActions {
         val link = action.target.trim()
         if (a.mine && (link.isNotEmpty() || action.extras.isNotEmpty())) {
             val intent = if (link.isNotEmpty()) {
-                Intent(Intent.ACTION_VIEW, Uri.parse(Template.fill(link, input, encode = true))).setPackage(a.component.packageName)
+                Intent(Intent.ACTION_VIEW, Uri.parse(Template.fill(link, input, Template.Mode.ADDRESS))).setPackage(a.component.packageName)
             } else {
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component)
             }
@@ -334,28 +401,32 @@ object CustomActions {
     }
 
     private fun request(context: Context, action: CustomAction, input: String, file: Uri?): Ran {
-        val url = Template.address(Template.fill(action.target, input, encode = true))
-        val headers = action.headers.filter { it.first.isNotBlank() }.map { it.first.trim() to Template.fill(it.second, input, encode = false) }
+        val url = Template.address(Template.fill(action.target, input, Template.Mode.ADDRESS))
+        val headers = action.headers.filter { it.first.isNotBlank() }.map { it.first.trim() to Template.fill(it.second, input, Template.Mode.PLAIN) }
+        val contentType = headers.firstOrNull { it.first.equals("Content-Type", ignoreCase = true) }?.second
         val body: Body? = when {
             action.takesFile -> file?.let { uri ->
-                val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                // The sharing app's provider answers this; a provider that throws is an unreadable file.
+                val type = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
                 val bytes = runCatching {
                     context.contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(MAX_UPLOAD + 1) }
                 }.getOrNull() ?: return failed(context, action, R.string.action_file_unreadable)
                 if (bytes.size > MAX_UPLOAD) return failed(context, action, R.string.action_file_too_big)
                 Body(bytes, type)
             } ?: return failed(context, action, R.string.action_needs_file)
-            action.body.isNotBlank() -> Body(Template.fill(action.body, input, encode = false).toByteArray(Charsets.UTF_8), null)
+            action.body.isNotBlank() ->
+                Body(Template.fill(action.body, input, Template.bodyMode(action.body, contentType)).toByteArray(Charsets.UTF_8), null)
             else -> null
         }
         val reply = fetch(url, action.method, headers, body?.bytes, body?.type)
             ?: return failed(context, action, R.string.action_request_failed)
+        if (reply.timedOut) return failed(context, action, R.string.action_timed_out)
         return Ran.Answer(action.name, reply.summary(), ok = reply.code in 200..299)
     }
 
     private class Body(val bytes: ByteArray, val type: String?)
 
-    class Reply(val code: Int, val message: String, val text: String) {
+    class Reply(val code: Int, val message: String, val text: String, val timedOut: Boolean = false) {
         /** The status, then the reply's first words on one line, for a card or a toast. */
         fun summary(): String {
             val status = "$code ${message}".trim()
@@ -364,13 +435,26 @@ object CustomActions {
         }
     }
 
+    /** How long a check or a request may take in all before it's cut off; tests shorten it. */
+    @Volatile var deadlineMs = 20_000L
+    private val deadlines = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "chronotif-action-deadline").apply { isDaemon = true }
+    }
+
     /**
-     * One request, with redirects followed as HttpURLConnection does within a scheme. The reply's
-     * text is read up to [MAX_REPLY]; a body over that is cut. Null when the server couldn't be
-     * reached. A request with a body and no Content-Type header says JSON when it looks like JSON.
+     * One request. A redirect isn't followed; its status is the reply. The reply's text is read up
+     * to [MAX_REPLY]; a body over that is cut. Null when the server couldn't be reached. The
+     * timeouts bound each step, and [deadlineMs] the whole: a server that answers a byte at a time
+     * is disconnected then, and the reply says it timed out. A request with a body and no
+     * Content-Type header says JSON when it looks like JSON.
      */
     fun fetch(url: String, method: String, headers: List<Pair<String, String>>, body: ByteArray?, type: String?): Reply? {
         val c = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull() ?: return null
+        val cut = java.util.concurrent.atomic.AtomicBoolean(false)
+        val deadline = deadlines.schedule({
+            cut.set(true)
+            c.disconnect()
+        }, deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         return try {
             c.connectTimeout = 10_000
             c.readTimeout = 15_000
@@ -391,11 +475,23 @@ object CustomActions {
             }
             val code = c.responseCode
             val stream = if (code >= 400) c.errorStream else c.inputStream
-            val text = stream?.use { String(it.readNBytesCompat(MAX_REPLY), Charsets.UTF_8) }.orEmpty()
-            Reply(code, c.responseMessage.orEmpty(), text)
+            // Read in pieces and stop at the deadline: disconnecting from another thread doesn't
+            // end a blocked read on every HttpURLConnection, and a dripping server never blocks long.
+            val text = stream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (out.size() < MAX_REPLY && !cut.get()) {
+                    val n = input.read(buf, 0, minOf(buf.size, MAX_REPLY - out.size()))
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                }
+                String(out.toByteArray(), Charsets.UTF_8)
+            }.orEmpty()
+            if (cut.get()) Reply(0, "", "", timedOut = true) else Reply(code, c.responseMessage.orEmpty(), text)
         } catch (_: Exception) {
-            null
+            if (cut.get()) Reply(0, "", "", timedOut = true) else null
         } finally {
+            deadline.cancel(false)
             c.disconnect()
         }
     }

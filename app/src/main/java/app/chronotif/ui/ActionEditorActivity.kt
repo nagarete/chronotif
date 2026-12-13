@@ -74,7 +74,12 @@ class ActionEditorActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(body)
         }
-        save = pill(getString(R.string.action_save), filled = true) { save() }
+        save = pill(getString(R.string.action_save), filled = true) { save() }.apply {
+            // The library is read off the main thread; saving before it's read would write this
+            // action alone over all the others.
+            isEnabled = false
+            alpha = 0.4f
+        }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -108,6 +113,8 @@ class ActionEditorActivity : Activity() {
         val id = intent.getStringExtra(EXTRA_ID)
         CustomActions.load(this) { list ->
             all = list
+            save.isEnabled = true
+            save.alpha = 1f
             list.firstOrNull { it.id == id }?.let {
                 draft = it
                 saved = it
@@ -199,9 +206,11 @@ class ActionEditorActivity : Activity() {
                     draft = draft.copy(target = it)
                     cleartext?.visibility = if (plain(it)) View.VISIBLE else View.GONE
                 }
+                // Headers saved sealed that this phone can't open stay as stored until they're typed again.
+                val note = getString(if (draft.sealedHeaders != null) R.string.action_headers_unreadable else R.string.action_headers_desc)
                 field(R.string.action_headers, ActionLines.format(draft.headers, ':'), hint = getString(R.string.action_headers_hint),
-                    note = getString(R.string.action_headers_desc)) {
-                    draft = draft.copy(headers = ActionLines.parse(it, ':'))
+                    note = note) {
+                    draft = draft.copy(headers = ActionLines.parse(it, ':'), sealedHeaders = null)
                 }
                 field(R.string.action_body, draft.body, hint = getString(R.string.action_body_hint)) { draft = draft.copy(body = it) }
             }
@@ -211,6 +220,7 @@ class ActionEditorActivity : Activity() {
                 }
                 field(R.string.action_package, draft.pkg, hint = getString(R.string.action_package_hint), single = true) {
                     draft = draft.copy(pkg = it.trim())
+                    anyApp?.visibility = if (draft.pkg.isBlank()) View.VISIBLE else View.GONE
                 }
                 field(R.string.action_extras, ActionLines.format(draft.extras, '='), hint = getString(R.string.action_extras_hint)) {
                     draft = draft.copy(extras = ActionLines.parse(it, '='))
@@ -218,6 +228,13 @@ class ActionEditorActivity : Activity() {
             }
         }
         target = null
+        // With no app named, every app listening for the action hears it, extras and all.
+        anyApp = if (draft.kind != CustomAction.Kind.BROADCAST) null
+        else text(getString(R.string.action_broadcast_any), 13f, color = c.textSecondary).apply {
+            setPadding(dp(4), 0, dp(4), 0)
+            visibility = if (draft.pkg.isBlank()) View.VISIBLE else View.GONE
+            kindBox.addView(this, gap(12))
+        }
         cleartext = if (draft.kind != CustomAction.Kind.REQUEST) null
         else text(getString(R.string.action_cleartext), 13f, color = c.textSecondary).apply {
             setPadding(dp(4), 0, dp(4), 0)
@@ -225,6 +242,9 @@ class ActionEditorActivity : Activity() {
             kindBox.addView(this, gap(12))
         }
     }
+
+    /** The warning under a broadcast while it names no app, which follows the typing. */
+    private var anyApp: TextView? = null
 
     /** The warning under a request's address while it's http://, which follows the typing. */
     private var cleartext: TextView? = null
@@ -313,16 +333,25 @@ class ActionEditorActivity : Activity() {
             return
         }
         val list = if (isNew) all + draft else all.map { if (it.id == draft.id) draft else it }
-        CustomActions.save(this, list)
-        finish()
+        store(list)
+    }
+
+    /** Writes [list]; stays open and says so when it couldn't be written, so nothing is lost unseen. */
+    private fun store(list: List<CustomAction>) {
+        save.isEnabled = false
+        CustomActions.save(this, list) { ok ->
+            if (isFinishing || isDestroyed) return@save
+            if (ok) return@save finish()
+            save.isEnabled = true
+            say(R.string.action_save_failed)
+        }
     }
 
     private fun delete() {
         AlertDialog.Builder(this)
             .setMessage(getString(R.string.action_delete_ask, draft.name))
             .setPositiveButton(R.string.action_delete) { _, _ ->
-                CustomActions.save(this, all.filter { it.id != draft.id })
-                finish()
+                store(all.filter { it.id != draft.id })
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

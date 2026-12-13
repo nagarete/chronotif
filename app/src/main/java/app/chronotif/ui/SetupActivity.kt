@@ -1668,7 +1668,10 @@ class SetupActivity : Activity() {
     private fun actionRow(a: app.chronotif.core.CustomAction) {
         val icon = ImageView(this)
         ActionLook.bind(this, icon, a, c.textSecondary)
-        val kind = getString(ActionLook.label(a.kind)) + (if (a.keyword.isNotBlank()) " · " + a.keyword else "")
+        // A request to an http:// address says so on its row too, not only in the editor (ADR 0060).
+        val plain = a.kind == app.chronotif.core.CustomAction.Kind.REQUEST && a.target.trim().startsWith("http://", ignoreCase = true)
+        val kind = getString(ActionLook.label(a.kind)) + (if (a.keyword.isNotBlank()) " · " + a.keyword else "") +
+            (if (plain) " · " + getString(R.string.action_unencrypted) else "")
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

@@ -6,7 +6,7 @@ Custom actions (ADR 0060) are most often started from Search, opened by a gestur
 
 **Keywords.** An action's optional keyword, typed as the first word, offers it at the top of the results with the rest of what's typed as its `{text}`: `yt https://youtu.be/…` offers *Transcribe* *With “https://youtu.be/…”*, and Go runs it. Keywords are matched whole and before everything else, since typing one asks for that action by name. Two or more letters that begin a keyword or a word of the name offer the action too, with no text yet. Case and accents don't matter, as for apps.
 
-**Text first.** Tapping an action that takes text, before any was typed (a favourite, or a name match), puts its keyword and a space in the field instead of running it with nothing; the text, typed or pasted, goes after it. An action without a keyword runs with no text.
+**Text first.** Tapping an action that takes text, before any was typed (a favourite, or a name match), puts its keyword and a space in the field instead of running it with nothing; the text, typed or pasted, goes after it. An action that takes text but has no keyword isn't sent with nothing: its card says to give it a keyword or share to it.
 
 **Replies.** A check's or a request's reply shows on a card just above the field, where the eye already is, and stays until it's tapped, which copies it and puts it away, or until Search closes. An app, a link or directions opening closes Search, as any opened result does.
 

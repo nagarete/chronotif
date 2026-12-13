@@ -955,6 +955,13 @@
     <string name="action_no_app">No app can open that link.</string>
     <string name="action_no_maps">No map app is installed.</string>
     <string name="action_broadcast_sent">Sent</string>
+    <string name="action_broadcast_any">With no app named, every app listening for this intent action hears it, extras included. Name one to keep it private.</string>
+    <string name="action_needs_text_keyword">This action needs text. Give it a keyword to type the text here, or share to it.</string>
+    <string name="action_needs_text">This action needs text. Run it from Search or Share.</string>
+    <string name="action_timed_out">The server took too long to answer.</string>
+    <string name="action_save_failed">Couldn\'t save. The headers couldn\'t be encrypted, or the saved actions couldn\'t be read. Nothing was changed.</string>
+    <string name="action_headers_unreadable">Headers saved earlier can\'t be read on this phone any more. They\'re kept as they are until you type them again.</string>
+    <string name="action_unencrypted">unencrypted</string>
     <string name="action_broadcast_refused">Android doesn\'t let apps send that broadcast.</string>
     <string name="action_offline">Couldn\'t reach the internet.</string>
     <string name="action_no_network">Not connected to a network.</string>

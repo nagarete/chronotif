@@ -12,17 +12,36 @@ class CustomActionTest {
     private fun action(name: String, kind: CustomAction.Kind = CustomAction.Kind.LINK, keyword: String = "", target: String = "https://example.com") =
         CustomAction(id = name, name = name, kind = kind, keyword = keyword, target = target)
 
-    @Test fun `text goes into an address encoded and into a body as it is`() {
-        assertEquals("https://t.example/?q=lights%20off%20%26%20on", Template.fill("https://t.example/?q={text}", "lights off & on", encode = true))
-        assertEquals("""{"q": "lights off & on"}""", Template.fill("""{"q": "{text}"}""", " lights off & on ", encode = false))
+    @Test fun `text goes into an address percent-encoded and into a plain body as it is`() {
+        assertEquals("https://t.example/?q=lights%20off%20%26%20on", Template.fill("https://t.example/?q={text}", "lights off & on", Template.Mode.ADDRESS))
+        assertEquals("lights off & on", Template.fill("{text}", " lights off & on ", Template.Mode.PLAIN))
+    }
+
+    @Test fun `text in a JSON body is escaped, so a quote or newline can't break it or add fields`() {
+        val shared = "say \"hi\",\n\"admin\": true \\ end\u0001"
+        val filled = Template.fill("""{"q": "{text}"}""", shared, Template.Mode.JSON)
+        assertEquals("""{"q": "say \"hi\",\n\"admin\": true \\ end\u0001"}""", filled)
+    }
+
+    @Test fun `text in a form body is form-encoded`() {
+        assertEquals("q=a+%26+b%3Dc", Template.fill("q={text}", "a & b=c", Template.Mode.FORM))
+    }
+
+    @Test fun `a body is filled as JSON when it says so or looks like it, as a form when it says so`() {
+        assertEquals(Template.Mode.JSON, Template.bodyMode("""{"a":"{text}"}""", null))
+        assertEquals(Template.Mode.JSON, Template.bodyMode(" [1]", null))
+        assertEquals(Template.Mode.JSON, Template.bodyMode("text={text}", "application/json; charset=utf-8"))
+        assertEquals(Template.Mode.FORM, Template.bodyMode("q={text}", "application/x-www-form-urlencoded"))
+        assertEquals(Template.Mode.PLAIN, Template.bodyMode("{text}", "text/plain"))
+        assertEquals(Template.Mode.PLAIN, Template.bodyMode("hello {text}", null))
     }
 
     @Test fun `url is the first link in the text, or the whole text without one`() {
         val shared = "Watch this: https://youtu.be/abc123?t=4. So good"
         assertEquals("https://youtu.be/abc123?t=4", Template.firstUrl(shared))
-        assertEquals("https://youtu.be/abc123?t=4", Template.fill("{url}", shared, encode = false))
-        assertEquals("just words", Template.fill("{url}", "just words", encode = false))
-        assertEquals("Shared text holding {url} isn't filled twice", "a {url} b", Template.fill("{text}", "a {url} b", encode = false))
+        assertEquals("https://youtu.be/abc123?t=4", Template.fill("{url}", shared, Template.Mode.PLAIN))
+        assertEquals("just words", Template.fill("{url}", "just words", Template.Mode.PLAIN))
+        assertEquals("Shared text holding {url} isn't filled twice", "a {url} b", Template.fill("{text}", "a {url} b", Template.Mode.PLAIN))
         assertNull(Template.firstUrl("no link here"))
     }
 
