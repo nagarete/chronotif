@@ -264,6 +264,13 @@ class PanelView(
         scroll.translationY = (progress - 1f) * dp(PULL_TRAVEL_DP)
     }
 
+    /** Hides the cards and header, not the dim, while the host window's blur comes in (ADR 0059). */
+    fun waitForBlur(waiting: Boolean) {
+        scroll.visibility = if (waiting) INVISIBLE else VISIBLE
+    }
+
+    internal val waitingForBlur: Boolean get() = scroll.visibility != VISIBLE
+
     /** The panel's own dim, for a host window that dims but can't follow a pull every frame. */
     fun dim(amount: Float) {
         if (windowDims) scrim.alpha = amount
