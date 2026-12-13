@@ -997,8 +997,9 @@
     <string name="action_place_hint">An address, or 52.37,4.89</string>
     <string name="action_travel">By</string>
     <string name="action_travel_drive">Car</string>
+    <string name="action_travel_motorcycle">Motorcycle</string>
     <string name="action_travel_walk">Walking</string>
-    <string name="action_travel_bike">Bike</string>
+    <string name="action_travel_bike">Bicycle</string>
     <string name="action_travel_transit">Transit</string>
     <string name="action_check">Shows</string>
     <string name="action_check_public_ip">Public IP</string>

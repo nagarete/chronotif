@@ -98,6 +98,21 @@ class CustomActionsTest {
         CustomActions.forget()
     }
 
+    @Test fun `directions by motorcycle are saved and start Maps in its two-wheeler mode`() {
+        val ride = CustomAction("5", "Ride home", CustomAction.Kind.PLACE, target = "Jalan Merdeka 1",
+            travel = CustomAction.Travel.MOTORCYCLE)
+        assertEquals(listOf(ride), CustomActions.decode(CustomActions.encode(listOf(ride)) { it }!!) { it })
+        val maps = "com.google.android.apps.maps"
+        org.robolectric.Shadows.shadowOf(context.packageManager)
+            .installPackage(android.content.pm.PackageInfo().apply { packageName = maps })
+        var ran: CustomActions.Ran? = null
+        CustomActions.run(context, ride, "") { ran = it }
+        assertEquals(CustomActions.Ran.Opened, ran)
+        val started = org.robolectric.Shadows.shadowOf(context as Application).nextStartedActivity
+        assertEquals(maps, started.`package`)
+        assertEquals("google.navigation:q=Jalan%20Merdeka%201&mode=l", started.dataString)
+    }
+
     @Test fun `an action that takes text isn't run without it from a gesture or corner`() {
         CustomActions.forget()
         prefs().edit().clear().commit()

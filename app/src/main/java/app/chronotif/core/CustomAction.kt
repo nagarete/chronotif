@@ -61,9 +61,14 @@ data class CustomAction(
         }
     }
 
-    /** How [Kind.PLACE] gets there. [mode] is Google Maps' navigation mode. */
+    /**
+     * How [Kind.PLACE] gets there. [mode] is Google Maps' navigation mode. Saved by [key], so the
+     * order here is only the editor's order.
+     */
     enum class Travel(val key: String, val mode: String) {
         DRIVE("drive", "d"),
+        // Maps' two-wheeler mode, which Maps offers only in some countries.
+        MOTORCYCLE("motorcycle", "l"),
         WALK("walk", "w"),
         BIKE("bike", "b"),
         TRANSIT("transit", "r");
