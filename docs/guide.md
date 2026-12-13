@@ -403,7 +403,7 @@ git push origin v0.4.0
 
 Stable releases are marked as GitHub's latest release, including 0.x versions. Nightlies are
 prereleases and never replace that link. After publishing stable, bump `versionName` to the
-next patch version before publishing more nightlies. v0.3.4 is the current stable release.
+next patch version before publishing more nightlies. v0.4.0 is the current stable release.
 
 ### The dictionary for Definitions
 
