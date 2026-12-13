@@ -548,6 +548,36 @@ class SearchActivityTest {
         }
     }
 
+    // ADR 0066: the Tutorial's Actions part offers its samples in place of the library, and sends nothing.
+    @Test fun theTutorialsActionsPartShowsItsSamplesInsteadOfTheLibrary() {
+        val lights = app.chronotif.core.CustomAction("1", "Lights off", app.chronotif.core.CustomAction.Kind.REQUEST,
+            favourite = true, target = "https://home.example/off")
+        app.chronotif.CustomActions.save(context, listOf(lights))
+        val run = app.chronotif.Tutorial.start(context, app.chronotif.Tutorial.Part.ACTIONS)
+        app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SCREEN, true)
+        app.chronotif.Tutorial.next(context)
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            idleUntil { "Transcribe" in texts(search) }
+            val before = texts(search)
+            assertTrue("$before", "Wi-Fi address" in before && "Lights off" !in before)
+            typeInto(search, "yt https://youtu.be/abc123")
+            fun views(v: android.view.View): List<android.view.View> =
+                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+            idleUntil { "With “https://youtu.be/abc123”" in texts(search) }
+            views(search).last { it.hasOnClickListeners() && "With “https://youtu.be/abc123”" in texts(it) }.performClick()
+            assertTrue("The keyword step counts", run.tried)
+            assertTrue("and says what would be sent", texts(search).any { "nothing is sent" in it && "transcribe.example" in it })
+        } finally {
+            controller.destroy()
+            app.chronotif.Tutorial.Surface.entries.forEach { app.chronotif.Tutorial.shown(it, false) }
+            app.chronotif.Tutorial.pause()
+            app.chronotif.CustomActions.save(context, emptyList())
+        }
+    }
+
     @Test fun defineShowsTheDefinitionFirstWithAFewSensesThenTheRest() {
         withDictionary()
         val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()

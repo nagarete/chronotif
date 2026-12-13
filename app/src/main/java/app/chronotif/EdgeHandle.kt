@@ -293,6 +293,7 @@ class EdgeHandle(service: Context) {
         Prefs.handleRight = x > bounds.width() / 2f
         Prefs.handleY = ((y - params.height / 2f) / (bounds.height() - params.height)).coerceIn(0f, 1f)
         update()
+        Tutorial.notice(TutorialSource.Event.HANDLE_MOVED)
     }
 
     @SuppressLint("ViewConstructor")
@@ -668,6 +669,7 @@ class EdgeHandle(service: Context) {
         private fun fire(g: HandleGesture, buzzed: Boolean = false) {
             if (Prefs.handleAction(g) == HandleAction.NONE) return
             if (!buzzed) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (Tutorial.holdsGesture(context, g, onNote)) return
             HandleActions.run(context, g, onNote, onAside)
         }
     }

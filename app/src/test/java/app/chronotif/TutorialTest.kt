@@ -236,6 +236,15 @@ class TutorialTest {
         Tutorial.notice(TutorialSource.Event.ANSWER_SHOWN)
         assertTrue(r.tried)
         Tutorial.next(context)
+        assertTrue("A timer isn't set", Tutorial.holdsLaunch(context, "Clock", TutorialSource.Event.CLOCK_SET))
+        assertTrue(r.tried)
+        Tutorial.next(context)
+        Tutorial.notice(TutorialSource.Event.DEFINE_SHOWN)
+        assertTrue(r.tried)
+        Tutorial.next(context)
+        Tutorial.notice(TutorialSource.Event.NUMBER_SHOWN)
+        assertTrue(r.tried)
+        Tutorial.next(context)
         assertTrue("A tapped app doesn't open", Tutorial.holdsLaunch(context, "Calculator"))
         assertTrue(r.tried)
         assertNull(shadowOf(context as Application).nextStartedActivity)
@@ -264,11 +273,93 @@ class TutorialTest {
         val r = Tutorial.start(context, part)
         repeat(Tutorial.steps(part).size) { Tutorial.next(context) }
         assertTrue(r.finished)
-        assertEquals(Tutorial.Part.SEARCH, Tutorial.nextPart(part))
+        assertEquals(Tutorial.Part.HANDLE, Tutorial.nextPart(part))
+        assertEquals(Tutorial.Part.SEARCH, Tutorial.nextPart(Tutorial.Part.HANDLE))
         val search = Tutorial.start(context, Tutorial.Part.SEARCH)
         assertSame("The Panel still open keeps its samples", r.source, search.source)
         r.source.noticed(Noticed.SEARCH)
         assertTrue("and they report to the new part", search.tried)
+    }
+
+    @Test
+    fun theEdgeHandlePartOpensThePanelButHoldsEveryOtherGesture() {
+        val notes = ArrayList<CharSequence>()
+        val note = HandleActions.Note { _, text, _ -> notes += text }
+        val hold = app.chronotif.core.HandleGesture.HOLD
+        assertFalse("Outside the part, gestures run", Tutorial.holdsGesture(context, hold, note))
+        val r = Tutorial.start(context, Tutorial.Part.HANDLE)
+        Tutorial.shown(Tutorial.Surface.SCREEN, true)
+        assertFalse("The Panel opens", Tutorial.holdsGesture(context, app.chronotif.core.HandleGesture.SWIPE_DOWN, note))
+        assertFalse("One gesture isn't enough", r.tried)
+        assertTrue("Sleep doesn't run", Tutorial.holdsGesture(context, hold, note))
+        assertEquals(context.getString(R.string.tutorial_would_do, context.getString(R.string.handle_action_sleep)), notes.single())
+        assertTrue("Two gestures tried", r.tried)
+
+        Tutorial.next(context)
+        Tutorial.notice(TutorialSource.Event.HANDLE_MOVED)
+        assertTrue("Moved", r.tried)
+    }
+
+    @Test
+    fun aGestureChangedInSettingsCountsOnceBackFromThere() {
+        Tutorial.start(context, Tutorial.Part.HANDLE)
+        Tutorial.shown(Tutorial.Surface.SCREEN, true)
+        repeat(2) { Tutorial.next(context) }
+        // Settings comes in front: the tutorial screen stops and the run ends.
+        Tutorial.shown(Tutorial.Surface.SCREEN, false)
+        assertNull(Tutorial.run)
+        Prefs.setHandleAction(app.chronotif.core.HandleGesture.SWIPE_UP, app.chronotif.core.HandleAction.HOME, null)
+        val r = Tutorial.start(context, Tutorial.Part.HANDLE)
+        assertEquals(2, r.step)
+        Tutorial.recheck(context)
+        assertTrue("The change made while away counts", r.tried)
+    }
+
+    @Test
+    fun theActionsPartOffersSampleActionsAndSendsNothing() {
+        assertNull("Outside the part, the library", Tutorial.sampleActions(context))
+        val r = Tutorial.start(context, Tutorial.Part.ACTIONS)
+        Tutorial.shown(Tutorial.Surface.SCREEN, true)
+        val samples = Tutorial.sampleActions(context)!!
+        assertTrue("Both wait in Search's Actions row", samples.all { it.favourite && it.complete })
+        val transcribe = samples.single { it.keyword == "yt" }
+        Tutorial.next(context)
+        var answer: CustomActions.Ran? = null
+        assertTrue(Tutorial.runSample(context, transcribe, "https://youtu.be/abc123", shared = false) { answer = it })
+        assertTrue("The keyword step counts", r.tried)
+        assertEquals(context.getString(R.string.tutorial_would_send, "POST", "transcribe.example", "https://youtu.be/abc123"),
+            (answer as CustomActions.Ran.Answer).text)
+        assertFalse("An action of the user's own isn't a sample", Tutorial.runSample(context,
+            transcribe.copy(id = "mine"), "x", shared = false) {})
+
+        Tutorial.next(context)
+        val share = Robolectric.buildActivity(app.chronotif.ui.ShareActivity::class.java,
+            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, "https://youtu.be/abc123")).setup()
+        idle()
+        val row = views(share.get().window.decorView).last { v -> v.hasOnClickListeners() && texts(v).contains(transcribe.name) }
+        assertFalse("The Wi-Fi check takes no text, so only Transcribe is offered",
+            views(share.get().window.decorView).any { v -> texts(v).contains(context.getString(R.string.tutorial_sample_wifi)) })
+        row.performClick()
+        idle()
+        assertTrue("Sharing to it counts", r.tried)
+        assertTrue(texts(share.get().window.decorView).any { it.contains("transcribe.example") })
+        share.pause().stop().destroy()
+    }
+
+    @Test
+    fun anOwnActionMadeInSettingsCountsAgainstTheCountAtTheStepsStart() {
+        Tutorial.start(context, Tutorial.Part.ACTIONS)
+        repeat(4) { Tutorial.next(context) }
+        val r = Tutorial.run!!
+        Tutorial.recheck(context)
+        assertFalse(r.tried)
+        var saved = false
+        CustomActions.save(context, listOf(app.chronotif.core.CustomAction(CustomActions.newId(), "Home lights",
+            app.chronotif.core.CustomAction.Kind.LINK, target = "https://lights.example"))) { saved = it }
+        repeat(100) { if (!saved) { Thread.sleep(10); idle() } }
+        Tutorial.recheck(context)
+        assertTrue("One more action than at the start", r.tried)
     }
 
     private fun tapAt(a: android.app.Activity, x: Float, y: Float) {
@@ -335,6 +426,26 @@ class TutorialTest {
         assertTrue("Holding a shortcut counts", r.tried)
         assertEquals("and says what it would do", context.getString(R.string.tutorial_shortcut_flashlight),
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+
+        Tutorial.next(context)
+        val switcherSpot = context.resources.displayMetrics.heightPixels / 2f
+        val down = android.os.SystemClock.uptimeMillis()
+        a.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, spot, switcherSpot, 0))
+        idle(android.view.ViewConfiguration.getLongPressTimeout() + 100L)
+        a.dispatchTouchEvent(android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, spot, switcherSpot, 0))
+        idle()
+        assertTrue("Holding empty space opens the Lock setups switcher", r.tried)
+        val inUse = views(a.window.decorView).first { it.contentDescription?.toString() == "Setup 1 · In use" }
+        inUse.performClick()
+        idle(500)
+        assertTrue("Tapping the one in use closes it", views(a.window.decorView).none { it is app.chronotif.ui.LockSetupSwitcher })
+
+        Tutorial.next(context)
+        Tutorial.recheck(context)
+        assertFalse("The clock hasn't moved", r.tried)
+        Prefs.lockClockPosition = Prefs.lockClockPosition + 10
+        Tutorial.recheck(context)
+        assertTrue("Moving the clock counts", r.tried)
 
         Tutorial.next(context)
         Tutorial.steps(Tutorial.Part.LOCK_SCREEN).last().extras.first { it.label == R.string.lock_new }.act(context)
