@@ -1,79 +1,80 @@
 {
-  "next": {
-    "version": "0.4.0",
-    "headline": "Calls and music rest by your notifications on the lock screen, the status-bar swipe opens Chronotif on Android 16 and TCL, and the edge handle stays put when you turn the phone.",
-    "notes": [
-      "The Tutorial has two new parts, Edge handle and Actions, and now also shows timers, definitions, typed numbers, Lock setups and the clock's position and size.",
-      "Settings say less: each setting has one short line under it, and the notes under groups are gone. Nothing you set has changed.",
-      "When an edge-handle action can't run, a small note now slides out of the handle and says why, in your Appearance colours: Play/pause with nothing to play, the QR scanner without Google Lens (tap it to get Lens), a System action without the status-bar swipe. Before, these messages could vanish when Chronotif was in the background. On phones that no longer split the screen from an app, Split screen now opens Recents, where you can split it.",
-      "On the lock screen, an ongoing call or a music player now rests at the bottom, just above your newest notification, instead of right under the clock. It's within reach of your thumb, and the clock keeps the top. With album art showing, the art and player sit there together.",
-      "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait.",
-      "A swipe down on the status bar now opens Chronotif on Android 16 and on TCL phones, where the system took the swipe for its own shade. The system shade still shows for a moment, then closes, and Chronotif's panel comes in. A tap opens it directly, as before.",
-      "A new Date switch under Settings → Panel → Header hides the date at the top of the panel. Turn off the clock, the date and the Settings button together, and the header goes away so your notifications start at the very top.",
-      "The edge handle's count is now its own setting: Settings → Edge handle → Look → Count, and a Bold handle can show it too. Pick All and it shows how many notifications you haven't cleared, switching to the new count when something arrives. Under Colour, the handle can also take a colour of its own while anything is waiting to be cleared. If you had Subtle with count, nothing changes.",
-      "Hide the time, the date or both from the lock screen under Settings → Lock screen → Clock. Your notifications stay at the bottom, and the status bar still shows the time.",
-      "A stack of one app's notifications now shows how many it holds on its icon, as chats already did, so three Gmail mails or SMS from two people show 3 or 2. This holds in Earlier, in Priority and on the lock screen.",
-      "A new switch, Settings → Panel → General → Stack chats from different people, keeps each chat on its own card. Turn it off and SMS from two people stay two cards in Earlier instead of one stack. Mails and other notifications still stack. It's on by default, so nothing changes until you turn it off.",
-      "The clock preview under Settings → Lock screen → Clock now shows your own wallpaper, so you can place the clock against it. Tap Allow access under the preview to turn on All files access, or tap Pick and choose a picture of your wallpaper.",
-      "An edge-handle gesture can now open Recents, your recently used apps, under Settings → Edge handle → Gestures. Android only lets an app open Recents through the accessibility service, so it works while the status-bar swipe is on.",
-      "Edge-handle gestures can now go Home or play and pause music. With the status-bar swipe on, they can also go Back, take a Screenshot, pull down Quick Settings, open the Power menu or split the screen. Android only lets an app do these through the accessibility service, so like Recents they need the status-bar swipe. The gesture picker shows these in their own group.",
-      "With the status-bar swipe on, Double-tap to sleep on the lock screen turns the screen off at once, instead of a few seconds later.",
-      "A new Instant blur switch under Settings → Appearance → Background blurs the screen behind the panel from the start of a status-bar swipe, rather than once it has opened. It's off unless you turn it on, as it can make the swipe a little less smooth on a slower phone.",
-      "Fixed the panel sometimes showing before the screen behind it had blurred. It now waits for the blur, then slides in over it, when opened from the edge handle, the tile or a tap, and on a status-bar swipe with Instant blur on.",
-      "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
-      "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live price or currency-api's daily rate, whichever is newer. Each answer names its source and date or time.",
-      "Settings' option buttons, such as Priority time limit and Animation speed, now all have the same rounded shape. The one you pick changes colour instead of changing shape and showing a check.",
-      "The camera now comes in two: Photo camera and Video camera, for an edge-handle gesture or a lock-screen corner. Video camera opens straight into video mode. On the lock screen it asks you to unlock first, since Android has no way to open video mode over the lock screen. Your Camera choices are now Photo camera and work as before.",
-      "The panel clock can now be much bigger, up to 112 under Settings → Panel → Header → Clock size, handy on a tablet. On a phone a clock too wide for the screen shrinks to fit instead of being cut off.",
-      "A new Time format choice under Settings → Panel → Header shows Chronotif's clocks in 12-hour or 24-hour time without changing your phone's setting. It covers the panel and lock-screen clocks and the times in Search and Snooze. System, the default, keeps following your phone.",
-      "Short names in the panel's date is now two switches, Short weekday and Short month, so you can have Sat, 13 December or Saturday, 13 Dec. If you had Short names on, both stay on.",
-      "The date on the lock screen now follows your language's order, so in US English it reads Sunday, December 13 instead of Sunday, 13 December.",
-      "New: Actions. Under Settings → Actions, set up your own: open an app at a link inside it, open a web address, get directions home, check your public or local IP or whether you're online, send a web request to your own server or smart home, or send a broadcast to Tasker or MacroDroid. Then run them from Search, an edge-handle gesture or a lock-screen shortcut. A request's headers are kept encrypted on your phone, and nothing runs until you tap it.",
-      "In Search, actions you mark Show when Search opens sit in their own row before you type, and an action's keyword, typed first, runs it with the rest as its text: yt followed by a YouTube link sends the link to your transcription service.",
-      "Share a link, some text or a file to Chronotif action from any app's Share menu and pick one of your actions to send it to. Chronotif only shows up there once you have an action that takes {text}, {url} or a {file}.",
-      "Keep several lock screens and switch between them: hold an empty spot or the clock on Chronotif's lock screen, swipe through your setups and tap one. Each setup has its own clock position, size, typeface, colour and side, its own shortcuts, and either your phone's wallpaper or a picture of its own. Add one from the same screen or under Settings → Lock screen → Setups. Your current lock screen is your first setup, so nothing changes until you add another.",
-      "A new Card size slider under Settings → Panel → General makes the panel's notifications bigger or smaller, from 80% to 150%: their text, icons and spacing grow together. Your phone's font size still applies on top, and the lock screen keeps its size."
-    ],
-    "videos": [
-      {
-        "src": "/video/release-0.4.0-1.mp4",
-        "poster": "/video/release-0.4.0-1-poster.webp",
-        "title": "The panel and App levels",
-        "label": "What's new in Chronotif 0.4.0, part 1: the panel and App levels"
-      },
-      {
-        "src": "/video/release-0.4.0-2.mp4",
-        "poster": "/video/release-0.4.0-2-poster.webp",
-        "title": "The look",
-        "label": "What's new in Chronotif 0.4.0, part 2: the look"
-      },
-      {
-        "src": "/video/release-0.4.0-3.mp4",
-        "poster": "/video/release-0.4.0-3-poster.webp",
-        "title": "The lock screen",
-        "label": "What's new in Chronotif 0.4.0, part 3: the lock screen"
-      },
-      {
-        "src": "/video/release-0.4.0-4.mp4",
-        "poster": "/video/release-0.4.0-4-poster.webp",
-        "title": "Search",
-        "label": "What's new in Chronotif 0.4.0, part 4: Search"
-      },
-      {
-        "src": "/video/release-0.4.0-5.mp4",
-        "poster": "/video/release-0.4.0-5-poster.webp",
-        "title": "Actions",
-        "label": "What's new in Chronotif 0.4.0, part 5: Actions"
-      },
-      {
-        "src": "/video/release-0.4.0-6.mp4",
-        "poster": "/video/release-0.4.0-6-poster.webp",
-        "title": "The edge handle",
-        "label": "What's new in Chronotif 0.4.0, part 6: the edge handle"
-      }
-    ]
-  },
   "stable": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-13",
+      "headline": "Set up your own Actions and run them from anywhere, keep several lock screens to switch between, and learn it all in a bigger Tutorial.",
+      "notes": [
+        "The Tutorial has two new parts, Edge handle and Actions, and now also shows timers, definitions, typed numbers, Lock setups and the clock's position and size.",
+        "Settings say less: each setting has one short line under it, and the notes under groups are gone. Nothing you set has changed.",
+        "When an edge-handle action can't run, a small note now slides out of the handle and says why, in your Appearance colours: Play/pause with nothing to play, the QR scanner without Google Lens (tap it to get Lens), a System action without the status-bar swipe. Before, these messages could vanish when Chronotif was in the background. On phones that no longer split the screen from an app, Split screen now opens Recents, where you can split it.",
+        "On the lock screen, an ongoing call or a music player now rests at the bottom, just above your newest notification, instead of right under the clock. It's within reach of your thumb, and the clock keeps the top. With album art showing, the art and player sit there together.",
+        "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait.",
+        "A swipe down on the status bar now opens Chronotif on Android 16 and on TCL phones, where the system took the swipe for its own shade. The system shade still shows for a moment, then closes, and Chronotif's panel comes in. A tap opens it directly, as before.",
+        "A new Date switch under Settings → Panel → Header hides the date at the top of the panel. Turn off the clock, the date and the Settings button together, and the header goes away so your notifications start at the very top.",
+        "The edge handle's count is now its own setting: Settings → Edge handle → Look → Count, and a Bold handle can show it too. Pick All and it shows how many notifications you haven't cleared, switching to the new count when something arrives. Under Colour, the handle can also take a colour of its own while anything is waiting to be cleared. If you had Subtle with count, nothing changes.",
+        "Hide the time, the date or both from the lock screen under Settings → Lock screen → Clock. Your notifications stay at the bottom, and the status bar still shows the time.",
+        "A stack of one app's notifications now shows how many it holds on its icon, as chats already did, so three Gmail mails or SMS from two people show 3 or 2. This holds in Earlier, in Priority and on the lock screen.",
+        "A new switch, Settings → Panel → General → Stack chats from different people, keeps each chat on its own card. Turn it off and SMS from two people stay two cards in Earlier instead of one stack. Mails and other notifications still stack. It's on by default, so nothing changes until you turn it off.",
+        "The clock preview under Settings → Lock screen → Clock now shows your own wallpaper, so you can place the clock against it. Tap Allow access under the preview to turn on All files access, or tap Pick and choose a picture of your wallpaper.",
+        "An edge-handle gesture can now open Recents, your recently used apps, under Settings → Edge handle → Gestures. Android only lets an app open Recents through the accessibility service, so it works while the status-bar swipe is on.",
+        "Edge-handle gestures can now go Home or play and pause music. With the status-bar swipe on, they can also go Back, take a Screenshot, pull down Quick Settings, open the Power menu or split the screen. Android only lets an app do these through the accessibility service, so like Recents they need the status-bar swipe. The gesture picker shows these in their own group.",
+        "With the status-bar swipe on, Double-tap to sleep on the lock screen turns the screen off at once, instead of a few seconds later.",
+        "A new Instant blur switch under Settings → Appearance → Background blurs the screen behind the panel from the start of a status-bar swipe, rather than once it has opened. It's off unless you turn it on, as it can make the swipe a little less smooth on a slower phone.",
+        "Fixed the panel sometimes showing before the screen behind it had blurred. It now waits for the blur, then slides in over it, when opened from the edge handle, the tile or a tap, and on a status-bar swipe with Instant blur on.",
+        "Fixed the screen behind the panel blinking at the end of a status-bar swipe with Blur at 0 (or while your phone isn't blurring): the panel's dim now passes smoothly to the screen.",
+        "Search now converts currencies the European Central Bank doesn't publish, such as the ruble and tenge (1000 rub in usd, 5000 kzt to idr), and the ten largest cryptocurrencies at live prices (0.01 btc, 1 eth to idr). Currencies the bank publishes still use its rates, the others use currency-api's daily rates, and coins use Binance's live price or currency-api's daily rate, whichever is newer. Each answer names its source and date or time.",
+        "Settings' option buttons, such as Priority time limit and Animation speed, now all have the same rounded shape. The one you pick changes colour instead of changing shape and showing a check.",
+        "The camera now comes in two: Photo camera and Video camera, for an edge-handle gesture or a lock-screen corner. Video camera opens straight into video mode. On the lock screen it asks you to unlock first, since Android has no way to open video mode over the lock screen. Your Camera choices are now Photo camera and work as before.",
+        "The panel clock can now be much bigger, up to 112 under Settings → Panel → Header → Clock size, handy on a tablet. On a phone a clock too wide for the screen shrinks to fit instead of being cut off.",
+        "A new Time format choice under Settings → Panel → Header shows Chronotif's clocks in 12-hour or 24-hour time without changing your phone's setting. It covers the panel and lock-screen clocks and the times in Search and Snooze. System, the default, keeps following your phone.",
+        "Short names in the panel's date is now two switches, Short weekday and Short month, so you can have Sat, 13 December or Saturday, 13 Dec. If you had Short names on, both stay on.",
+        "The date on the lock screen now follows your language's order, so in US English it reads Sunday, December 13 instead of Sunday, 13 December.",
+        "New: Actions. Under Settings → Actions, set up your own: open an app at a link inside it, open a web address, get directions home, check your public or local IP or whether you're online, send a web request to your own server or smart home, or send a broadcast to Tasker or MacroDroid. Then run them from Search, an edge-handle gesture or a lock-screen shortcut. A request's headers are kept encrypted on your phone, and nothing runs until you tap it.",
+        "In Search, actions you mark Show when Search opens sit in their own row before you type, and an action's keyword, typed first, runs it with the rest as its text: yt followed by a YouTube link sends the link to your transcription service.",
+        "Share a link, some text or a file to Chronotif action from any app's Share menu and pick one of your actions to send it to. Chronotif only shows up there once you have an action that takes {text}, {url} or a {file}.",
+        "Keep several lock screens and switch between them: hold an empty spot or the clock on Chronotif's lock screen, swipe through your setups and tap one. Each setup has its own clock position, size, typeface, colour and side, its own shortcuts, and either your phone's wallpaper or a picture of its own. Add one from the same screen or under Settings → Lock screen → Setups. Your current lock screen is your first setup, so nothing changes until you add another.",
+        "A new Card size slider under Settings → Panel → General makes the panel's notifications bigger or smaller, from 80% to 150%: their text, icons and spacing grow together. Your phone's font size still applies on top, and the lock screen keeps its size."
+      ],
+      "videos": [
+        {
+          "src": "/video/release-0.4.0-1.mp4",
+          "poster": "/video/release-0.4.0-1-poster.webp",
+          "title": "The panel and App levels",
+          "label": "What's new in Chronotif 0.4.0, part 1: the panel and App levels"
+        },
+        {
+          "src": "/video/release-0.4.0-2.mp4",
+          "poster": "/video/release-0.4.0-2-poster.webp",
+          "title": "The look",
+          "label": "What's new in Chronotif 0.4.0, part 2: the look"
+        },
+        {
+          "src": "/video/release-0.4.0-3.mp4",
+          "poster": "/video/release-0.4.0-3-poster.webp",
+          "title": "The lock screen",
+          "label": "What's new in Chronotif 0.4.0, part 3: the lock screen"
+        },
+        {
+          "src": "/video/release-0.4.0-4.mp4",
+          "poster": "/video/release-0.4.0-4-poster.webp",
+          "title": "Search",
+          "label": "What's new in Chronotif 0.4.0, part 4: Search"
+        },
+        {
+          "src": "/video/release-0.4.0-5.mp4",
+          "poster": "/video/release-0.4.0-5-poster.webp",
+          "title": "Actions",
+          "label": "What's new in Chronotif 0.4.0, part 5: Actions"
+        },
+        {
+          "src": "/video/release-0.4.0-6.mp4",
+          "poster": "/video/release-0.4.0-6-poster.webp",
+          "title": "The edge handle",
+          "label": "What's new in Chronotif 0.4.0, part 6: the edge handle"
+        }
+      ]
+    },
     {
       "version": "0.3.4",
       "date": "2026-12-08",
