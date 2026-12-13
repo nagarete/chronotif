@@ -31,8 +31,9 @@ EMU_SERIAL=${EMU_SERIAL:-}
 # On the shared instance: which worktree last ran install or prepare there. It lives on the device,
 # so every worktree reads the same answer and it goes with the instance at shutdown.
 HOLDER=/data/local/tmp/chronotif-verify-holder
-# Device settings recipes change, as `setting namespace key value`, with the values a fresh boot of
-# the AVD has. `reset` puts them back so the next thread on a shared instance starts from the same
+# Device settings recipes change, as `namespace key value`, with the values a fresh read-only boot
+# of the AVD reads (`settings get`); its saved state is not stock, hence dark mode and the listed
+# service. `reset` puts them back so the next thread on a shared instance starts from the same
 # state. "null" deletes the key. Add a row when a recipe starts changing another setting.
 DEFAULTS=(
   "secure lock_screen_allow_private_notifications 0"
@@ -86,8 +87,13 @@ need_serial() {
   if [[ -n $EMU_SERIAL ]]; then SERIAL=$(serial) || exit 1
   else SERIAL=$(serial) || die "this worktree has no running $AVD instance; run: emu.sh boot"; fi
 }
-# True when EMU_SERIAL names an instance some other worktree booted.
-shared() { [[ -n $EMU_SERIAL && $EMU_SERIAL != "$(own_serial 2>/dev/null)" ]]; }
+# True when EMU_SERIAL names an instance some other worktree booted. Decided from this worktree's
+# pid and port, not from adb, so a hung or still-booting instance of its own still counts as its own.
+shared() {
+  [[ -n $EMU_SERIAL ]] || return 1
+  our_pid >/dev/null && [[ $EMU_SERIAL == "emulator-$(cat "$STATE/port")" ]] && return 1
+  return 0
+}
 # -n: adb shell must not read this script's stdin (it would eat a `while read` loop's input).
 sh_() { adb -s "$SERIAL" shell -n "$@"; }
 # Quote one argument for the device's shell, apostrophes included.
@@ -205,7 +211,8 @@ cmd_install() {
       || die "set JAVA_HOME to a JDK (earlier runs used /tmp/chronotif-jdk), or pass --no-build"
     (cd "$REPO" && ANDROID_HOME=$SDK ./gradlew -q assembleDebug)
   fi
-  adb -s "$SERIAL" install -r "$REPO/app/build/outputs/apk/debug/app-debug.apk"
+  # -d: a shared instance may hold the previous thread's newer build.
+  adb -s "$SERIAL" install -r -d "$REPO/app/build/outputs/apk/debug/app-debug.apk"
   cmd_prepare
 }
 
@@ -220,6 +227,9 @@ cmd_prepare() {
   # Display over other apps: needed for the edge handle and the overlay Panel. Granted before the
   # listener connects, because the listener only places the edge handle when it connects.
   sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+  # The one runtime permission the AVD's install holds. `reset` (pm clear) revokes it; the others
+  # (contacts, calendar, media) start ungranted there too, until a recipe grants them in the app.
+  sh_ pm grant "$PKG" android.permission.POST_NOTIFICATIONS
   # Reconnect the listener after every install; a reinstall can leave it bound but silent.
   sh_ cmd notification disallow_listener "$LISTENER" || true
   sh_ cmd notification allow_listener "$LISTENER"
@@ -302,7 +312,8 @@ cmd_evidence() {
 }
 
 # Put the instance back in the state a thread starts from: the debug app's data cleared (its install
-# stays), Shell's cards gone, Do Not Disturb off, the DEFAULTS settings back, the shade closed and
+# stays; pm clear also revokes its runtime permissions and drops it from
+# enabled_accessibility_services, which DEFAULTS then puts back), Shell's cards gone, Do Not Disturb off, the DEFAULTS settings back, the shade closed and
 # the launcher in front. The stable app and other panels stay paused until `prepare` runs.
 reset_device() {
   local row ns key val
@@ -316,6 +327,7 @@ reset_device() {
     else sh_ settings put "$ns" "$key" "$(q "$val")"; fi
   done
   sh_ appops set "$PKG" MANAGE_EXTERNAL_STORAGE default
+  sh_ appops set "$PKG" REQUEST_INSTALL_PACKAGES default
   sh_ cmd statusbar collapse
   sh_ input keyevent KEYCODE_HOME
 }
@@ -326,7 +338,7 @@ cmd_reset() {
   need_serial
   reset_device
   sh_ rm -f "$HOLDER"
-  echo "reset $SERIAL: $PKG data cleared, Shell cards gone, settings back to the AVD's"
+  echo "reset $SERIAL: $PKG data and runtime permissions cleared, Shell cards gone, settings back to the AVD's; run prepare to use it again"
 }
 
 # Shut down one instance emu.sh booted: adb's emu kill, then the pid if it hangs on.
@@ -349,9 +361,15 @@ cmd_cleanup() {
   shared && die "EMU_SERIAL=$EMU_SERIAL is a shared instance this worktree didn't boot; give it back with: slot give $EMU_SERIAL"
   if [[ ${1:-} == --gone ]]; then
     local dir n=0
+    # Instances an orchestrator handed out (orchestrate skill's `slot setup`) stay up even when
+    # the worktree that booted them is gone: the orchestrator shuts them down.
+    local envs=${ORCH_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/orchestrate}/envs
     for dir in "$STATE_ROOT"/*/; do
       dir=${dir%/}
       [[ -d $(cat "$dir/worktree" 2>/dev/null) ]] && continue
+      if [[ -f $dir/port && -f $envs ]] && grep -qx "emulator-$(cat "$dir/port")" "$envs"; then
+        echo "emulator-$(cat "$dir/port") is a shared instance in $envs; left running"; continue
+      fi
       shutdown_instance "$dir" && n=$((n + 1))
       rm -rf "$dir"
     done
