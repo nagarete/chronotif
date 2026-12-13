@@ -33,6 +33,44 @@
       "Share a link, some text or a file to Chronotif action from any app's Share menu and pick one of your actions to send it to. Chronotif only shows up there once you have an action that takes {text}, {url} or a {file}.",
       "Keep several lock screens and switch between them: hold an empty spot or the clock on Chronotif's lock screen, swipe through your setups and tap one. Each setup has its own clock position, size, typeface, colour and side, its own shortcuts, and either your phone's wallpaper or a picture of its own. Add one from the same screen or under Settings → Lock screen → Setups. Your current lock screen is your first setup, so nothing changes until you add another.",
       "A new Card size slider under Settings → Panel → General makes the panel's notifications bigger or smaller, from 80% to 150%: their text, icons and spacing grow together. Your phone's font size still applies on top, and the lock screen keeps its size."
+    ],
+    "videos": [
+      {
+        "src": "/video/release-0.4.0-1.mp4",
+        "poster": "/video/release-0.4.0-1-poster.webp",
+        "title": "The panel and App levels",
+        "label": "What's new in Chronotif 0.4.0, part 1: the panel and App levels"
+      },
+      {
+        "src": "/video/release-0.4.0-2.mp4",
+        "poster": "/video/release-0.4.0-2-poster.webp",
+        "title": "The look",
+        "label": "What's new in Chronotif 0.4.0, part 2: the look"
+      },
+      {
+        "src": "/video/release-0.4.0-3.mp4",
+        "poster": "/video/release-0.4.0-3-poster.webp",
+        "title": "The lock screen",
+        "label": "What's new in Chronotif 0.4.0, part 3: the lock screen"
+      },
+      {
+        "src": "/video/release-0.4.0-4.mp4",
+        "poster": "/video/release-0.4.0-4-poster.webp",
+        "title": "Search",
+        "label": "What's new in Chronotif 0.4.0, part 4: Search"
+      },
+      {
+        "src": "/video/release-0.4.0-5.mp4",
+        "poster": "/video/release-0.4.0-5-poster.webp",
+        "title": "Actions",
+        "label": "What's new in Chronotif 0.4.0, part 5: Actions"
+      },
+      {
+        "src": "/video/release-0.4.0-6.mp4",
+        "poster": "/video/release-0.4.0-6-poster.webp",
+        "title": "The edge handle",
+        "label": "What's new in Chronotif 0.4.0, part 6: the edge handle"
+      }
     ]
   },
   "stable": [

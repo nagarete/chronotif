@@ -1,8 +1,9 @@
 // Renders trailer.html frame by frame into an mp4 (1080 wide, 30 fps).
 // Usage: PLAYWRIGHT_CORE=... node render.mjs <out.mp4> [--page vs.html] [--stills 1,5,9]
-//   [--query "cut=A&h=1350"] [--height 1350] [--duration 8]
-// Pages that show phone takes read them from ../raw/reddit/frames/<take>/; the frame counts are
-// handed to the page as window.TAKE_FRAMES before it loads.
+//   [--query "cut=A&h=1350"] [--height 1350] [--duration 8] [--frames raw/t40/frames]
+// Pages that show phone takes read them from ../raw/reddit/frames/<take>/, or from the folder given
+// with --frames (relative to website/video); the frame counts are handed to the page as
+// window.TAKE_FRAMES before it loads.
 import { createRequire } from "node:module";
 import { readFile, readdir, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -23,7 +24,7 @@ const height = Number(arg("--height") ?? 1920);
 const FPS = 30;
 const frames = {};
 try {
-  const root = join(here, "../raw/reddit/frames");
+  const root = join(here, "..", arg("--frames") ?? "raw/reddit/frames");
   for (const take of await readdir(root)) frames[take] = (await readdir(join(root, take))).filter((f) => f.endsWith(".jpg")).length;
 } catch {}
 

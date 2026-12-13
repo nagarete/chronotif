@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Chronotif 0.4.0 release video</title>
+<!-- The 0.4.0 release video, in six parts (see ../release-0.4.0.md): ?part=1..6. Each part is a title
+     card, scenes of emulator takes under a caption, and an end card. Takes are JPEG frames from
+     raw/t40/frames/<take>/ (./release-frames.sh), recorded on the chronotif36 emulator with the
+     debug build in demo mode; everything on them is made up. render(t) sets everything from the
+     time in seconds and resolves once the frame's image has loaded, so render.mjs can step through it.
+     The layout and captions follow the 0.2.7 parts (whatsnew.html). -->
+<style>
+  :root { --serif: "Newsreader", Georgia, serif; --sans: "Noto Sans", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0b0c10; }
+  body { font-family: var(--sans); color: #f4f1ea; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(1080px 1920px at 50% 0%, #1b2236 0%, #0b0c10 100%); }
+  /* The emulator's screen after the status-bar crop is 1080x2280; shown 672 wide. */
+  #bezel { position: absolute; left: 192px; top: 428px; width: 696px; height: 1443px; border-radius: 60px; background: #2a2d36; }
+  #bezel::after { content: ""; position: absolute; inset: 4px; border-radius: 57px; background: #08090c; }
+  #screen { position: absolute; left: 204px; top: 440px; width: 672px; height: 1419px; border-radius: 48px; overflow: hidden; background: #000; }
+  #screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #imgB { opacity: 0; }
+  .mask { position: absolute; }
+  .cap { position: absolute; left: 90px; right: 90px; top: 70px; height: 340px; display: grid; place-items: center;
+         text-align: center; font: 500 54px/1.22 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+  .cap b { font-weight: 700; color: #9db8ff; }
+  .kicker { font: 600 30px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: #9db8ff; margin-bottom: 26px; }
+  .full { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 28px;
+          background: radial-gradient(120% 70% at 50% 35%, #1b2236 0%, #0b0c10 60%); }
+  .big { font: 600 150px/1 var(--serif); letter-spacing: -0.03em; }
+  .small { font: 400 52px/1.3 var(--serif); color: #c9c6bf; max-width: 840px; margin: 0 auto; text-wrap: balance; }
+  .small b { color: #9db8ff; font-weight: 600; }
+  .url { margin-top: 30px; font: 600 46px/1 var(--sans); color: #9db8ff; letter-spacing: 0.02em; }
+</style>
+<body>
+<div id="bg"></div>
+<div id="bezel"></div>
+<div id="screen"><img id="imgA" alt=""><img id="imgB" alt=""><div id="masks"></div></div>
+<div id="capA" class="cap"></div>
+<div id="capB" class="cap"></div>
+<div id="full"></div>
+<script>
+// A scene: [kicker, caption, segments]. A segment is [take, from, to, speed = 1]: seconds of the take,
+// played at speed. Speed 0 is a still: the moment `from`, held for `to` seconds (a -end take is
+// a screenshot of where a take ended). Optional masks: [take, [x, y, w, h, colour]...] in take pixels.
+const PARTS = {
+  1: { title: "the <b>panel</b> and <b>App levels</b>", scenes: [
+    ["App levels", "Hold a card, then <b>App level</b>. A <b>Priority</b> app's cards stay on top, through every check.",
+      [["p-priority", 1, 20, 2.6], ["p-priority-end", 0, 2, 0]]],
+    ["Quiet apps", "A <b>Quiet</b> app's cards go straight to Earlier, and never wake the lock screen.",
+      [["p-quiet", 1, 9.2, 1.4], ["p-quiet-end", 0, 1.6, 0]]],
+    ["Pin", "<b>Pin</b> one card or a whole chat: until you unpin it, for an hour, or until tonight.",
+      [["p-pin", 1, 7.4, 1.2], ["p-pin-end", 0, 1.4, 0]]],
+    ["Pinned chats", "New messages join a pinned chat at the top.",
+      [["p-pin2", 0.3, 4.5], ["p-pin2-end", 0, 1.5, 0]]],
+    ["Slides in", "From the edge handle, the panel <b>slides down</b>, like a swipe from the status bar. Stacks show how many they hold.",
+      [["p-open", 0, 4.8], ["p-open", 4.8, 1.6, 0]]],
+    ["Card size", "Settings → Panel → <b>Card size</b> makes your notifications bigger or smaller, from 80% to 150%.",
+      [["p-cardsize", 0, 5.4], ["p-cardsize-end", 0, 1.8, 0]]],
+    ["Header", "A <b>12- or 24-hour</b> clock, up to size <b>112</b>.",
+      [["p-clock", 0.5, 12.8, 1.6], ["p-clock-end", 0, 1.6, 0]]],
+    ["Short names", "<b>Short weekday</b> and <b>Short month</b>, each on its own.",
+      [["p-short", 0, 8, 1.6], ["p-short-end", 0, 1.4, 0]]],
+    ["No header", "Turn off the clock, the date and the Settings button, and your notifications start at the top.",
+      [["p-noheader", 0, 15, 2.2], ["p-noheader-end", 0, 1.8, 0]]],
+  ]},
+  2: { title: "the <b>look</b>", scenes: [
+    ["Appearance", "Settings → <b>Appearance</b>: styles from Classic to Deep, with Stock and <b>Glass</b> among them, and a live preview.",
+      [["k-styles", 0, 13]]],
+    ["Glass", "<b>Glass</b>: see-through cards with a bright rim.",
+      [["k-glass", 0, 2.2], ["k-glass-end", 0, 2, 0]]],
+    ["Cards", "Flat or Glass cards. Neutral, <b>tinted</b> in your accent, or <b>pure</b> black.",
+      [["k-cards", 0, 10.4, 1.2]]],
+    ["Accent", "Pick an <b>accent colour</b>, or mix your own. Settings take it too.",
+      [["k-accent", 0, 9.1]]],
+    ["Tell us", "Ideas or bugs? <b>Settings → Send feedback</b>. No GitHub account needed, and only the developer reads it.",
+      [["k-feedback", 0, 11, 1.3], ["k-feedback-end", 0, 2, 0]],
+      [[42, 1800, 996, 200, "#2a2724"]]],
+  ]},
+  3: { title: "the <b>lock screen</b>", scenes: [
+    ["Clock", "Move the clock <b>lower</b> and make it <b>bigger</b>. The preview shows your own wallpaper.",
+      [["l-clock", 0, 7.2], ["l-clock-end", 0, 1.4, 0]]],
+    ["Within reach", "Lower down, the clock rests by your thumb, with your newest notification under it.",
+      [["l-low-end", 0, 2.4, 0]]],
+    ["One tap", "Tap the top card: just that one opens, in place.",
+      [["l-tap", 0, 3.6], ["l-tap-end", 0, 1.8, 0]]],
+    ["Music and calls", "A player or a call rests at the <b>bottom</b>, right above your newest notification.",
+      [["l-view", 0, 7.6], ["l-call-end", 0, 2.2, 0]]],
+    ["Lock setups", "Hold the clock to switch <b>Lock setups</b>: each with its own clock, picture and corners.",
+      [["l-setups", 0, 12, 1.2]]],
+    ["Corners", "New corners: the <b>QR scanner</b>, and the <b>Video camera</b>, straight into video.",
+      [["l-corners", 0, 8.1]]],
+    ["Hide the clock", "Hide the time, the date or both, and keep just your notifications.",
+      [["l-hidesw", 0, 4], ["l-hide-end", 0, 2.2, 0]]],
+  ]},
+  4: { title: "<b>Search</b>", scenes: [
+    ["Files", "Turn on <b>Find files</b>, and Search finds documents, downloads, photos and songs by name.",
+      [["s-filesw", 2, 15, 2.6], ["s-files", 0.8, 7.5]]],
+    ["Timers", "Type <b>timer 10 min</b> and tap: the clock sets it, without opening.",
+      [["s-timer", 0.5, 6.5]]],
+    ["Alarms", "<b>alarm 6:30</b> works the same way.",
+      [["s-alarm", 0.5, 7.2]]],
+    ["Other apps", "Under the web row, search <b>Maps</b>, <b>YouTube</b> or <b>YouTube Music</b> for the same words.",
+      [["s-web", 0.5, 8.6]]],
+    ["Any currency", "Currencies the European Central Bank doesn't publish: <b>1000 rub in usd</b>, <b>5000 kzt to idr</b>.",
+      [["s-rub", 0.5, 7], ["s-kzt", 2, 9]]],
+    ["Crypto", "And the ten largest coins at live prices: <b>0.01 btc</b>.",
+      [["s-btc", 1, 9]]],
+  ]},
+  5: { title: "<b>Actions</b>", scenes: [
+    ["Actions", "Settings → <b>Actions</b>: make your own. Here, Wikipedia, with the keyword <b>w</b>.",
+      [["a-make", 0, 14, 2]]],
+    ["Favourites", "Marked <b>Show when Search opens</b>, actions wait in a row before you type. One tap: are you online?",
+      [["a-fav", 0.3, 9.5]]],
+    ["Keywords", "Type the keyword first: <b>w lighthouse</b> searches Wikipedia.",
+      [["a-key", 0.3, 13.5]]],
+    ["Share", "Share a page to <b>Chronotif action</b> and pick which action gets it.",
+      [["a-share", 2, 29.6, 2.2]]],
+    ["On a gesture", "Put an action on an edge-handle gesture or a lock-screen corner. Its answer slides out of the handle.",
+      [["a-gesture", 0.5, 17, 1.8], ["a-gesture", 17, 21.3]]],
+  ]},
+  6: { title: "the <b>edge handle</b>", scenes: [
+    ["Button", "The <b>Button</b> handle is now just the ring and dot. <b>Count → All</b> shows how many wait to be cleared.",
+      [["e-look", 0, 6]]],
+    ["Opacity", "Set how see-through it is, so it doesn't cover what you're reading.",
+      [["e-look", 6, 14, 4], ["e-look", 14, 18], ["e-look-end", 0, 1.2, 0]]],
+    ["Colour", "A colour of its own while something waits, and the New count when something arrives.",
+      [["e-colour", 0, 2.7], ["e-colour-end", 0, 1, 0], ["e-new", 0, 6]]],
+    ["New gestures", "Gestures can now go <b>Home</b>, open <b>Recents</b>, play and pause, take a screenshot and more.",
+      [["a-gesture", 1.5, 9.5, 1.4], ["e-recents", 0.5, 5.1]]],
+    ["Says why", "When a gesture can't run, a note slides out and says why.",
+      [["e-note", 0.5, 6.2]]],
+    ["Video camera", "<b>Video camera</b> opens straight into video mode.",
+      [["e-video", 0.5, 6.6]]],
+  ]},
+};
+
+const params = new URLSearchParams(location.search);
+const PART = Number(params.get("part") ?? 1);
+const P = PARTS[PART];
+const FPS = 30, XF = 0.35, TITLE = 2.6, END = 4.2;
+const TAKE_FRAMES = window.TAKE_FRAMES ?? {};
+const segLen = ([, a, b, r = 1]) => (r === 0 ? b : (b - a) / r);
+// Scene timings: scenes follow the title card back to back.
+let t = TITLE - XF;
+const SCENES = P.scenes.map(([kick, text, segs, masks]) => {
+  const d = segs.reduce((a, s) => a + segLen(s), 0);
+  const sc = { t0: t, t1: t + d, kick, text, segs, masks: masks ?? [] };
+  t += d;
+  return sc;
+});
+const DUR = t + END;
+window.DURATION = DUR;
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const inOut = (x) => x * x * (3 - 2 * x);
+const k = (t, t0, t1) => inOut(clamp((t - t0) / (t1 - t0)));
+const $ = (id) => document.getElementById(id);
+const capHTML = (kick, text) => `<div><div class="kicker">${kick}</div>${text}</div>`;
+
+// The frame a scene shows at time t.
+function frameAt(sc, t) {
+  let rel = Math.max(0, t - sc.t0);
+  for (const s of sc.segs) {
+    const len = segLen(s);
+    if (rel < len || s === sc.segs.at(-1)) {
+      const [, a, b, r = 1] = s;
+      const at = r === 0 ? a : Math.min(b, a + rel * r);
+      const n = TAKE_FRAMES[s[0]] ?? 1;
+      const f = Math.max(1, Math.min(n, 1 + Math.round(at * FPS)));
+      return `../raw/t40/frames/${s[0]}/${String(f).padStart(5, "0")}.jpg`;
+    }
+    rel -= len;
+  }
+}
+const SX = 672 / 1080;
+const maskHTML = (sc) => sc.masks.map(([x, y, w, h, c]) =>
+  `<div class="mask" style="left:${x * SX}px;top:${(y - 120) * SX}px;width:${w * SX}px;height:${h * SX}px;background:${c};border-radius:${12}px"></div>`).join("");
+
+function setImg(img, src) {
+  if (!src) { img.removeAttribute("src"); return null; }
+  if (img.getAttribute("src") === src) return null;
+  img.src = src;
+  return img.decode().catch(() => {});
+}
+
+function render(t) {
+  let i = SCENES.findIndex((s) => t >= s.t0 && t < s.t1);
+  if (i < 0) i = t < SCENES[0].t0 ? 0 : SCENES.length - 1;
+  const sc = SCENES[i], prev = SCENES[i - 1];
+  const fade = prev ? k(t, sc.t0, sc.t0 + XF) : 1;
+  const waits = [setImg($("imgA"), prev && fade < 1 ? frameAt(prev, t) : frameAt(sc, t)), setImg($("imgB"), frameAt(sc, t))];
+  $("imgB").style.opacity = prev && fade < 1 ? fade : 1;
+  $("masks").innerHTML = maskHTML(sc);
+  $("masks").style.opacity = $("imgB").style.opacity;
+  $("capA").innerHTML = prev && fade < 1 ? capHTML(prev.kick, prev.text) : "";
+  $("capA").style.opacity = 1 - fade;
+  $("capB").innerHTML = capHTML(sc.kick, sc.text);
+  $("capB").style.opacity = clamp((t - sc.t0 - 0.15) / 0.3);
+  const end = SCENES.at(-1).t1;
+  const cards = [
+    [0, TITLE, `<div class="big">Chronotif</div><div class="small">What’s new in <b>0.4.0</b>, part ${PART}: ${P.title}.</div>`],
+    [end - XF, DUR + 1, `<div class="big">Chronotif 0.4.0</div><div class="small">Ideas or bugs? Tell us from <b>Settings → Send feedback</b>.</div><div class="url">chronotif.com</div>`],
+  ];
+  $("full").innerHTML = cards.filter(([a, b]) => t >= a && t < b).map(([a, b, html]) =>
+    `<div class="full" style="opacity:${a === 0 ? 1 - k(t, b - XF, b) : k(t, a, a + XF)}">${html}</div>`).join("");
+  return Promise.all(waits);
+}
+window.render = render;
+render(Number(params.get("t") ?? 0));
+</script>
