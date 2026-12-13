@@ -488,7 +488,10 @@ class ActionEditorActivity : Activity() {
         val views = labels.map { l ->
             text(l, 13f, weight = 500).apply {
                 gravity = Gravity.CENTER
-                maxLines = 2
+                // One line that shrinks to fit: a word too long for its segment, such as Motorcycle among
+                // five, would otherwise break mid-word onto a second line.
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 minHeight = dp(40)
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
@@ -520,6 +523,7 @@ class ActionEditorActivity : Activity() {
 
     private fun travelLabel(t: CustomAction.Travel) = when (t) {
         CustomAction.Travel.DRIVE -> R.string.action_travel_drive
+        CustomAction.Travel.MOTORCYCLE -> R.string.action_travel_motorcycle
         CustomAction.Travel.WALK -> R.string.action_travel_walk
         CustomAction.Travel.BIKE -> R.string.action_travel_bike
         CustomAction.Travel.TRANSIT -> R.string.action_travel_transit
