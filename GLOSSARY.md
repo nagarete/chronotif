@@ -184,8 +184,12 @@ What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a
 _Avoid_: Shortcut, command, binding
 
 **System action**:
-A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Power menu and Split screen. Each runs while the status-bar swipe's service is on and says it needs the swipe otherwise.
+A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Power menu and Split screen. Each runs while the status-bar swipe's service is on and says in a Handle note that it needs the swipe otherwise.
 _Avoid_: Global action (Android's name for the call), accessibility action
+
+**Handle note**:
+A small card that slides out of the edge handle with an icon and a short line, saying why a Handle action couldn't run or did nothing, then slides back (ADR 0056). One that offers something, such as *Get Google Lens*, does it on a tap.
+_Avoid_: Toast, popup, snackbar, error
 
 **Sleep**:
 The Handle action that turns the display off from whatever is on screen, ending the Wake session. With the status-bar swipe's accessibility service on, it locks the phone as the power button does; otherwise whether the phone then locks is the phone's own setting. Like the display timing out, it is not a check.
