@@ -716,6 +716,35 @@ object Prefs {
         get() = sp.getString("lock_shortcut_right_action", null)
         set(v) = sp.edit().putString("lock_shortcut_right_action", v).apply()
 
+    /** The lock-screen view clock's typeface (ADR 0063). */
+    var lockClockStyle: LockClock.Style
+        get() = LockClock.Style.of(sp.getString("lock_clock_style", null))
+        set(v) = sp.edit().putString("lock_clock_style", v.key).apply()
+
+    /** The colour of the lock-screen view's clock and date (ADR 0063), as ARGB. */
+    var lockClockColour: Int
+        get() = sp.getInt("lock_clock_colour", LockClock.COLOUR_DEFAULT)
+        set(v) = sp.edit().putInt("lock_clock_colour", v).apply()
+
+    /** Which side the lock-screen view's clock and date line up on (ADR 0063). */
+    var lockClockAlign: LockClock.Align
+        get() = LockClock.Align.of(sp.getString("lock_clock_align", null))
+        set(v) = sp.edit().putString("lock_clock_align", v.key).apply()
+
+    /**
+     * The Lock setup in use draws its own picture behind the lock-screen view instead of letting
+     * the phone's wallpaper show through (ADR 0064). The picture is [LockPicture.file] for [lockSetup].
+     */
+    var lockPicture: Boolean
+        get() = sp.getBoolean("lock_picture", false)
+        set(v) = sp.edit().putBoolean("lock_picture", v).apply()
+
+    /** The id of the Lock setup in use (ADR 0063). 1, the settings from before setups, until another is picked. */
+    val lockSetup: Int get() = sp.getInt(LockSetups.CURRENT, 1)
+
+    /** Lock setups reads and swaps the look's keys as a set, so it gets the store itself. */
+    internal val store: SharedPreferences get() = sp
+
     /** Whether the Chronotif QR scanner tile is in Quick Settings, as far as Android has told the tile. */
     var qrTileAdded: Boolean
         get() = sp.getBoolean("qr_tile_added", false)

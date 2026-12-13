@@ -138,6 +138,9 @@
             <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
             <setting title="@string/fingerprint_fit" keywords="@string/settings_keywords_fingerprint_fit" />
         </tab>
+        <tab title="@string/lock_setups">
+            <setting title="@string/lock_wallpaper" keywords="@string/settings_keywords_lock_wallpaper" />
+        </tab>
         <tab title="@string/lock_clock">
             <group heading="@string/lock_clock">
                 <setting title="@string/lock_show_time" summary="@string/lock_show_time_desc" keywords="@string/settings_keywords_lock_show_time" />
@@ -145,6 +148,11 @@
                 <setting title="@string/lock_preview_wallpaper" summary="@string/lock_preview_wallpaper_desc" keywords="@string/settings_keywords_lock_preview_wallpaper" />
                 <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
                 <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
+            </group>
+            <group heading="@string/lock_clock_look">
+                <setting title="@string/lock_clock_style" keywords="@string/settings_keywords_lock_clock_style" />
+                <setting title="@string/lock_clock_colour" keywords="@string/settings_keywords_lock_clock_colour" />
+                <setting title="@string/lock_clock_align" keywords="@string/settings_keywords_lock_clock_align" />
             </group>
         </tab>
         <tab title="@string/lock_shortcuts">

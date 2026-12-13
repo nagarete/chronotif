@@ -28,7 +28,8 @@
       "The date on the lock screen now follows your language's order, so in US English it reads Sunday, December 13 instead of Sunday, 13 December.",
       "New: Actions. Under Settings → Actions, set up your own: open an app at a link inside it, open a web address, get directions home, check your public or local IP or whether you're online, send a web request to your own server or smart home, or send a broadcast to Tasker or MacroDroid. Then run them from Search, an edge-handle gesture or a lock-screen shortcut. A request's headers are kept encrypted on your phone, and nothing runs until you tap it.",
       "In Search, actions you mark Show when Search opens sit in their own row before you type, and an action's keyword, typed first, runs it with the rest as its text: yt followed by a YouTube link sends the link to your transcription service.",
-      "Share a link, some text or a file to Chronotif action from any app's Share menu and pick one of your actions to send it to. Chronotif only shows up there once you have an action that takes {text}, {url} or a {file}."
+      "Share a link, some text or a file to Chronotif action from any app's Share menu and pick one of your actions to send it to. Chronotif only shows up there once you have an action that takes {text}, {url} or a {file}.",
+      "Keep several lock screens and switch between them: hold an empty spot or the clock on Chronotif's lock screen, swipe through your setups and tap one. Each setup has its own clock position, size, typeface, colour and side, its own shortcuts, and either your phone's wallpaper or a picture of its own. Add one from the same screen or under Settings → Lock screen → Setups. Your current lock screen is your first setup, so nothing changes until you add another."
     ]
   },
   "stable": [

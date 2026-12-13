@@ -8,6 +8,9 @@ When the screen wakes on the keyguard and there are notifications, Chronotif sho
 - `lock-new` lists New cards; already checked cards collapse into "N earlier".
 - `lock-redact` hides message text while the device has a PIN.
 - `lock-clock-hide` hides the time, the date or both (Settings → Lock screen → Clock → Show time, Show date; ADR 0046).
+- `lock-setups` holds empty space or the clock to open the Lock setups switcher; swipe, tap a setup to use it, or add one (ADR 0063).
+- `lock-setup-picture` draws a setup's Own picture behind the view (Settings → Lock screen → Setups → Wallpaper; ADR 0064).
+- `lock-clock-style` sets the clock's Typeface, Colour and Side (Settings → Lock screen → Clock → Style; ADR 0063).
 - `lock-unlock` hands off to the system PIN bouncer on "Tap to unlock". *(no step yet: the recipe unlocks with `emu.sh unlock`, which proves nothing about the button)*
 - `lock-off` shows the system lock screen when Settings → Lock screen is Off. *(no step yet)*
 
@@ -26,9 +29,14 @@ Preconditions:
 - **New on the lock view.** While locked, run `emu.sh post lockdemo "Arrived while locked" "Lock test"`, then sleep and wake again. The card shows under the clock with its text hidden (the AVD has a PIN).
 - **Hide the Clock face.** In Settings, search `show time` and tap the *Show time* result: it opens the Clock tab with the switches `"Show time, The status bar still shows the time." [checked]` and `"Show date" [checked]`. Tap `text="Show date"`: the preview keeps only the time, at the top. Tap `text="Show time"`: the preview's scroll-area reads `"Lock screen, 3 earlier, Tap to unlock, …"` with no date or time, and the two sliders are greyed. Sleep and wake with a card posted: no date or time on the view, the status bar shows the time, and the Pile rests at the bottom. Turn both switches back on before leaving, so other recipes see the clock.
 - **Wallpaper behind the clock.** On the same Clock tab, the *Wallpaper behind the clock* row shows *Allow access* and *Pick*. *Allow access* opens Android's All files access page for Chronotif debug. With access granted (`adb -s <serial> shell appops set app.chronotif.debug MANAGE_EXTERNAL_STORAGE allow`, then leave and reopen Settings) the preview draws the emulator's wallpaper instead of the purple-to-orange stand-in. Tap *Pick*, choose any photo in the picker: the preview shows it and the row says *Remove*. Tap *Remove* before leaving, and set the appop back with `default`.
+- **A second Lock setup.** Push two made-up pictures first: `adb -s <serial> push dunes.jpg meadow.jpg /sdcard/Pictures/` and `adb -s <serial> shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/dunes.jpg` (and `meadow.jpg`). In Settings → Lock screen, tap the `Setups` chip: one tile reads `"Setup 1 · In use"`. Tap `text="New setup"`: a second tile `"Setup 2 · In use"` appears. Tap `text="Own picture"`, pick `dunes.jpg` in the photo picker: the tile shows it. On the Clock chip, set Clock position about halfway, Typeface `Serif`, Colour `Cream`, Side `Left`; the preview follows, and a footnote says changes go to setup 2. On the Shortcuts chip set Left to `Do Not Disturb`.
+- **Switch on the lock screen.** Sleep and wake with a card posted: the view shows setup 2 (the picture, the serif clock on the left, Do Not Disturb in the left corner). Hold the clock with `$AD longpress <x> <y>` (or `adb -s <serial> shell input swipe x y x y 800`): the switcher opens over a dim with `"Lock setups"`, `"Setup 2 · In use"` in the middle and `"Setup 1"` peeking at the left. Drag sideways with `adb -s <serial> shell input swipe 700 1200 400 1200 600` and screenshot mid-swipe to see two pages. Tap `Setup 1` in the middle: the switcher closes and the view shows setup 1 at once, as before setups. The last page, `"New setup"`, adds a copy and asks for the PIN, then opens Settings → Lock screen → Setups.
+- **Put it back.** In Settings → Lock screen → Setups, tap each extra setup's tile and `Remove this one` until only `"Setup 1 · In use"` is left, with Phone's wallpaper.
 - **Back to unlocked.** Run `emu.sh unlock` to continue with other recipes. It ends on `unlocked:`.
 
 ## Gotchas
+
+- The switcher only opens from a hold that stays still on empty space, the clock or the date. A hold on a card opens its Preview and one on a shortcut uses it.
 
 - Sleep and wake have no agent-device command, so they go through `adb input keyevent`. They are device state, the same as pressing power.
 - Without the PIN the AVD's keyguard is a swipe and content is shown; this AVD keeps the PIN so redaction is what a typical user sees.

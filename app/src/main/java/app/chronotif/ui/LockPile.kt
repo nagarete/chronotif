@@ -51,9 +51,16 @@ class LockPile(
     private val list: NotifList,
     private val backdrop: ImageView,
     /** Clock position, 0 (top) to [LockClock.POSITION_MAX]. */
-    private val clockPosition: Int,
+    clockPosition: Int,
     private val open: () -> Unit,
 ) {
+    /** Clock position, 0 (top) to [LockClock.POSITION_MAX]; set again when another Lock setup is put in use. */
+    var clockPosition: Int = clockPosition
+        set(v) {
+            field = v
+            applyStale = true
+            stage.requestLayout()
+        }
     private val ctx = stage.context
     private val pal = Palette(ctx)
     private val unfold = ctx.dp(UNFOLD_DP).toFloat()

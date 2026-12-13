@@ -718,6 +718,41 @@ class NotificationBehaviorTest {
         }
     }
 
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun holdingTheClockOpensTheSetupsSwitcherAndTappingASetupPutsItInUse() {
+        Prefs.markChecked(1000)
+        plain("Lunch?", 4000, 2, "example.chat")
+        // Setup 1 keeps the usual clock; setup 2, in use, has a big one.
+        app.chronotif.LockSetups.add(context)
+        Prefs.lockClockSize = 110
+        withLockView { activity ->
+            val sp = activity.resources.displayMetrics.scaledDensity
+            assertEquals("Setup 2's clock", 110 * sp, activity.bigClock().textSize, 0.5f)
+            val (x, y) = activity.clockSpot()
+            val looper = shadowOf(Looper.getMainLooper())
+            val down = SystemClock.uptimeMillis()
+            activity.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0))
+            looper.idleFor(Duration.ofMillis(android.view.ViewConfiguration.getLongPressTimeout() + 100L))
+            activity.dispatchTouchEvent(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0))
+            looper.idle()
+            val switcher = views(activity.window.decorView).filterIsInstance<app.chronotif.ui.LockSetupSwitcher>().singleOrNull()
+            assertTrue("Holding the clock opens the switcher", switcher != null)
+            assertFalse("and doesn't ask to unlock for the alarms", unlockAsked)
+            fun page(name: String) = views(switcher!!).first { it.contentDescription?.toString() == name }
+            assertTrue("The one in use is marked", views(switcher!!).any { it.contentDescription?.toString() == "Setup 2 · In use" })
+            // A side page comes to the middle first, then a tap puts it in use.
+            page("Setup 1").performClick()
+            looper.idleFor(Duration.ofMillis(500))
+            page("Setup 1").performClick()
+            looper.idleFor(Duration.ofMillis(500))
+            assertEquals(1, Prefs.lockSetup)
+            assertEquals("Setup 1's clock shows at once", 76 * sp, activity.bigClock().textSize, 0.5f)
+            assertTrue("The switcher closed", views(activity.window.decorView).none { it is app.chronotif.ui.LockSetupSwitcher })
+            assertFalse(unlockAsked)
+        }
+    }
+
     private fun song(title: String, playing: Boolean, id: Int = 9): Entry {
         val art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888)
             .apply { eraseColor(0xFF2E7D32.toInt()) }
@@ -750,8 +785,10 @@ class NotificationBehaviorTest {
             assertTrue("The player shows under it", shown.contains("Garden"))
             assertTrue("and New's Pile under the player", shown.contains("Lunch?"))
             assertFalse("Earlier stays folded", shown.contains("Old news"))
-            val backdrop = views(activity.window.decorView).filterIsInstance<android.widget.ImageView>()
-                .first { it.layoutParams.width == -1 && it.layoutParams.height == -1 }
+            // Behind everything, among the view's full-screen layers; a setup without its own picture draws nothing there.
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+            val backdrop = (0 until root.childCount).map(root::getChildAt).filterIsInstance<android.widget.ImageView>()
+                .single { it.drawable != null }
             assertEquals("A blurred copy stands in for the wallpaper", View.VISIBLE, backdrop.visibility)
 
             activity.scroll().scrollTo(0, 10_000)
