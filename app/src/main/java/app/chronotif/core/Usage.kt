@@ -62,6 +62,11 @@ object Usage {
         SHORTCUT_DND("shortcut_dnd"),
         SHORTCUT_APP("shortcut_app"),
         QR_TILE("qr_tile"),
+        /** A Custom action run (ADR 0060), by where it was started from; never which action, what it holds or what came back. */
+        CUSTOM_ACTION_SEARCH("custom_action_search"),
+        CUSTOM_ACTION_HANDLE("custom_action_handle"),
+        CUSTOM_ACTION_SHORTCUT("custom_action_shortcut"),
+        CUSTOM_ACTION_SHARE("custom_action_share"),
         /** An app or channel made Priority, Quiet or Excluded, from a Preview or Settings; never which. */
         PRIORITY_SET("priority_set"),
         QUIET_SET("quiet_set"),

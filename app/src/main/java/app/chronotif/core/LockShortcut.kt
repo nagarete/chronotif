@@ -15,7 +15,9 @@ enum class LockShortcut(val key: String) {
     QR_SCANNER("qr"),
     DO_NOT_DISTURB("dnd"),
     /** An app the user picked; which one is saved beside it, never sent. */
-    APP("app");
+    APP("app"),
+    /** A Custom action (ADR 0060); which one is saved beside it, never sent. */
+    ACTION("action");
 
     companion object {
         val DEFAULT_LEFT = FLASHLIGHT
@@ -25,9 +27,10 @@ enum class LockShortcut(val key: String) {
 
         /**
          * The choices a slot offers while the other slot holds [other]: one thing can't sit in both
-         * corners, except None and An app (two different apps are two different shortcuts).
+         * corners, except None, An app and a Custom action (two different apps or actions are two
+         * different shortcuts).
          */
         fun choicesBeside(other: LockShortcut): List<LockShortcut> =
-            entries.filter { it == NONE || it == APP || it != other }
+            entries.filter { it == NONE || it == APP || it == ACTION || it != other }
     }
 }

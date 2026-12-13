@@ -406,6 +406,8 @@ object UsageData {
         "set_lock_clock_size" to Prefs.lockClockSize,
         "set_lock_shortcut_left" to Prefs.lockShortcutLeft.key,
         "set_lock_shortcut_right" to Prefs.lockShortcutRight.key,
+        // How many Custom actions there are, never what they do.
+        "set_custom_actions" to CustomActions.count(app),
         "set_qr_tile" to Prefs.qrTileAdded,
         "has_google_lens" to GoogleLens.installed(app),
         "set_header_clock" to Prefs.headerClock,

@@ -517,6 +517,37 @@ class SearchActivityTest {
         }
     }
 
+    // ADR 0061: favourites show before typing; a keyword offers its action with the rest as its text.
+    @Test fun favouriteActionsShowBeforeTypingAndAKeywordOffersItsAction() {
+        val lights = app.chronotif.core.CustomAction("1", "Lights off", app.chronotif.core.CustomAction.Kind.REQUEST,
+            keyword = "lights", favourite = true, target = "https://home.example/off")
+        val transcribe = app.chronotif.core.CustomAction("2", "Transcribe", app.chronotif.core.CustomAction.Kind.LINK,
+            keyword = "yt", favourite = true, target = "https://t.example/?v={url}")
+        app.chronotif.CustomActions.save(context, listOf(lights, transcribe))
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            idleUntil { "Lights off" in texts(search) }
+            fun views(v: android.view.View): List<android.view.View> =
+                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+            val cell = views(search).first { it.contentDescription == "Transcribe" }
+            assertTrue("The favourite shows before typing", cell.isShown)
+            // Transcribe takes text, so a tap with none typed puts its keyword in the field.
+            cell.performClick()
+            val field = views(search).filterIsInstance<android.widget.EditText>().single()
+            assertEquals("yt ", field.text.toString())
+            typeInto(search, "yt https://youtu.be/abc")
+            idleUntil { "With “https://youtu.be/abc”" in texts(search) }
+            val shown = texts(search).filter { it.isNotBlank() }
+            assertTrue("$shown", "With “https://youtu.be/abc”" in shown)
+            assertTrue("Only the keyword's action: $shown", "Lights off" !in shown.dropWhile { it != "With “https://youtu.be/abc”" })
+        } finally {
+            controller.destroy()
+            app.chronotif.CustomActions.save(context, emptyList())
+        }
+    }
+
     @Test fun defineShowsTheDefinitionFirstWithAFewSensesThenTheRest() {
         withDictionary()
         val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
@@ -525,8 +556,8 @@ class SearchActivityTest {
             val search = overlays(controller.get().window.decorView as ViewGroup).single()
             typeInto(search, "define bank")
             val shown = texts(search).filter { it.isNotBlank() }
-            // The suggestions block stays laid out, hidden, above the results.
-            assertEquals("The word heads the results: $shown", "bank", shown.first { it != "Suggestions" })
+            // The favourite actions and suggestions blocks stay laid out, hidden, above the results.
+            assertEquals("The word heads the results: $shown", "bank", shown.first { it != "Suggestions" && it != "Actions" })
             assertTrue("$shown", "/bæŋk/" in shown && "noun" in shown)
             assertTrue("$shown", "“they pulled the canoe up on the bank”" in shown)
             assertTrue("Three senses at first: $shown", "a long ridge or pile" in shown && "a supply or stock held in reserve" !in shown)

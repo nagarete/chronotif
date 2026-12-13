@@ -90,6 +90,7 @@ class SetupActivity : Activity() {
             listOf(R.string.settings_tab_general, R.string.lock_clock, R.string.lock_shortcuts)),
         SEARCH(R.string.setup_search, R.drawable.ic_search,
             listOf(R.string.settings_tab_general, R.string.settings_tab_finds, R.string.settings_tab_can_do)),
+        ACTIONS(R.string.setup_actions, R.drawable.ic_section_actions),
         UPDATES(R.string.setup_updates, R.drawable.ic_section_updates),
         ABOUT(R.string.setup_about, R.drawable.ic_section_about),
         FEEDBACK(R.string.setup_feedback, R.drawable.ic_section_feedback),
@@ -240,6 +241,11 @@ class SetupActivity : Activity() {
             else -> Section.entries.firstOrNull { it.name == Prefs.settingsSection } ?: Section.GENERAL
         }
         expanded = wide
+        // The Actions page and the gesture and corner rows that name an action need the library,
+        // read off the main thread; a page built before it's read is built again once it is.
+        if (!app.chronotif.CustomActions.loaded) app.chronotif.CustomActions.load(this) {
+            if (!isDestroyed && it.isNotEmpty() && current in setOf(Section.ACTIONS, Section.HANDLE, Section.LOCK)) reshow()
+        }
         show(current)
         // Back where it was after a rotation, or a recreate for Settings' new colours.
         savedInstanceState?.getInt(SCROLL)?.let { y -> page.post { page.scrollTo(0, y) } }
@@ -459,7 +465,7 @@ class SetupActivity : Activity() {
         }, Ui.lp().apply { bottomMargin = dp(6) })
         val groups = listOf(
             null to listOf(Section.GENERAL, Section.TUTORIAL, Section.TIPS),
-            R.string.settings_group_features to listOf(Section.PANEL, Section.APPEARANCE, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH),
+            R.string.settings_group_features to listOf(Section.PANEL, Section.APPEARANCE, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH, Section.ACTIONS),
             R.string.settings_group_app to listOf(Section.UPDATES, Section.ABOUT, Section.FEEDBACK, Section.SUPPORT),
         )
         for ((title, sections) in groups) {
@@ -651,6 +657,7 @@ class SetupActivity : Activity() {
             Section.SWIPE -> swipe()
             Section.LOCK -> lock()
             Section.SEARCH -> search()
+            Section.ACTIONS -> actions()
             Section.UPDATES -> updates()
             Section.ABOUT -> about()
             Section.FEEDBACK -> FeedbackForm(this, c) { open(Intent(Intent.ACTION_VIEW, Uri.parse(NEW_ISSUE))) }.build(body)
@@ -1474,8 +1481,13 @@ class SetupActivity : Activity() {
         // Tap waits to tell one tap from two only while Double-tap does something.
         val desc = if (g == app.chronotif.core.HandleGesture.DOUBLE_TAP && action != app.chronotif.core.HandleAction.NONE)
             getString(R.string.handle_double_tap_wait) else null
-        item(gestureTitle(g), desc, trailing = actionValue(action, appKey), onClick = {
-            ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens) { picked, chosen ->
+        val actionId = Prefs.handleActionId(g)
+        item(gestureTitle(g), desc, trailing = actionValue(action, appKey, actionId), onClick = {
+            ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
+                currentAction = actionId, onAction = { a ->
+                    Prefs.setHandleAction(g, app.chronotif.core.HandleAction.ACTION, null, a.id)
+                    reshow()
+                }) { picked, chosen ->
                 if (picked == app.chronotif.core.HandleAction.QR_SCANNER && !lens) {
                     showLensMissing(this, unlockFirst = { it() })
                     return@ShortcutPicker
@@ -1495,26 +1507,32 @@ class SetupActivity : Activity() {
         app.chronotif.core.HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
-    /** What a gesture or corner is set to, for its row: the action's name and icon, or the app's. */
-    private fun actionValue(action: app.chronotif.core.HandleAction, appKey: String?): View {
+    /** What a gesture or corner is set to, for its row: the action's name and icon, the app's, or the Custom action's. */
+    private fun actionValue(action: app.chronotif.core.HandleAction, appKey: String?, actionId: String?): View {
         val chosen = if (action == app.chronotif.core.HandleAction.APP) app.chronotif.Launchables.find(this, appKey) else null
-        val now = when {
-            action != app.chronotif.core.HandleAction.APP -> getString(ShortcutPicker.label(action))
-            else -> chosen?.label ?: getString(R.string.lock_shortcut_app_missing)
+        val custom = if (action == app.chronotif.core.HandleAction.ACTION) app.chronotif.CustomActions.now.firstOrNull { it.id == actionId } else null
+        val now = when (action) {
+            app.chronotif.core.HandleAction.APP -> chosen?.label ?: getString(R.string.lock_shortcut_app_missing)
+            app.chronotif.core.HandleAction.ACTION -> custom?.name ?: getString(R.string.action_missing)
+            else -> getString(ShortcutPicker.label(action))
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val icon = ImageView(context)
             val res = ShortcutPicker.icon(action)
-            if (res != null) {
+            if (custom != null) {
+                ActionLook.bind(context, icon, custom, c.textSecondary)
+                icon.setPadding(dp(2), dp(2), dp(2), dp(2))
+                addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+            } else if (res != null) {
                 icon.setImageResource(res)
                 icon.imageTintList = ColorStateList.valueOf(c.textSecondary)
                 icon.setPadding(dp(2), dp(2), dp(2), dp(2))
             } else if (chosen != null) {
                 app.chronotif.Launchables.icon(context, chosen) { icon.setImageDrawable(RoundedIcon(it)) }
             }
-            if (res != null || chosen != null) addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+            if (custom == null && (res != null || chosen != null)) addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
             addView(text(now, 14f, secondary = true).apply { maxLines = 1 })
         }
     }
@@ -1523,11 +1541,14 @@ class SetupActivity : Activity() {
     private fun slot(title: Int, left: Boolean, lens: Boolean) {
         val kind = if (left) Prefs.lockShortcutLeft else Prefs.lockShortcutRight
         val appKey = if (left) Prefs.lockShortcutLeftApp else Prefs.lockShortcutRightApp
-        val value = actionValue(ShortcutPicker.action(kind), appKey)
+        val actionId = if (left) Prefs.lockShortcutLeftAction else Prefs.lockShortcutRightAction
+        val value = actionValue(ShortcutPicker.action(kind), appKey, actionId)
         item(title, trailing = value, onClick = {
             val other = if (left) Prefs.lockShortcutRight else Prefs.lockShortcutLeft
             ShortcutPicker(this, c, getString(title), app.chronotif.core.LockShortcut.choicesBeside(other).map(ShortcutPicker::action),
-                ShortcutPicker.action(kind), appKey, lens) { action, chosen ->
+                ShortcutPicker.action(kind), appKey, lens, currentAction = actionId, onAction = { a ->
+                    setSlot(left, app.chronotif.core.LockShortcut.ACTION, null, a.id)
+                }) { action, chosen ->
                 val picked = app.chronotif.core.LockShortcut.of(action.key, app.chronotif.core.LockShortcut.NONE)
                 when {
                     picked == app.chronotif.core.LockShortcut.QR_SCANNER && !lens -> showLensMissing(this, unlockFirst = { it() })
@@ -1538,13 +1559,15 @@ class SetupActivity : Activity() {
         })
     }
 
-    private fun setSlot(left: Boolean, kind: app.chronotif.core.LockShortcut, appKey: String?) {
+    private fun setSlot(left: Boolean, kind: app.chronotif.core.LockShortcut, appKey: String?, actionId: String? = null) {
         if (left) {
             Prefs.lockShortcutLeft = kind
             Prefs.lockShortcutLeftApp = appKey
+            Prefs.lockShortcutLeftAction = actionId
         } else {
             Prefs.lockShortcutRight = kind
             Prefs.lockShortcutRightApp = appKey
+            Prefs.lockShortcutRightAction = actionId
         }
         changed()
         reshow()
@@ -1618,6 +1641,56 @@ class SetupActivity : Activity() {
             ).forEach { (title, desc) -> item(title, getString(desc)) }
         }
         footnote(getString(R.string.search_can_private))
+    }
+
+    /**
+     * The Custom actions library (ADR 0060): each action with its icon and kind, a tap to edit it,
+     * then Add action. Read off the main thread; the page fills in once it's read, and again after
+     * the editor saves.
+     */
+    private fun actions() {
+        val list = app.chronotif.CustomActions.now
+        if (list.isNotEmpty()) group {
+            for (a in list) actionRow(a)
+        }
+        group {
+            item(R.string.action_add, getString(R.string.action_add_desc), trailing = ImageView(this).apply {
+                setImageResource(R.drawable.ic_add)
+                imageTintList = ColorStateList.valueOf(c.primary)
+            }, onClick = { ActionEditorActivity.open(this, null) })
+        }
+        footnote(getString(R.string.actions_desc))
+        // Back from the editor, which saved or deleted one: the list as it is now.
+        refreshers += { if (current == Section.ACTIONS && app.chronotif.CustomActions.now !== list) body.post { reshow() } }
+    }
+
+    /** One action's row: its icon, name and kind, a star when it's a Search favourite. */
+    private fun actionRow(a: app.chronotif.core.CustomAction) {
+        val icon = ImageView(this)
+        ActionLook.bind(this, icon, a, c.textSecondary)
+        // A request to an http:// address says so on its row too, not only in the editor (ADR 0060).
+        val plain = a.kind == app.chronotif.core.CustomAction.Kind.REQUEST && a.target.trim().startsWith("http://", ignoreCase = true)
+        val kind = getString(ActionLook.label(a.kind)) + (if (a.keyword.isNotBlank()) " · " + a.keyword else "") +
+            (if (plain) " · " + getString(R.string.action_unencrypted) else "")
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            minimumHeight = dp(64)
+            addView(icon, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(16) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(a.name, 16f, weight = 500).apply { maxLines = 1 })
+                addView(text(kind, 13.5f, secondary = true).apply { maxLines = 1 }, gap(2))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (a.favourite) addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_star)
+                imageTintList = ColorStateList.valueOf(c.primary)
+                contentDescription = getString(R.string.action_favourite)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(12) })
+            setOnClickListener { ActionEditorActivity.open(this@SetupActivity, a.id) }
+        }
+        target.addView(row, Ui.lp())
     }
 
     private fun updates() {
