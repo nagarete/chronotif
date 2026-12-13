@@ -18,10 +18,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.Choreographer
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
@@ -175,6 +175,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         const val WINDOW_UPDATE_MS = 32L
         /** Frames from the window's first frame to its blur on screen, with one to spare (ADR 0059). */
         const val BLUR_FRAMES = 3
+        /** And at least this long, so a 120 Hz phone's shorter frames don't cut the wait. */
+        const val BLUR_MIN_MS = 50L
         /** How long the content waits for the blur should the first frame's callback never come. */
         const val BLUR_WAIT_MAX_MS = 500L
         /** While hidden between opens. */
@@ -195,8 +197,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     fun blurChanged() = blur != Backdrop.blurs(ctx)
     // The window dims instead of the view: Android then gives the status and navigation bars
     // light icons over it, as for the shade. A view scrim leaves them to the app underneath, so
-    // the view dims only while a pull is moving (see dimWindow) and when the window blurs, whose
-    // light dim reads under either kind of icon (ADR 0059).
+    // the view dims only while a pull is moving (see dimWindow) and when the window blurs. A
+    // window that blurs behind counts as dimming whatever its dim amount (AOSP's
+    // WindowState.applyDims), so its bars keep light icons with the dim in the view (ADR 0059).
     private val view = PanelView(ctx, this, blur, windowDims = true, source = source) { remove() }
     /** Open: shown, or brought in by a pull. */
     private var attached = false
@@ -231,6 +234,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // What's new opens over the panel here, and waits for the blur with it (ADR 0059).
         override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean =
             if (child !== view && view.waitingForBlur) false else super.drawChild(canvas, child, drawingTime)
+
+        // Nothing to touch is shown until the blur is (ADR 0059).
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+            if (view.waitingForBlur) true else super.dispatchTouchEvent(ev)
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -325,6 +332,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // (ADR 0059). A window dim would also fade in over up to 200 ms with the blur only at its
         // end, so the window blurs without one and the panel dims itself as it slides in, as a
         // pull does.
+        cancelReveal()
         blurPending = blur && (!pulling || blurredAtStart)
         slideDims = blurPending && !pulling
         if (blurPending) window(1f, dim = false, apply = false) else window(if (pulling) 0f else 1f, apply = false)
@@ -367,47 +375,47 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
 
     /**
      * Shows the cards once the window's blur is on screen, and starts an open's slide. Nothing
-     * reports that, so it counts frames: the window shows once its first frame is sent, its blur
-     * comes in a frame or two after (with no dim to fade in, at once), and one frame is spare. A
-     * pull's cards follow the finger out of sight meanwhile, and show where the finger is.
+     * reports that, so it waits from the window's first frame being sent for [BLUR_FRAMES]
+     * frames and at least [BLUR_MIN_MS]: the window shows, its blur comes in (with no dim to fade
+     * in, at once), and some to spare. A pull's cards follow the finger out of sight meanwhile,
+     * and show where the finger is. Until then nothing takes touches or reaches TalkBack.
      */
     private fun revealAfterBlur(open: Int, pulling: Boolean) {
         val shownAt = SystemClock.uptimeMillis()
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         val reveal = Runnable {
             if (open != opens || !blurPending) return@Runnable
-            blurPending = false
+            cancelReveal()
             if (!attached || view.isClosing) return@Runnable
             if (BuildConfig.DEBUG) Log.d("Chronotif", "panel cards shown ${SystemClock.uptimeMillis() - shownAt} ms after show")
-            view.waitForBlur(false)
             if (!pulling) settle(opens = true, from = 0f, duration = PanelView.OPEN_MS, pulled = false)
         }
         val late = Runnable { reveal.run() }
-        root.postDelayed(late, BLUR_WAIT_MAX_MS)
         // Run on the main thread, ahead of anything already queued, so it's never behind [late].
         val committed = Runnable {
             if (open != opens) return@Runnable
             root.removeCallbacks(late)
-            if (BuildConfig.DEBUG) Log.d("Chronotif", "panel first frame sent ${SystemClock.uptimeMillis() - shownAt} ms after show")
-            afterFrames(BLUR_FRAMES, reveal)
+            val sentAt = SystemClock.uptimeMillis()
+            if (BuildConfig.DEBUG) Log.d("Chronotif", "panel first frame sent ${sentAt - shownAt} ms after show")
+            PanelFrames.after(BLUR_FRAMES) {
+                val left = BLUR_MIN_MS - (SystemClock.uptimeMillis() - sentAt)
+                if (left > 0) root.postDelayed(reveal, left) else reveal.run()
+            }
         }
-        // A new window attaches on its first traversal, before it draws. A detached view's
-        // observer doesn't pass frame-commit callbacks on, so this waits for the attach.
-        if (root.isAttachedToWindow) {
-            root.viewTreeObserver.registerFrameCommitCallback(committed)
-        } else {
-            root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.removeOnAttachStateChangeListener(this)
-                    v.viewTreeObserver.registerFrameCommitCallback(committed)
-                }
-
-                override fun onViewDetachedFromWindow(v: View) = Unit
-            })
-        }
+        pendingReveal = late
+        root.postDelayed(late, BLUR_WAIT_MAX_MS)
+        PanelFrames.whenFirstSent(root, committed)
     }
 
-    private fun afterFrames(n: Int, action: Runnable) {
-        if (n <= 0) action.run() else Choreographer.getInstance().postFrameCallback { afterFrames(n - 1, action) }
+    /** The open's wait for its blur, cancelled on a close or the next open. */
+    private var pendingReveal: Runnable? = null
+
+    private fun cancelReveal() {
+        blurPending = false
+        pendingReveal?.let { root.removeCallbacks(it) }
+        pendingReveal = null
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        view.waitForBlur(false)
     }
 
     // --- Following a status-bar pull ---
@@ -433,9 +441,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
 
     /**
      * Slides the panel the rest of the way in from [from], or back out. A [pulled] panel dims as
-     * it goes, and once in the window takes over the dim; only then does it count as open. Any
-     * other open already has the window's blur, or its dim without one; with a blur the panel's
-     * own dim comes in as it slides ([slideDims]).
+     * it goes, and once in, it counts as open and [dimWindow] finishes its Backdrop. Any other
+     * open already has the window's blur, or its dim without one; with a blur the panel's own
+     * dim comes in as it slides ([slideDims]).
      */
     private fun settle(opens: Boolean, from: Float, duration: Long, pulled: Boolean) {
         settling = ValueAnimator.ofFloat(from, if (opens) 1f else 0f).apply {
@@ -552,6 +560,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         settling = null
         s?.cancel()
         root.removeCallbacks(focusTimeout)
+        cancelReveal()
         view.dismissed()
         runCatching { ctx.unregisterReceiver(receiver) }
         // Hidden rather than removed: removing it would drop every card's drawing, and a list
@@ -586,4 +595,33 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     override fun launched() = remove()
 
     override fun guarded(action: () -> Unit) = action()
+}
+
+/**
+ * When the panel's window has sent a frame, and frames after it (ADR 0059). Tests replace it,
+ * as Robolectric sends no frames.
+ */
+internal object PanelFrames {
+    /** Runs [action] on the main thread once the frame [root] draws next has been sent. */
+    var whenFirstSent: (root: View, action: Runnable) -> Unit = { root, action ->
+        // A new window attaches on its first traversal, before it draws. A detached view's
+        // observer doesn't pass frame-commit callbacks on, so this waits for the attach.
+        if (root.isAttachedToWindow) {
+            root.viewTreeObserver.registerFrameCommitCallback(action)
+        } else {
+            root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    v.viewTreeObserver.registerFrameCommitCallback(action)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
+        }
+    }
+
+    /** Runs [action] after [n] more frames. */
+    fun after(n: Int, action: () -> Unit) {
+        if (n <= 0) action() else android.view.Choreographer.getInstance().postFrameCallback { after(n - 1, action) }
+    }
 }

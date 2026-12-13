@@ -8,7 +8,8 @@ Android adds a window's dim and blur only once the window is on screen (`WindowS
 
 So, when the Panel's window blurs from the start:
 
-- The cards and header stay hidden until the blur is on screen. Nothing reports that, so the Panel counts frames: from the moment the window's first frame is sent (`ViewTreeObserver.registerFrameCommitCallback`), it waits 3 frames: one for the window to show, one for its blur, and one to spare. If that callback never comes, they show 500 ms after the open.
+- The cards and header stay hidden until the blur is on screen. Nothing reports that, so the Panel waits from the moment the window's first frame is sent (`ViewTreeObserver.registerFrameCommitCallback`): 3 frames (one for the window to show, one for its blur, one to spare), and at least 50 ms. If that callback never comes, they show 500 ms after the open. Measured on the emulator (60 Hz) over three opens: the blur landed 27 to 41 ms after the first frame was sent, and the cards showed 51 to 83 ms after it, 22 to 42 ms behind the blur. At 120 Hz, 3 frames are only 25 ms, shorter than that blur's slowest 41 ms, because the system's steps don't shrink with the frame. The 50 ms floor keeps the wait long enough there.
+- Hidden means drawn at no opacity (`View#setTransitionAlpha`), not skipped: the cards' drawing is recorded during the wait, so the slide's first frame on a slow phone with a long list only moves them. Until they show, the window takes no touches and TalkBack doesn't see them.
 - The window blurs without a window dim, so Android has no fade to run and the blur comes in at once. The Panel's own dim, the same tint, fades in as it slides, as it already does on a pull. Once the Panel is open, a pull with a blur keeps this dim instead of handing it to the window.
 - An open's slide starts once the cards show, so they slide in over the full blur. A pull's cards follow the finger out of sight meanwhile, and appear where the finger is.
 
@@ -24,7 +25,7 @@ A Backdrop that doesn't blur doesn't wait and keeps the window's dim, so the #18
 
 ## Consequences
 
-- An open with a blur shows its cards about 3 frames after its window, 25 to 50 ms, then slides them in as before. They're laid out during the wait.
-- With no window dim, a blurred Panel leaves the status and navigation bars' icon colour to the app behind, as a pull with a blur already did. Over the blur's light dim (20% unless changed), dark and light icons both read. The unblurred dim (85%) stays the window's, so those icons stay light.
+- An open with a blur shows its cards about 50 ms after its window's first frame, then slides them in as before. They're laid out and drawn during the wait.
+- The status and navigation bars keep light icons over a blurred Panel with no window dim. Android counts a window that blurs behind as dimming whatever its dim amount (`WindowState.applyDims`), and takes the bars' icon colour from that window, which asks for light icons (`DisplayPolicy`).
 - The window's blur is still set once per open, and nothing changes it while the finger moves (ADR 0053).
 - The waiting follows how AOSP adds the blur. An Android version or phone that adds it later can still show the Panel a frame early.
