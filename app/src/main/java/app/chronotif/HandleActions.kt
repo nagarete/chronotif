@@ -3,15 +3,17 @@
 package app.chronotif
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
-import android.widget.Toast
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
@@ -23,9 +25,19 @@ import app.chronotif.ui.SleepActivity
 /**
  * Runs the Handle action a Handle gesture is set to (ADR 0022). The handle only shows while the
  * phone is unlocked, so nothing here asks to unlock first, unlike the Lock-screen shortcuts.
+ * When an action can't run or does nothing, a Handle note beside the handle says why (ADR 0056).
  */
 object HandleActions {
     private val main = Handler(Looper.getMainLooper())
+
+    /** Shows a Handle note: [icon], [text], and what a tap on it does, if anything (ADR 0056). */
+    fun interface Note {
+        fun show(icon: Int, text: CharSequence, onTap: (() -> Unit)?)
+    }
+
+    /** Says [text] in a Handle note with [action]'s icon. */
+    private fun say(context: Context, note: Note, action: HandleAction, text: Int, onTap: (() -> Unit)? = null) =
+        note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none, context.getString(text), onTap)
 
     /**
      * With the status-bar swipe's accessibility service already on, Sleep locks the phone as the
@@ -59,17 +71,23 @@ object HandleActions {
      *
      * A screenshot would catch the handle itself, so the handle steps aside first ([aside]).
      */
-    private fun system(context: Context, action: HandleAction, aside: (() -> Unit) -> Unit) {
+    private fun system(context: Context, note: Note, action: HandleAction, aside: (() -> Unit) -> Unit) {
         val global = globalAction(action) ?: return
         val service = StatusBarSwipe.instance
         if (service == null) {
-            Toast.makeText(context, context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))),
-                Toast.LENGTH_SHORT).show()
+            note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
+                context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))), null)
             return
         }
         val perform = {
-            if (!service.performGlobalAction(global)) {
-                say(context, if (action == HandleAction.SPLIT_SCREEN) R.string.handle_split_refused else R.string.handle_system_refused)
+            when {
+                service.performGlobalAction(global) -> Unit
+                // Android 12 took split screen out of the global actions: stock Android answers it
+                // with "Invalid action id" and only some phones still do it. Split screen starts from
+                // Recents there, so Recents opens and the note says where to go on (ADR 0056).
+                action == HandleAction.SPLIT_SCREEN && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS) ->
+                    say(context, note, action, R.string.handle_split_in_recents)
+                else -> say(context, note, action, R.string.handle_system_refused)
             }
         }
         if (action == HandleAction.SCREENSHOT) aside(perform) else perform()
@@ -85,15 +103,60 @@ object HandleActions {
      * A media key, as a headset's button sends: Android hands it to the app playing now, or to
      * the one that played last, which can then resume. Needs no permission, and it reaches players
      * that have no session open right now, unlike the sessions the notification listener sees.
+     *
+     * Android doesn't say whether anything took the key. So when nothing was playing, Chronotif
+     * looks again a moment later, and if still nothing plays, a note says so (ADR 0056); a pause
+     * needs no note. The checks ask the audio and media-session services, so they run on [Background].
      */
-    private fun playPause(context: Context) {
+    private fun playPause(context: Context, note: Note) {
         val audio = context.getSystemService(AudioManager::class.java)
-        val now = SystemClock.uptimeMillis()
-        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
-        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+        Background.run({
+            val was = playing(context, audio)
+            val now = SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+            audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+            was
+        }) { was ->
+            if (was) return@run
+            main.postDelayed({
+                Background.run({ playing(context, audio) }) { started ->
+                    if (!started) say(context, note, HandleAction.PLAY_PAUSE, R.string.handle_nothing_to_play)
+                }
+            }, PLAY_WAIT)
+        }
     }
 
-    fun run(context: Context, gesture: HandleGesture, aside: (() -> Unit) -> Unit = { it() }) {
+    /**
+     * How long a player gets to start after the media key before the note says nothing plays, in
+     * ms: a resumed stream can take a moment to buffer, and it counts once it's buffering.
+     */
+    private const val PLAY_WAIT = 1200L
+
+    /** Sound is playing, or a player is playing or buffering; the sessions need notification access. */
+    private fun playing(context: Context, audio: AudioManager): Boolean {
+        if (audio.isMusicActive) return true
+        val busy = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING)
+        return runCatching {
+            context.getSystemService(MediaSessionManager::class.java)
+                .getActiveSessions(ComponentName(context, ListenerService::class.java))
+                .any { it.playbackState?.state in busy }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Opens Google Lens (ADR 0017), or says the QR scanner needs it and offers it on a tap. Looking
+     * for Lens asks the package manager, so it runs on [Background].
+     */
+    private fun qrScanner(context: Context, note: Note) {
+        Background.run({ GoogleLens.installed(context) }) { found ->
+            when {
+                !found -> say(context, note, HandleAction.QR_SCANNER, R.string.handle_qr_needs_lens) { GoogleLens.get(context) }
+                !GoogleLens.open(context) -> say(context, note, HandleAction.QR_SCANNER, R.string.handle_lens_didnt_open)
+            }
+        }
+    }
+
+    fun run(context: Context, gesture: HandleGesture, note: Note, aside: (() -> Unit) -> Unit = { it() }) {
         val action = Prefs.handleAction(gesture)
         when (action) {
             HandleAction.NONE -> return
@@ -101,23 +164,20 @@ object HandleActions {
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
             HandleAction.HOME -> home(context)
-            HandleAction.PLAY_PAUSE -> playPause(context)
+            HandleAction.PLAY_PAUSE -> playPause(context, note)
             HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
-            HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, action, aside)
-            HandleAction.FLASHLIGHT -> flashlight(context.applicationContext)
-            HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, R.string.lock_shortcut_no_camera)
-            HandleAction.QR_SCANNER -> if (!GoogleLens.open(context)) say(context, R.string.handle_qr_needs_lens)
+            HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
+            HandleAction.FLASHLIGHT -> flashlight(context.applicationContext, note)
+            HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, note, action, R.string.handle_no_camera)
+            HandleAction.QR_SCANNER -> qrScanner(context, note)
             HandleAction.DO_NOT_DISTURB -> when (QuietMode.toggle(context)) {
                 QuietMode.Toggle.CHANGED -> Unit
-                QuietMode.Toggle.NO_ACCESS -> say(context, R.string.lock_shortcut_no_dnd)
-                QuietMode.Toggle.NOT_OURS -> {
-                    say(context, R.string.lock_shortcut_dnd_not_ours)
-                    QuietMode.openSettings(context)
-                }
+                QuietMode.Toggle.NO_ACCESS -> say(context, note, action, R.string.handle_no_dnd)
+                QuietMode.Toggle.NOT_OURS -> say(context, note, action, R.string.handle_dnd_not_ours) { QuietMode.openSettings(context) }
             }
             HandleAction.APP -> {
                 val app = Launchables.find(context, Prefs.handleActionApp(gesture))
-                if (app == null || !Launchables.launch(context, app)) say(context, R.string.lock_shortcut_app_gone)
+                if (app == null || !Launchables.launch(context, app)) say(context, note, action, R.string.handle_app_gone)
             }
         }
         when (action) {
@@ -156,8 +216,11 @@ object HandleActions {
         }
     }
     private var appContext: Context? = null
+    /** Where the latest Flashlight gesture's note shows, for a flip that happens once the callback answers. */
+    private var torchNote: Note? = null
 
-    private fun flashlight(context: Context) {
+    private fun flashlight(context: Context, note: Note) {
+        torchNote = note
         if (listening) {
             if (torchId == null || flipWhenKnown) return
             flip(context)
@@ -171,7 +234,7 @@ object HandleActions {
             if (id == null) {
                 listening = false
                 flipWhenKnown = false
-                say(context, R.string.lock_shortcut_no_flashlight)
+                say(context, note, HandleAction.FLASHLIGHT, R.string.handle_no_flashlight)
                 return@run
             }
             torchId = id
@@ -179,15 +242,13 @@ object HandleActions {
                 .onFailure {
                     listening = false
                     flipWhenKnown = false
-                    say(context, R.string.lock_shortcut_no_flashlight)
+                    say(context, note, HandleAction.FLASHLIGHT, R.string.handle_no_flashlight)
                 }
         }
     }
 
     private fun flip(context: Context) {
         val id = torchId ?: return
-        if (!Torch.set(context, id, !torchOn)) say(context, R.string.lock_shortcut_no_flashlight)
+        if (!Torch.set(context, id, !torchOn)) torchNote?.let { say(context, it, HandleAction.FLASHLIGHT, R.string.handle_flashlight_busy) }
     }
-
-    private fun say(context: Context, text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }

@@ -420,10 +420,19 @@
     <string name="handle_system_actions">With the status-bar swipe</string>
     <string name="handle_system_actions_desc">Android lets an app do these only through the accessibility service, which the status-bar swipe already uses.</string>
     <string name="handle_system_actions_off">Android lets an app do these only through the accessibility service. They work while the status-bar swipe is on, which it isn\'t now.</string>
-    <string name="handle_needs_swipe">%1$s needs the status-bar swipe.</string>
-    <string name="handle_split_refused">Split screen didn\'t open. Some phones and apps don\'t allow it from here.</string>
-    <string name="handle_system_refused">Android didn\'t allow that just now.</string>
-    <string name="handle_qr_needs_lens">The QR scanner needs Google Lens.</string>
+    <!-- Handle notes (ADR 0056): one or two short lines beside the edge handle, so no full stop. -->
+    <string name="handle_needs_swipe">%1$s needs the status-bar swipe</string>
+    <string name="handle_split_in_recents">This phone splits the screen from Recents</string>
+    <string name="handle_system_refused">Android didn\'t allow that just now</string>
+    <string name="handle_qr_needs_lens">QR scanner needs Google Lens. Tap to get it</string>
+    <string name="handle_lens_didnt_open">Google Lens didn\'t open</string>
+    <string name="handle_nothing_to_play">Nothing to play</string>
+    <string name="handle_no_camera">No camera app found</string>
+    <string name="handle_no_flashlight">No flashlight on this phone</string>
+    <string name="handle_flashlight_busy">The camera is using the flashlight</string>
+    <string name="handle_no_dnd">Do Not Disturb needs notification access</string>
+    <string name="handle_dnd_not_ours">Another mode keeps Do Not Disturb on. Tap for Settings</string>
+    <string name="handle_app_gone">That app isn\'t installed any more</string>
     <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles power menu restart split screen multi-window flashlight camera</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
