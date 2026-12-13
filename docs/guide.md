@@ -91,6 +91,13 @@ and nightlies from [the release list](https://github.com/nagarete/chronotif/rele
 v0.2.2 and older have no channel setting. Install a nightly APK once to opt into Nightly.
 Older updaters ignore nightly tags and continue to receive stable versions.
 
+To update through [Obtainium](https://github.com/ImranR98/Obtainium), use the
+[Get it on Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522app.chronotif%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fnagarete%252Fchronotif%2522%252C%2522author%2522%253A%2522nagarete%2522%252C%2522name%2522%253A%2522Chronotif%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522verifyLatestTag%255C%2522%253Atrue%257D%2522%257D) link in the README or on chronotif.com. It adds
+`app.chronotif` with *Include prereleases* off and *Verify the 'latest' tag* on, so Obtainium
+follows the same stable releases as GitHub's latest link and skips nightlies, which are
+prereleases. Chronotif's own updater keeps running too; turn off *Install updates by themselves*
+if you'd rather Obtainium decides when to install.
+
 Chronotif checks GitHub Releases once a day, on any network; the check reads a few kilobytes.
 A newer version downloads on any network: the APK is under 1 MB (ADR 0027). A download cut
 short by losing the network tries again later. The APK is checked against the release's
