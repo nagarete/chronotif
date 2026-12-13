@@ -1,6 +1,6 @@
 {
   "next": {
-    "version": "0.3.5",
+    "version": "0.4.0",
     "headline": "Calls and music rest by your notifications on the lock screen, the status-bar swipe opens Chronotif on Android 16 and TCL, and the edge handle stays put when you turn the phone.",
     "notes": [
       "Settings say less: each setting has one short line under it, and the notes under groups are gone. Nothing you set has changed.",
