@@ -91,6 +91,7 @@ class LockActivity : Activity(), NotifList.Host {
         override fun onReceive(context: Context, intent: Intent) {
             // Screen off: start fresh next time. Unlocked by biometrics: step aside —
             // unless we asked for the unlock ourselves and still have something to run.
+            main.removeCallbacks(held)
             if (intent.action == Intent.ACTION_SCREEN_OFF || !unlocking) finish()
         }
     }
@@ -189,6 +190,8 @@ class LockActivity : Activity(), NotifList.Host {
         column.addView(bar, Ui.lp(-1))
         this.hint = hint
         column.setOnClickListener { tapped() }
+        // TalkBack can't hold empty space, so the switcher is also an action on the view.
+        if (!practice) switcherAction(column)
         // The Lock setup's own picture over the phone's wallpaper (ADR 0064).
         picture = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -306,6 +309,7 @@ class LockActivity : Activity(), NotifList.Host {
         super.onStop()
         if (practice) Tutorial.shown(Tutorial.Surface.LOCK, false)
         shortcuts.stop()
+        main.removeCallbacks(held)
         // Back in memory for the next wake if a shortage let it go meanwhile.
         LockPicture.warm(this)
         app.chronotif.UsageData.flush()
@@ -348,6 +352,10 @@ class LockActivity : Activity(), NotifList.Host {
             picture.visibility = View.VISIBLE
             return
         }
+        // The last setup's picture goes first, so it never shows under the new one's clock.
+        picture.animate().cancel()
+        picture.setImageDrawable(null)
+        picture.visibility = View.GONE
         LockPicture.load(this, look.id) { b ->
             if (isDestroyed || Prefs.lockSetup != look.id || !Prefs.lockPicture) return@load
             picture.setImageBitmap(b)
@@ -374,16 +382,31 @@ class LockActivity : Activity(), NotifList.Host {
         }
 
         override fun add() {
-            val from = LockLook.inUse()
-            val added = LockSetups.add() ?: return
-            // A copy looks the same until it's changed, its picture included.
-            if (from.picture) LockPicture.copy(this@LockActivity, from.id, added.id)
+            // A copy looks the same until it's changed, its picture included once copied.
+            val added = LockSetups.add(this@LockActivity) ?: return
             customise(added.id)
         }
 
         override fun customise(id: Int) {
             if (id != LockSetups.current) use(id)
             unlock { LockSetups.openSettings(this@LockActivity) }
+        }
+    }
+
+    private fun switcherAction(v: View) {
+        val label = getString(R.string.lock_setups_open)
+        val id = View.generateViewId()
+        v.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(id, label))
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (action != id) return super.performAccessibilityAction(host, action, args)
+                LockSetupSwitcher.show(root, switcher)
+                return true
+            }
         }
     }
 
@@ -686,6 +709,8 @@ class LockActivity : Activity(), NotifList.Host {
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
             }
+            // A second finger is no longer a hold.
+            MotionEvent.ACTION_POINTER_DOWN -> main.removeCallbacks(held)
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(ev)
                 if (abs(ev.rawY - downY) > slop || abs(ev.rawX - downX) > slop) {

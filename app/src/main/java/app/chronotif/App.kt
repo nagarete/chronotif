@@ -60,6 +60,7 @@ class App : Application() {
         super.onConfigurationChanged(newConfig)
         Panel.drop()
         config?.let { Apps.configurationChanged(it.diff(newConfig)) }
+        LockPicture.screenChanged(this)
         config = Configuration(newConfig)
     }
 }

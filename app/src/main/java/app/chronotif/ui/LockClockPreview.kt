@@ -40,6 +40,9 @@ import app.chronotif.core.LockShortcut
 class LockClockPreview(
     context: Context,
     private val widthDp: Int = WIDTH_DP,
+    /** Where the phone's wallpaper comes from; previews side by side share one decode (see [SharedWallpaper]). */
+    private val phoneWallpaper: (maxPx: Int, done: (android.graphics.Bitmap?) -> Unit) -> Unit =
+        { px, done -> PreviewWallpaper.load(context, px, done) },
     private val look: () -> LockLook = LockLook::inUse,
 ) : FrameLayout(context) {
     private val app = context.applicationContext
@@ -153,7 +156,7 @@ class LockClockPreview(
                 screen.background = if (b == null) standIn else null
             }
         }
-        if (l.picture) LockPicture.small(app, l.id, maxW, shown) else PreviewWallpaper.load(app, maxPx, shown)
+        if (l.picture) LockPicture.small(app, l.id, maxW, shown) else phoneWallpaper(maxPx, shown)
     }
 
     /** Draws the setup's Clock face and shortcuts. Cheap enough to run on every slider step. */
@@ -220,6 +223,30 @@ class LockClockPreview(
     companion object {
         /** About a third of a phone's width: big enough to read, small enough to keep the sliders in view. */
         const val WIDTH_DP = 150
+    }
+}
+
+/**
+ * The phone's wallpaper read once for a row of previews (the switcher's pages, the Setups Tab),
+ * rather than once per preview, at the size the first one asks for; they're all the same size.
+ */
+internal class SharedWallpaper(private val context: Context) {
+    private var loaded = false
+    private var started = false
+    private var picture: android.graphics.Bitmap? = null
+    private val waiting = ArrayList<(android.graphics.Bitmap?) -> Unit>()
+
+    fun get(maxPx: Int, done: (android.graphics.Bitmap?) -> Unit) {
+        if (loaded) return done(picture)
+        waiting += done
+        if (started) return
+        started = true
+        PreviewWallpaper.load(context, maxPx) { b ->
+            picture = b
+            loaded = true
+            waiting.forEach { it(b) }
+            waiting.clear()
+        }
     }
 }
 

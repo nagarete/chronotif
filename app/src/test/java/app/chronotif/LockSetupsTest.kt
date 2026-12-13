@@ -43,7 +43,7 @@ class LockSetupsTest {
 
     @Test fun aNewSetupIsACopyOfTheOneInUseAndIsPutInUse() {
         Prefs.lockClockPosition = 40
-        val added = LockSetups.add()!!
+        val added = LockSetups.add(context)!!
         assertEquals(2, added.id)
         assertEquals(2, LockSetups.current)
         assertEquals("Nothing on the lock screen changes", 40, Prefs.lockClockPosition)
@@ -53,7 +53,7 @@ class LockSetupsTest {
     @Test fun usingAnotherSetupSwapsItsLookIntoTheSettings() {
         Prefs.lockClockSize = 90
         Prefs.lockClockStyle = LockClock.Style.SERIF
-        LockSetups.add()
+        LockSetups.add(context)
         Prefs.lockClockSize = 60
         Prefs.lockClockStyle = LockClock.Style.THIN
         Prefs.lockPicture = true
@@ -70,7 +70,7 @@ class LockSetupsTest {
     }
 
     @Test fun aKeyTheSetupNeverSetGoesBackToItsDefault() {
-        LockSetups.add()
+        LockSetups.add(context)
         Prefs.lockClockColour = LockClock.COLOURS.last()
         LockSetups.use(1)
         assertEquals(LockClock.COLOUR_DEFAULT, Prefs.lockClockColour)
@@ -80,7 +80,7 @@ class LockSetupsTest {
     @Test fun aShortcutsOwnKeyTravelsWithItsSetup() {
         // A kind of shortcut added later keeps what it points at under a key of its own.
         sp.edit().putString("lock_shortcut_left_action", "transcribe").commit()
-        LockSetups.add()
+        LockSetups.add(context)
         sp.edit().remove("lock_shortcut_left_action").commit()
         LockSetups.use(1)
         assertEquals("transcribe", sp.getString("lock_shortcut_left_action", null))
@@ -90,7 +90,7 @@ class LockSetupsTest {
 
     @Test fun settingsOutsideTheLookStayWhenSetupsSwitch() {
         Prefs.lockDoubleTapSleep = false
-        LockSetups.add()
+        LockSetups.add(context)
         Prefs.lockDoubleTapSleep = true
         LockSetups.use(1)
         assertTrue("Double-tap to sleep isn't part of a setup", Prefs.lockDoubleTapSleep)
@@ -98,18 +98,60 @@ class LockSetupsTest {
 
     @Test fun removingTheOneInUsePutsTheOneBeforeItInUse() {
         Prefs.lockClockSize = 70
-        LockSetups.add()
+        LockSetups.add(context)
         Prefs.lockClockSize = 110
-        LockSetups.add()
+        LockSetups.add(context)
         Prefs.lockClockSize = 80
-        LockSetups.remove(3)
+        LockSetups.remove(context, 3)
         assertEquals(2, LockSetups.current)
         assertEquals(110, Prefs.lockClockSize)
         assertEquals(listOf(1, 2), LockSetups.all().map { it.id })
-        LockSetups.remove(1)
+        LockSetups.remove(context, 1)
         assertEquals(listOf(2), LockSetups.all().map { it.id })
-        LockSetups.remove(2)
+        LockSetups.remove(context, 2)
         assertEquals("The last one stays", listOf(2), LockSetups.all().map { it.id })
+    }
+
+    @Test fun longAndFloatKeysSurviveASwitchAndBack() {
+        // A later kind of shortcut may keep a number of its own; it comes back with the same type.
+        sp.edit().putLong("lock_shortcut_left_since", 1_700_000_000_000L).putFloat("lock_shortcut_left_scale", 0.75f).commit()
+        LockSetups.add(context)
+        sp.edit().remove("lock_shortcut_left_since").remove("lock_shortcut_left_scale").commit()
+        LockSetups.use(1)
+        assertEquals(1_700_000_000_000L, sp.getLong("lock_shortcut_left_since", 0L))
+        assertEquals(0.75f, sp.getFloat("lock_shortcut_left_scale", 0f), 0f)
+        LockSetups.use(2)
+        assertFalse(sp.contains("lock_shortcut_left_since"))
+        LockSetups.use(1)
+        assertEquals(1_700_000_000_000L, sp.getLong("lock_shortcut_left_since", 0L))
+    }
+
+    @Test fun removingASetupDeletesItsPicture() {
+        LockSetups.add(context)
+        val f = LockPicture.file(context, 2)
+        f.writeBytes(byteArrayOf(1, 2, 3))
+        LockSetups.remove(context, 2)
+        idleLane { !f.exists() }
+        assertFalse("Its picture went with it", f.exists())
+    }
+
+    @Test fun aCopiedSetupShowsItsPictureOnlyOnceTheCopyIsWritten() {
+        Prefs.lockPicture = true
+        LockPicture.file(context, 1).writeBytes(byteArrayOf(1, 2, 3))
+        LockSetups.add(context)
+        assertFalse("No picture to point at yet", Prefs.lockPicture)
+        idleLane { Prefs.lockPicture }
+        assertTrue(LockPicture.file(context, 2).exists())
+        assertTrue("Turned on once copied", Prefs.lockPicture)
+    }
+
+    /** Runs the main looper until [done], while the picture lane works. */
+    private fun idleLane(done: () -> Boolean) {
+        repeat(200) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
     }
 
     @Test fun everyKindOfValueSurvivesBeingSaved() {

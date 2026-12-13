@@ -71,6 +71,7 @@ class LockSetupSwitcher private constructor(
     }
 
     private val setups = LockSetups.all().map(LockLook::of)
+    private val wallpaper = SharedWallpaper(context)
     private val current = LockSetups.current
     private val pager = Pager(context)
     private val customise: TextView = Ui.text(context, 15f, 0xFFFFFFFF.toInt(), bold = true, lines = 1).apply {
@@ -87,6 +88,7 @@ class LockSetupSwitcher private constructor(
     init {
         // Dark enough that the view behind doesn't compete with the pages.
         setBackgroundColor(0xE6000000.toInt())
+        accessibilityPaneTitle = context.getString(R.string.lock_setups)
         isClickable = true
         isFocusable = true
         isFocusableInTouchMode = true
@@ -131,7 +133,7 @@ class LockSetupSwitcher private constructor(
     private fun page(i: Int, look: LockLook, pageDp: Int): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        addView(LockClockPreview(context, pageDp) { look }, Ui.lp(-2))
+        addView(LockClockPreview(context, pageDp, wallpaper::get) { look }, Ui.lp(-2))
         val inUse = look.id == current
         addView(Ui.text(context, 14f, 0xFFFFFFFF.toInt(), bold = inUse, lines = 1).apply {
             text = if (inUse) context.getString(R.string.lock_setup_in_use, i + 1) else context.getString(R.string.lock_setup_name, i + 1)
@@ -198,6 +200,8 @@ class LockSetupSwitcher private constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // TalkBack says what opened and how it works.
+        announceForAccessibility(context.getString(R.string.lock_setups) + ". " + context.getString(R.string.lock_setups_switch_hint))
         alpha = 0f
         animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()

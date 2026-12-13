@@ -19,6 +19,7 @@ object LockSetups {
     const val MAX = 8
 
     internal const val CURRENT = "lock_setup"
+    private const val PICTURE = "lock_picture"
     private const val SAVED = "lock_setups"
 
     /** The keys of the look besides the Lock-screen shortcuts' own. */
@@ -64,18 +65,45 @@ object LockSetups {
 
     /**
      * Saves a copy of the setup in use as a new one and puts it in use, so the lock-screen view
-     * looks no different until it's changed. Null when there are [MAX] already. Its picture, if
-     * the copied one has one, is for the caller to copy (see [LockPicture.copy]).
+     * looks no different until it's changed. Null when there are [MAX] already. A picture is
+     * copied too; until the copy is written the new setup shows the phone's wallpaper, so it never
+     * points at a file that isn't there.
      */
-    fun add(): Setup? {
+    fun add(ctx: android.content.Context, pictureReady: () -> Unit = {}): Setup? {
         val list = all()
         if (list.size >= MAX) return null
-        val added = Setup(list.maxOf { it.id } + 1, liveLook())
-        sp.edit().putString(SAVED, encode(list + added)).putInt(CURRENT, added.id).apply()
+        val from = current
+        val look = liveLook()
+        val picture = look[PICTURE] == true
+        val added = Setup(list.maxOf { it.id } + 1, look - PICTURE)
+        sp.edit().putString(SAVED, encode(list + added)).putInt(CURRENT, added.id).remove(PICTURE).apply()
+        LockPicture.drop()
+        if (picture) LockPicture.copy(ctx, from, added.id) { ok ->
+            if (ok) pictureCopied(ctx, added.id)
+            pictureReady()
+        }
         return added
     }
 
-    /** Puts setup [id] in use: the one in use is saved as it is, and [id]'s look replaces it. */
+    /** Turns setup [id]'s picture on once its copy is written, wherever it is in the list by then. */
+    private fun pictureCopied(ctx: android.content.Context, id: Int) {
+        if (id == current) {
+            Prefs.lockPicture = true
+            LockPicture.warm(ctx)
+            return
+        }
+        val list = all()
+        if (list.none { it.id == id }) {
+            LockPicture.delete(ctx, id)
+            return
+        }
+        sp.edit().putString(SAVED, encode(list.map { if (it.id == id) Setup(id, it.look + (PICTURE to true)) else it })).apply()
+    }
+
+    /**
+     * Puts setup [id] in use: the one in use is saved as it is, and [id]'s look replaces it. The
+     * decoded picture of the one before goes with it (ADR 0064).
+     */
     fun use(id: Int) {
         if (id == current) return
         val list = all()
@@ -85,19 +113,21 @@ object LockSetups {
         for (key in sp.all.keys) if (isLook(key) && key !in next.look) edit.remove(key)
         for ((key, v) in next.look) put(edit, key, v)
         edit.putString(SAVED, encode(list)).putInt(CURRENT, id).apply()
+        LockPicture.drop()
     }
 
     /**
-     * Forgets setup [id], unless it's the last. Removing the one in use puts the one before it in
-     * use, or the next when it was first. Its picture is for the caller to delete.
+     * Forgets setup [id] and deletes its picture, unless it's the last setup. Removing the one in
+     * use puts the one before it in use, or the next when it was first.
      */
-    fun remove(id: Int) {
+    fun remove(ctx: android.content.Context, id: Int) {
         val list = all()
         if (list.size <= 1) return
         val at = list.indexOfFirst { it.id == id }
         if (at < 0) return
         if (id == current) use(list[if (at > 0) at - 1 else 1].id)
         sp.edit().putString(SAVED, encode(all().filter { it.id != id })).apply()
+        LockPicture.delete(ctx, id)
     }
 
     /** Opens *Settings → Lock screen → Setups*, where the setup in use is edited. */

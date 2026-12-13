@@ -1338,6 +1338,7 @@ class SetupActivity : Activity() {
     private fun lockSetups() {
         val setups = LockSetups.all()
         val cur = LockSetups.current
+        val wallpaper = SharedWallpaper(this)
         group(R.string.lock_setups) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1352,7 +1353,7 @@ class SetupActivity : Activity() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(dp(4), dp(4), dp(4), dp(8))
                     background = c.pressable(if (inUse) c.primaryContainer else 0, dp(24).toFloat())
-                    addView(LockClockPreview(context, SETUP_TILE_DP) { look }, Ui.lp(-2))
+                    addView(LockClockPreview(context, SETUP_TILE_DP, wallpaper::get) { look }, Ui.lp(-2))
                     addView(text(getString(if (inUse) R.string.lock_setup_in_use else R.string.lock_setup_name, i + 1), 13f,
                         weight = if (inUse) 600 else 500).apply {
                         setTextColor(if (inUse) c.onPrimaryContainer else c.text)
@@ -1365,6 +1366,20 @@ class SetupActivity : Activity() {
                         LockPicture.warm(context)
                         changed()
                         reshow()
+                    }
+                    // Holding any setup offers to remove it, the one in use or not.
+                    if (setups.size > 1) setOnLongClickListener {
+                        android.app.AlertDialog.Builder(this@SetupActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle(getString(R.string.lock_setup_remove_title, i + 1))
+                            .setPositiveButton(R.string.lock_setup_remove) { _, _ ->
+                                LockSetups.remove(this@SetupActivity, s.id)
+                                LockPicture.warm(this@SetupActivity)
+                                changed()
+                                reshow()
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                        true
                     }
                 }
                 row.addView(tile, Ui.lp(-2).apply { if (i > 0) marginStart = dp(8) })
@@ -1379,17 +1394,14 @@ class SetupActivity : Activity() {
             item(null, content = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 if (setups.size < LockSetups.MAX) addView(button(getString(R.string.lock_setup_add), filled = true) {
-                    val from = LockLook.inUse()
-                    val added = LockSetups.add() ?: return@button
-                    // A copy looks the same until it's changed, its picture included.
-                    if (from.picture) LockPicture.copy(this@SetupActivity, from.id, added.id) { LockPicture.warm(this@SetupActivity) }
+                    // A copy looks the same until it's changed, its picture included once copied.
+                    LockSetups.add(this@SetupActivity) { if (current == Section.LOCK) reshow() } ?: return@button
                     changed()
                     reshow()
                 }, Ui.lp(-2).apply { marginEnd = dp(8) })
                 if (setups.size > 1) addView(button(getString(R.string.lock_setup_remove), filled = false) {
-                    val gone = LockSetups.current
-                    LockSetups.remove(gone)
-                    LockPicture.delete(this@SetupActivity, gone) { LockPicture.warm(this@SetupActivity) }
+                    LockSetups.remove(this@SetupActivity, LockSetups.current)
+                    LockPicture.warm(this@SetupActivity)
                     changed()
                     reshow()
                 }, Ui.lp(-2))
@@ -1402,6 +1414,8 @@ class SetupActivity : Activity() {
                 when {
                     it == 0 -> {
                         Prefs.lockPicture = false
+                        // Nothing to draw, so nothing kept in memory (ADR 0064).
+                        LockPicture.drop()
                         reshow()
                     }
                     LockPicture.file(this, LockSetups.current).exists() -> {

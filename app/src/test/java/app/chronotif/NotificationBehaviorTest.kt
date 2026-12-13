@@ -724,7 +724,7 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         plain("Lunch?", 4000, 2, "example.chat")
         // Setup 1 keeps the usual clock; setup 2, in use, has a big one.
-        app.chronotif.LockSetups.add()
+        app.chronotif.LockSetups.add(context)
         Prefs.lockClockSize = 110
         withLockView { activity ->
             val sp = activity.resources.displayMetrics.scaledDensity
@@ -785,9 +785,10 @@ class NotificationBehaviorTest {
             assertTrue("The player shows under it", shown.contains("Garden"))
             assertTrue("and New's Pile under the player", shown.contains("Lunch?"))
             assertFalse("Earlier stays folded", shown.contains("Old news"))
-            // Over the Lock setup's own picture, the other full-screen image.
-            val backdrop = views(activity.window.decorView).filterIsInstance<android.widget.ImageView>()
-                .last { it.layoutParams.width == -1 && it.layoutParams.height == -1 }
+            // Behind everything, among the view's full-screen layers; a setup without its own picture draws nothing there.
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+            val backdrop = (0 until root.childCount).map(root::getChildAt).filterIsInstance<android.widget.ImageView>()
+                .single { it.drawable != null }
             assertEquals("A blurred copy stands in for the wallpaper", View.VISIBLE, backdrop.visibility)
 
             activity.scroll().scrollTo(0, 10_000)
