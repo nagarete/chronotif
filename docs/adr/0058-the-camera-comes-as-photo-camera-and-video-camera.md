@@ -6,7 +6,7 @@ There are now two choices wherever the camera is offered, in the gesture picker 
 
 Video camera sends Android's video request (`MediaStore.INTENT_ACTION_VIDEO_CAMERA`), aimed at one camera the way Photo camera's is: the default camera for that request, else the phone's own, else any. Android has a secure request for photo mode, which opens over the lock screen and shows only what it takes, but none for video mode. So on the lock screen Video camera asks to unlock first, as the QR scanner and apps do, then opens video mode. From the edge handle the phone is already unlocked, so it opens at once.
 
-A camera app that doesn't take the video request opens in photo mode instead, with a message saying it couldn't open in video mode. Only when no camera opens at all does it say there's no camera.
+A camera app that doesn't take the video request, or refuses it, opens in photo mode instead and says it couldn't open in video mode: in a Handle note from the edge handle (ADR 0056), in a short message on the lock screen. Only when no camera opens at all does it say there's no camera.
 
 ## Considered Options
 
