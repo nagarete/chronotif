@@ -3,6 +3,7 @@
     "version": "0.3.5",
     "headline": "Calls and music rest by your notifications on the lock screen, the status-bar swipe opens Chronotif on Android 16 and TCL, and the edge handle stays put when you turn the phone.",
     "notes": [
+      "Settings say less: each setting has one short line under it, and the notes under groups are gone. Nothing you set has changed.",
       "When an edge-handle action can't run, a small note now slides out of the handle and says why, in your Appearance colours: Play/pause with nothing to play, the QR scanner without Google Lens (tap it to get Lens), a System action without the status-bar swipe. Before, these messages could vanish when Chronotif was in the background. On phones that no longer split the screen from an app, Split screen now opens Recents, where you can split it.",
       "On the lock screen, an ongoing call or a music player now rests at the bottom, just above your newest notification, instead of right under the clock. It's within reach of your thumb, and the clock keeps the top. With album art showing, the art and player sit there together.",
       "Fixed the edge handle moving after you turned the phone to landscape and back: it now returns to the height you set. With Hide in landscape on, it also no longer stayed hidden after you turned back to portrait.",
