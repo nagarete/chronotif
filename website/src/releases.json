@@ -1,4 +1,11 @@
 {
+  "next": {
+    "version": "0.4.1",
+    "headline": "Directions actions can now take a motorcycle.",
+    "notes": [
+      "A Directions action under Settings → Actions can now go by Motorcycle, beside Car, Walking, Bicycle and Transit. Google Maps then plans a motorcycle route, in the countries where it offers them. Bike is now called Bicycle, so the two aren't mixed up."
+    ]
+  },
   "stable": [
     {
       "version": "0.4.0",
