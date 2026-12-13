@@ -195,7 +195,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     fun blurChanged() = blur != Backdrop.blurs(ctx)
     // The window dims instead of the view: Android then gives the status and navigation bars
     // light icons over it, as for the shade. A view scrim leaves them to the app underneath, so
-    // the view only dims while a pull is moving (see dimWindow).
+    // the view dims only while a pull is moving (see dimWindow) and when the window blurs, whose
+    // light dim reads under either kind of icon (ADR 0059).
     private val view = PanelView(ctx, this, blur, windowDims = true, source = source) { remove() }
     /** Open: shown, or brought in by a pull. */
     private var attached = false
@@ -226,6 +227,10 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
             super.onDetachedFromWindow()
         }
+
+        // What's new opens over the panel here, and waits for the blur with it (ADR 0059).
+        override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean =
+            if (child !== view && view.waitingForBlur) false else super.drawChild(canvas, child, drawingTime)
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -379,11 +384,25 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         val late = Runnable { reveal.run() }
         root.postDelayed(late, BLUR_WAIT_MAX_MS)
         // Run on the main thread, ahead of anything already queued, so it's never behind [late].
-        root.viewTreeObserver.registerFrameCommitCallback {
-            if (open != opens) return@registerFrameCommitCallback
+        val committed = Runnable {
+            if (open != opens) return@Runnable
             root.removeCallbacks(late)
             if (BuildConfig.DEBUG) Log.d("Chronotif", "panel first frame sent ${SystemClock.uptimeMillis() - shownAt} ms after show")
             afterFrames(BLUR_FRAMES, reveal)
+        }
+        // A new window attaches on its first traversal, before it draws. A detached view's
+        // observer doesn't pass frame-commit callbacks on, so this waits for the attach.
+        if (root.isAttachedToWindow) {
+            root.viewTreeObserver.registerFrameCommitCallback(committed)
+        } else {
+            root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    v.viewTreeObserver.registerFrameCommitCallback(committed)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
         }
     }
 

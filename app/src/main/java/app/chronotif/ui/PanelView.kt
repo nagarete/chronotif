@@ -264,12 +264,27 @@ class PanelView(
         scroll.translationY = (progress - 1f) * dp(PULL_TRAVEL_DP)
     }
 
-    /** Hides the cards and header, not the dim, while the host window's blur comes in (ADR 0059). */
+    /**
+     * Leaves everything but the dim undrawn while the host window's blur comes in (ADR 0059).
+     * Undrawn rather than invisible: a reply's field can still take focus meanwhile.
+     */
     fun waitForBlur(waiting: Boolean) {
-        scroll.visibility = if (waiting) INVISIBLE else VISIBLE
+        if (waitingForBlur == waiting) return
+        waitingForBlur = waiting
+        // The cards' first fade may have started unseen; it starts again as they show.
+        if (!waiting && revealed) {
+            content.animate().cancel()
+            content.alpha = 0f
+            content.animate().alpha(1f).setDuration(Motion.ms(150)).start()
+        }
+        invalidate()
     }
 
-    internal val waitingForBlur: Boolean get() = scroll.visibility != VISIBLE
+    internal var waitingForBlur = false
+        private set
+
+    override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean =
+        if (waitingForBlur && child !== scrim) false else super.drawChild(canvas, child, drawingTime)
 
     /** The panel's own dim, for a host window that dims but can't follow a pull every frame. */
     fun dim(amount: Float) {
