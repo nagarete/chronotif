@@ -15,6 +15,8 @@ A contributor (issue #42) built a customizable panel header: the title on or off
 ## Consequences
 
 - A request for a manual time or date format, such as a 24-hour override or a custom pattern, is declined by this rule. A request about what shows or where fits it.
+  - See ADR 0057: a Time format setting now picks 12 or 24 hours; a custom date pattern is still declined.
 - The day and month always show, because a date without its month is ambiguous.
 - Tapping the clock opens the alarms and tapping the date opens the calendar, as in the stock shade. If no app handles it, nothing happens.
 - Only the panel changes. The lock-screen view keeps its own clock.
+  - See ADR 0057: Time format sets the lock-screen clock too, and its date follows the locale.

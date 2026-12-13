@@ -86,6 +86,9 @@ class SettingsSearchTest {
         assertTrue(shown.contains(o.activity.getString(R.string.time_format_24)))
         o.field.setText("short month")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_month)))
+        // A keyword only, in neither the title nor the note.
+        o.field.setText("military")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.time_format)))
         o.field.setText("abbreviated day")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_weekday)))
     }

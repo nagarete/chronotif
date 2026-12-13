@@ -2269,14 +2269,26 @@ class NotificationBehaviorTest {
         }
     }
 
+    private fun headerDate(): String = withPanelHeader { _, header ->
+        ((header.getChildAt(0) as ViewGroup).getChildAt(1) as android.widget.TextClock).format24Hour.toString()
+    }
+
     @Test
-    fun theWeekdayAndTheMonthShortenSeparately() {
+    fun aNewInstallsHeaderDateHasFullNames() {
+        assertFalse(Prefs.headerShortWeekday)
+        assertFalse(Prefs.headerShortMonth)
+        val date = headerDate()
+        assertTrue(date, date.contains("EEEE"))
+        assertTrue(date, date.contains("MMMM") || date.contains("LLLL"))
+    }
+
+    @Test
+    fun theHeaderDateShortensTheWeekdayAndTheMonthOnTheirOwn() {
         Prefs.headerShortWeekday = true
-        withPanelHeader { _, header ->
-            val date = ((header.getChildAt(0) as ViewGroup).getChildAt(1) as android.widget.TextClock).format24Hour.toString()
-            assertTrue(date, date.contains("EEE") && !date.contains("EEEE"))
-            assertTrue(date, date.contains("MMMM") || date.contains("LLLL"))
-        }
+        headerDate().let { assertTrue(it, it.contains("EEE") && !it.contains("EEEE") && (it.contains("MMMM") || it.contains("LLLL"))) }
+        Prefs.headerShortWeekday = false
+        Prefs.headerShortMonth = true
+        headerDate().let { assertTrue(it, it.contains("EEEE") && !it.contains("MMMM") && !it.contains("LLLL") && (it.contains("MMM") || it.contains("LLL"))) }
     }
 
     @Test
@@ -2289,23 +2301,40 @@ class NotificationBehaviorTest {
         assertFalse(Prefs.headerShortMonth)
     }
 
+    // Real text measuring: the legacy shadows measure a string as one pixel per character.
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun aClockTooBigForTheHeaderShrinksToFitInsteadOfBeingCut() {
         Prefs.headerClockSize = Prefs.CLOCK_SIZE_MAX
+        Prefs.timeFormat = app.chronotif.core.TimeFormat.H24
         withPanelHeader { _, header ->
             val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
             val clock = row.getChildAt(0) as android.widget.TextClock
             val full = android.util.TypedValue.applyDimension(
                 android.util.TypedValue.COMPLEX_UNIT_SP, 112f, context.resources.displayMetrics)
+            fun fits(text: String, room: Int) = clock.paint.measureText(text) <= room - clock.totalPaddingLeft - clock.totalPaddingRight
             measure(row, 1080)
             assertEquals(full, clock.textSize, 0.01f)
-            val narrow = (clock.paint.measureText(clock.text.toString()) / 2).toInt()
+            val narrow = (clock.paint.measureText("22:58") / 2).toInt()
             measure(row, narrow)
             assertTrue("${clock.textSize} < $full", clock.textSize < full)
             assertTrue("${clock.measuredWidth} <= $narrow", clock.measuredWidth <= narrow)
+            // The widest time fits whole, so none is cut, and the size doesn't change as the minutes turn.
+            assertTrue("22:58 at ${clock.textSize} fits in $narrow", fits("22:58", narrow))
+            assertTrue("What shows fits", fits(clock.text.toString(), clock.measuredWidth))
+            val shrunk = clock.textSize
+            clock.text = "1:00"
+            measure(row, narrow)
+            assertEquals(shrunk, clock.textSize, 0.01f)
             measure(row, 1080)
             assertEquals("It grows back with room", full, clock.textSize, 0.01f)
         }
+    }
+
+    @Test
+    fun theLockScreenDateFollowsTheLocaleNotAFixedOrder() {
+        assertEquals("EEEE, MMMM d", app.chronotif.ui.Clocks.lockDatePattern(java.util.Locale.US))
+        assertEquals("EEEE d MMMM", app.chronotif.ui.Clocks.lockDatePattern(java.util.Locale.UK))
     }
 
     @Test

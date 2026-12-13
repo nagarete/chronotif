@@ -36,8 +36,8 @@ class LockClockPreview(context: Context) : FrameLayout(context) {
     private val screenH: Int
 
     private val date = TextClock(context).apply {
-        format12Hour = "EEEE, d MMMM"
-        format24Hour = "EEEE, d MMMM"
+        format12Hour = Clocks.lockDatePattern()
+        format24Hour = format12Hour
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         setTextColor(pal.onScrim)
     }

@@ -157,13 +157,14 @@ internal object PanelHeader {
 /**
  * The header's clock: the lock-screen clock's face at [sp], 12 or 24h as [Clocks.face] sets it.
  * A size that doesn't fit the header's width (112 sp on a phone, a large system font) shrinks
- * to fit instead of being cut off; it measures the text it shows, so "1:05" can stay bigger
- * than "12:58" would.
+ * to fit instead of being cut off. It fits the widest time the face can show, not the one
+ * showing, so the size and the header's height hold still as the minutes turn over.
  */
 @SuppressLint("ViewConstructor")
 internal class FitClock(context: Context, sp: Float) : TextClock(context) {
     private val full = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
     private val probe = android.text.TextPaint()
+    private var fitting = false
 
     init {
         Clocks.face(this)
@@ -175,19 +176,36 @@ internal class FitClock(context: Context, sp: Float) : TextClock(context) {
         setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
     }
 
+    /** The face's widest time: a two-digit hour in either format, in the locale's own digits. */
+    private fun widest(): CharSequence {
+        val format = if (is24HourModeEnabled) format24Hour else format12Hour
+        val at = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 22); set(java.util.Calendar.MINUTE, 58) }
+        return DateFormat.format(format ?: "H:mm", at)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         var size = full
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val room = MeasureSpec.getSize(widthMeasureSpec) - totalPaddingLeft - totalPaddingRight
+            val sample = widest()
             probe.set(paint)
             probe.textSize = full
-            val wanted = probe.measureText(text, 0, text.length)
+            val wanted = probe.measureText(sample, 0, sample.length)
             // A pixel short of the room: TextView rounds the width up, and a line one pixel too wide is cut.
             if (wanted > room && room > 1) size = full * (room - 1) / wanted
         }
-        // Only a real change: setTextSize asks for another layout pass.
-        if (kotlin.math.abs(textSize - size) > 0.5f) setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        if (kotlin.math.abs(textSize - size) > 0.5f) {
+            // setTextSize asks for a layout, but this is the measure it would ask for: the
+            // super call below lays the text out again at the new size, so no second pass runs.
+            fitting = true
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            fitting = false
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun requestLayout() {
+        if (!fitting) super.requestLayout()
     }
 }
 

@@ -23,6 +23,14 @@ internal object Clocks {
     }
 
     /**
+     * The lock-screen view's date: the full weekday, day and month in the locale's own order and
+     * spelling. The Panel header's Short switches don't reach it; they set up the header (ADR 0057).
+     */
+    fun lockDatePattern(locale: Locale = Locale.getDefault()): String =
+        DateFormat.getBestDateTimePattern(locale, app.chronotif.core.HeaderDate.skeleton(
+            weekday = true, year = false, shortWeekday = false, shortMonth = false))
+
+    /**
      * Sets a clock face: hours and minutes, no AM/PM. Left to System, [TextClock] picks between
      * its two formats itself and follows a change to Android's setting while it shows.
      */
