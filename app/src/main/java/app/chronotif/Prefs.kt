@@ -38,6 +38,12 @@ object Prefs {
     const val LOOK_FROSTED = 0
     /** The edge handle's Bold style. */
     const val LOOK_SOLID = 1
+    /** The edge handle shows no count. */
+    const val COUNT_OFF = 0
+    /** The edge handle shows the New count. */
+    const val COUNT_NEW = 1
+    /** The edge handle shows the New count while anything is New, else the Pending count (ADR 0055). */
+    const val COUNT_ALL = 2
     const val LOCK_OFF = 0
     const val LOCK_WHEN_NEW = 1
     const val LOCK_ALWAYS = 2
@@ -61,6 +67,7 @@ object Prefs {
         keepOldGestures(old)
         keepOldOpacity(old)
         splitCountFromLook()
+        countFromSwitch()
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
         if (!sp.contains(SUPPORT_SINCE)) sp.edit().putLong(SUPPORT_SINCE, System.currentTimeMillis()).apply()
     }
@@ -126,11 +133,21 @@ object Prefs {
 
     /**
      * Before 0.3.5 the count was a third handle style, Subtle with count, saved as 2 in
-     * handle_look. It is now Subtle with Show count on (ADR 0045), so the handle looks the same.
+     * handle_look. It is now Subtle with Count on New (ADR 0045), so the handle looks the same.
      */
     private fun splitCountFromLook() {
         if (sp.getInt("handle_look", LOOK_FROSTED) != 2) return
-        sp.edit().putInt("handle_look", LOOK_FROSTED).putBoolean("handle_count", true).apply()
+        sp.edit().putInt("handle_look", LOOK_FROSTED).putInt("handle_count_mode", COUNT_NEW).apply()
+    }
+
+    /**
+     * Show count was a switch, saved as handle_count; Count is now Off, New or All (ADR 0055). On
+     * becomes New, so the handle looks the same.
+     */
+    private fun countFromSwitch() {
+        if (!sp.contains("handle_count")) return
+        val on = sp.getBoolean("handle_count", false)
+        sp.edit().putInt("handle_count_mode", if (on) COUNT_NEW else COUNT_OFF).remove("handle_count").apply()
     }
 
     /** Wall-clock time up to which the user has seen notifications. */
@@ -589,10 +606,18 @@ object Prefs {
         get() = sp.getInt("handle_look", LOOK_FROSTED)
         set(v) = sp.edit().putInt("handle_look", v).apply()
 
-    /** The edge handle shows the New count, in either style (ADR 0045). */
-    var handleCount: Boolean
-        get() = sp.getBoolean("handle_count", false)
-        set(v) = sp.edit().putBoolean("handle_count", v).apply()
+    /** The count the edge handle shows, in either style: one of the COUNT_ constants (ADR 0045, ADR 0055). */
+    var handleCount: Int
+        get() = sp.getInt("handle_count_mode", COUNT_OFF)
+        set(v) = sp.edit().putInt("handle_count_mode", v).apply()
+
+    /**
+     * The edge handle's colour while anything is Pending and its New colour doesn't apply: one of
+     * the NEW_ constants, [NEW_UNCHANGED] unless picked (ADR 0055).
+     */
+    var handlePendingColour: Int
+        get() = sp.getInt("handle_pending_colour", NEW_UNCHANGED)
+        set(v) = sp.edit().putInt("handle_pending_colour", v).apply()
 
     /** What each Handle gesture does (ADR 0022); unset, a new install's default (ADR 0024). */
     fun handleAction(g: app.chronotif.core.HandleGesture): app.chronotif.core.HandleAction =

@@ -89,21 +89,38 @@ class NewInstallDefaultsTest {
     fun aNewInstallsHandleIsSubtleWithoutTheCount() {
         Prefs.init(context)
         assertEquals(Prefs.LOOK_FROSTED, Prefs.handleLook)
-        assertFalse(Prefs.handleCount)
+        assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
+        assertEquals(Prefs.NEW_UNCHANGED, Prefs.handlePendingColour)
     }
 
     @Test
-    fun subtleWithCountBecomesSubtleWithShowCountOn() {
+    fun subtleWithCountBecomesSubtleCountingNew() {
         // Saved before ADR 0045, when the count was a third style.
         saved.edit().putInt("handle_look", 2).commit()
         Prefs.init(context)
         assertEquals(Prefs.LOOK_FROSTED, Prefs.handleLook)
-        assertTrue(Prefs.handleCount)
+        assertEquals(Prefs.COUNT_NEW, Prefs.handleCount)
         // Bold with count is now possible, and stays as picked.
         Prefs.handleLook = Prefs.LOOK_SOLID
         Prefs.init(context)
         assertEquals(Prefs.LOOK_SOLID, Prefs.handleLook)
-        assertTrue(Prefs.handleCount)
+        assertEquals(Prefs.COUNT_NEW, Prefs.handleCount)
+    }
+
+    @Test
+    fun theShowCountSwitchBecomesCountNewOrOff() {
+        // Saved before ADR 0055, when Show count was a switch.
+        saved.edit().putBoolean("handle_count", true).commit()
+        Prefs.init(context)
+        assertEquals(Prefs.COUNT_NEW, Prefs.handleCount)
+        assertFalse("The switch's value is gone once carried over", saved.contains("handle_count"))
+        Prefs.handleCount = Prefs.COUNT_ALL
+        Prefs.init(context)
+        assertEquals("A later start keeps what was picked", Prefs.COUNT_ALL, Prefs.handleCount)
+
+        saved.edit().clear().putBoolean("handle_count", false).commit()
+        Prefs.init(context)
+        assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
     }
 
     @Test
@@ -111,7 +128,7 @@ class NewInstallDefaultsTest {
         saved.edit().putInt("handle_look", Prefs.LOOK_SOLID).commit()
         Prefs.init(context)
         assertEquals(Prefs.LOOK_SOLID, Prefs.handleLook)
-        assertFalse(Prefs.handleCount)
+        assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
     }
 
     @Test

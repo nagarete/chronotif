@@ -156,7 +156,7 @@ The entry gesture apps and launchers bind to: a shortcut on a long press of the 
 _Avoid_: panel shortcut, trampoline
 
 **Edge handle**:
-A small handle on the side of the screen, in a shape, style and opacity the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
+A small handle on the side of the screen, in a shape, style and opacity the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New, and in the Pending colour, if one is picked, while anything is Pending.
 _Avoid_: Edge bar, sidebar, handle strip
 
 **Handle style**:
@@ -164,8 +164,16 @@ How heavily the edge handle is drawn: Subtle or Bold. The thin line has neither 
 _Avoid_: Fill, width, look
 
 **Handle count**:
-The number of New notifications drawn on the edge handle when *Show count* is on, in either Handle style. It is always the New count, never Earlier (ADR 0045).
-_Avoid_: Badge, With count
+The number drawn on the edge handle, in either Handle style, as *Count* sets it: Off, New (the New count) or All (the New count while anything is New, else the Pending count) (ADR 0045, ADR 0055).
+_Avoid_: Badge, With count, Show count
+
+**Pending**:
+Notifications that wait to be cleared: every card in Priority, New or Earlier, Quiet apps' included, one per notification. Not Pinned cards, Running work, Media players or calls. Checking doesn't end it; clearing does (ADR 0055).
+_Avoid_: Unread, uncleared, Earlier (only part of it)
+
+**Pending colour**:
+The colour the edge handle takes while anything is Pending and its New colour doesn't apply. Don't change unless picked (ADR 0055).
+_Avoid_: Earlier colour
 
 **Handle gesture**:
 One of the ways to touch the edge handle that the user can give an action: tap, double-tap, hold, swipe down, swipe up or swipe inward.
