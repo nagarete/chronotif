@@ -10,7 +10,7 @@ Drive the debug build (`app.chronotif.debug`) on the AVD `chronotif36` (Pixel 7,
 Two tools split the work:
 
 - **agent-device**, the command T3's `device_open` returns, does every UI action: launch, tap, text, Back, Home, snapshot, screenshot. The user watches it in the Device panel.
-- **`scripts/emu.sh`** does what agent-device can't: boot, unlock, install, permissions, posting notifications, logs, teardown. It targets only the instance its own worktree booted and never touches a physical device. The user's own phone may be on adb over Wi-Fi: any adb you type by hand takes `-s <serial>` from `emu.sh serial`.
+- **`scripts/emu.sh`** does what agent-device can't: boot, unlock, install, permissions, posting notifications, logs, teardown. It targets only the instance its own worktree booted, or the shared instance named by `EMU_SERIAL`, and never touches a physical device. The user's own phone may be on adb over Wi-Fi: any adb you type by hand takes `-s <serial>` from `emu.sh serial`.
 
 ## Launch
 
@@ -22,7 +22,19 @@ Every step below writes `emu.sh` for `.claude/skills/verify-chronotif/scripts/em
 2. `emu.sh serial` prints the instance's serial, such as `emulator-5556`. Load the device tools with ToolSearch `select:mcp__t3-code__device_list,mcp__t3-code__device_open,mcp__t3-code__device_screenshot,mcp__t3-code__device_close`. Call `device_list`, then `device_open` with `hostId: "local"` and `deviceId` set to that serial. Keep the returned agent-device path; below it is written `$AD`. It carries `--serial`, so it drives this instance only. A booted instance is listed by its serial, never as `chronotif36`: `device_open` with the AVD name fails while instances run, and on a cold AVD it would boot a writable instance outside `emu.sh`. Always boot with `emu.sh boot`.
 3. `emu.sh unlock`. Wakes the screen, keeps it on (`svc power stayon true`) and enters the AVD's PIN `1234`, retrying while the keyguard is slow to leave just after boot. Ends on `unlocked: emulator-5556`. Until the PIN is entered the user is `RUNNING_LOCKED` and agent-device can't launch any app.
 4. `emu.sh install`. Builds `assembleDebug` in this worktree (needs `JAVA_HOME=/tmp/chronotif-jdk`; `ANDROID_HOME` defaults to `~/.local/opt/android-sdk`), installs it, then runs `emu.sh prepare`: grants Display over other apps, reconnects the notification listener, and pauses the other panels on the AVD (stable `app.chronotif`, `dev.chrono.shade`) so their edge handles and lock views stay out of the way. Pass `--no-build` to install the APK already in `app/build/outputs/apk/debug/`.
-5. `$AD open app.chronotif.debug --foreground`. Ready when the snapshot shows the Settings page with `"Search settings"` and the switch `"Chronotif is on, …" [checked]`.
+5. `$AD open app.chronotif.debug`. Ready when the snapshot shows the Settings page with `"Search settings"` and the switch `"Chronotif is on, …" [checked]`.
+
+## When an orchestrator assigned you an emulator
+
+When an orchestrating thread runs several items at once, it boots one or two instances itself and hands them out with `~/.agents/skills/orchestrate/scripts/slot` (written `slot` below). Without an orchestrator, use the per-worktree flow above.
+
+1. Skip `emu.sh boot`. `export EMU_SERIAL=$(slot take)` waits for a free instance and prints its serial, such as `emulator-5554`. With `EMU_SERIAL` set, every `emu.sh` command targets that instance, and refuses unless it is an online `chronotif36` emulator.
+2. `device_open` with that serial, then `emu.sh unlock` and `emu.sh install` as in Launch. Wrap every Gradle build in `slot build`: `slot build ./gradlew -q assembleDebug`, then `emu.sh install --no-build`.
+3. The instance keeps what the previous thread left, because it is read-only only per boot. The first `install` or `prepare` from this worktree resets it: it clears the debug app's data (the install stays, so the app opens on Settings with every permission allowed), removes Shell's cards, turns Do Not Disturb off and puts back the device settings in `emu.sh`'s `DEFAULTS` list, such as `font_scale`, rotation, `lock_screen_allow_private_notifications` and the accessibility service. Later installs from the same worktree keep your changes; `emu.sh doctor` names the worktree that prepared the instance last.
+4. Drive and collect evidence as below.
+5. When the screenshots are taken: `emu.sh reset`, then `slot give $EMU_SERIAL`, then `device_close` with `shutdown: false`. `reset` undoes only what is in `DEFAULTS`, plus the app's data and appops. Set back by hand anything else you changed outside the app (a wallpaper, a file in `/sdcard`, another app's state), and add a row to `DEFAULTS` when a recipe starts changing another setting.
+
+`emu.sh cleanup` and `boot` refuse a shared instance: the orchestrator owns it and shuts it down. If it is down or misbehaving, `slot give` it and tell the orchestrator instead of rebooting it.
 
 **How many at once.** An instance holds about 4.5 GB of RAM once the app runs (the AVD's 2 GB plus the emulator), takes about two cores while booting and under a tenth of a core idle. On this machine (32 GB, 12 cores, about 14 GB used by the desktop) that makes three instances at once the practical limit, and two while a model server runs (an estimate: the model server's own RAM use was not measured beside them). `boot`'s 5 GB free-RAM check enforces it either way (override with `MIN_FREE_MB`).
 
@@ -62,7 +74,7 @@ Proof drives the real user path: the button, the handle, the tile. `am start` on
 
 ## Cleanup
 
-`emu.sh cleanup` shuts down this worktree's instance and nothing else; other worktrees' instances keep running. Because the instance is read-only, the posted notifications, the install, the paused panels and `stayon` all go with it. Then `device_close` with `shutdown: false`. The evidence directory stays; check `ls "$DIR"` after cleanup. Run cleanup after a failed attempt too, and before the thread ends: a running instance holds 4.5 GB.
+On a shared instance, see "When an orchestrator assigned you an emulator" instead. `emu.sh cleanup` shuts down this worktree's instance and nothing else; other worktrees' instances keep running. Because the instance is read-only, the posted notifications, the install, the paused panels and `stayon` all go with it. Then `device_close` with `shutdown: false`. The evidence directory stays; check `ls "$DIR"` after cleanup. Run cleanup after a failed attempt too, and before the thread ends: a running instance holds 4.5 GB.
 
 `emu.sh instances` lists every running instance with its worktree, marks one whose worktree was deleted `(worktree gone)`, and shows emulators `emu.sh` didn't start. `emu.sh cleanup --gone` shuts down only the instances of deleted worktrees.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Verification helper for Chronotif on the chronotif36 emulator, one instance per worktree.
+# With EMU_SERIAL=emulator-NNNN it drives instead a shared instance an orchestrator booted.
 # Every adb call goes through `adb -s $SERIAL`: the user's own phone may be on adb over Wi-Fi.
 # UI actions (taps, text, screenshots) are NOT done here; they go through the agent-device
 # command that T3's device_open returns. This script covers what agent-device can't:
@@ -24,6 +25,28 @@ STATE=$STATE_ROOT/$(basename "$REPO")-$(printf %s "$REPO" | sha1sum | cut -c1-8)
 PORT_LOCK=$STATE_ROOT/ports.lock
 # A booted instance holds about 4.5 GB of RAM once the app is installed and running (hw.ramSize 2G).
 MIN_FREE_MB=${MIN_FREE_MB:-5000}
+# A shared instance an orchestrator booted and handed out with `slot take`. Set, it is the target of
+# every command; this worktree never boots or shuts it down.
+EMU_SERIAL=${EMU_SERIAL:-}
+# On the shared instance: which worktree last ran install or prepare there. It lives on the device,
+# so every worktree reads the same answer and it goes with the instance at shutdown.
+HOLDER=/data/local/tmp/chronotif-verify-holder
+# Device settings recipes change, as `setting namespace key value`, with the values a fresh boot of
+# the AVD has. `reset` puts them back so the next thread on a shared instance starts from the same
+# state. "null" deletes the key. Add a row when a recipe starts changing another setting.
+DEFAULTS=(
+  "secure lock_screen_allow_private_notifications 0"
+  "secure lock_screen_show_notifications 1"
+  "secure enabled_accessibility_services app.chronotif.debug/app.chronotif.StatusBarSwipe"
+  "secure accessibility_enabled 0"
+  "secure ui_night_mode 2"
+  "system font_scale 1.0"
+  "system accelerometer_rotation 1"
+  "system user_rotation 0"
+  "global window_animation_scale 1.0"
+  "global transition_animation_scale 1.0"
+  "global animator_duration_scale null"
+)
 mkdir -p "$STATE"
 printf '%s\n' "$REPO" >"$STATE/worktree"
 
@@ -39,15 +62,32 @@ our_pid() {
   tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "-avd $AVD .*-port $port " && echo "$pid"
 }
 
-# The serial of this worktree's instance: emulator-<its port>, once adb sees it online. Never looks
-# at any other emulator, and never falls back to a physical device.
-serial() {
+# This worktree's instance: emulator-<its port>, once adb sees it online.
+own_serial() {
   local s
   our_pid >/dev/null || return 1
   s=emulator-$(cat "$STATE/port")
   [[ $(adb -s "$s" get-state 2>/dev/null </dev/null) == device ]] && echo "$s"
 }
-need_serial() { SERIAL=$(serial) || die "this worktree has no running $AVD instance; run: emu.sh boot"; }
+
+# The instance every command targets: EMU_SERIAL when set, else this worktree's own. EMU_SERIAL
+# must name an online emulator running $AVD; `emu avd name` answers only for an emulator's
+# console, so a physical device or another AVD never passes.
+serial() {
+  [[ -n $EMU_SERIAL ]] || { own_serial; return; }
+  [[ $EMU_SERIAL =~ ^emulator-[0-9]+$ ]] || { echo "emu.sh: EMU_SERIAL=$EMU_SERIAL is not an emulator serial" >&2; return 1; }
+  [[ $(adb -s "$EMU_SERIAL" get-state 2>/dev/null </dev/null) == device ]] \
+    || { echo "emu.sh: $EMU_SERIAL is not online; tell the orchestrator" >&2; return 1; }
+  local avd; avd=$(adb -s "$EMU_SERIAL" emu avd name 2>/dev/null </dev/null | head -n1 | tr -d '\r')
+  [[ $avd == "$AVD" ]] || { echo "emu.sh: $EMU_SERIAL runs AVD '${avd:-?}', not $AVD" >&2; return 1; }
+  echo "$EMU_SERIAL"
+}
+need_serial() {
+  if [[ -n $EMU_SERIAL ]]; then SERIAL=$(serial) || exit 1
+  else SERIAL=$(serial) || die "this worktree has no running $AVD instance; run: emu.sh boot"; fi
+}
+# True when EMU_SERIAL names an instance some other worktree booted.
+shared() { [[ -n $EMU_SERIAL && $EMU_SERIAL != "$(own_serial 2>/dev/null)" ]]; }
 # -n: adb shell must not read this script's stdin (it would eat a `while read` loop's input).
 sh_() { adb -s "$SERIAL" shell -n "$@"; }
 # Quote one argument for the device's shell, apostrophes included.
@@ -74,8 +114,9 @@ port_taken() {
 
 cmd_boot() {
   local pid
+  shared && die "EMU_SERIAL=$EMU_SERIAL is a shared instance the orchestrator booted; don't boot one, use it as it is"
   if pid=$(our_pid); then
-    if SERIAL=$(serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
+    if SERIAL=$(own_serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
       echo "already running: $SERIAL (pid $pid, this worktree's instance)"; return
     fi
   else
@@ -107,7 +148,7 @@ cmd_boot() {
     kill -0 "$pid" 2>/dev/null || die "emulator exited at start; see $STATE/emulator.log"
   fi
   for _ in $(seq 1 90); do
-    if SERIAL=$(serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
+    if SERIAL=$(own_serial) && [[ $(sh_ getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
       echo "booted: $SERIAL (pid $pid, worktree $REPO)"; return
     fi
     our_pid >/dev/null || die "emulator exited while booting; see $STATE/emulator.log"
@@ -137,7 +178,8 @@ keyguard_showing() { [[ $(sh_ dumpsys window) == *isKeyguardShowing=true* ]]; }
 
 cmd_unlock() {
   need_serial
-  # Keep the screen on for the whole run; the setting goes with the read-only instance.
+  # Keep the screen on for the whole run; the setting goes with the read-only instance, and on a
+  # shared instance stays on for the next thread, which wants it too.
   sh_ svc power stayon true
   sh_ input keyevent KEYCODE_WAKEUP
   sleep 1
@@ -169,6 +211,12 @@ cmd_install() {
 
 cmd_prepare() {
   need_serial
+  # A shared instance keeps what the previous thread left: its app data, settings and posted
+  # cards. Start this worktree from a known state once; later installs keep its own changes.
+  if shared && [[ $(sh_ cat "$HOLDER" 2>/dev/null | tr -d '\r') != "$REPO" ]]; then
+    reset_device
+    sh_ "echo $(q "$REPO") > $HOLDER"
+  fi
   # Display over other apps: needed for the edge handle and the overlay Panel. Granted before the
   # listener connects, because the listener only places the edge handle when it connects.
   sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow
@@ -189,8 +237,18 @@ cmd_prepare() {
 
 cmd_doctor() {
   local ok=1 s pkg
-  if ! SERIAL=$(serial); then echo "FAIL this worktree has no running $AVD instance; run: emu.sh boot"; exit 1; fi
-  echo "ok   emulator $SERIAL ($AVD, pid $(our_pid), this worktree's instance)"
+  if [[ -n $EMU_SERIAL ]]; then
+    SERIAL=$(serial) || { echo "FAIL EMU_SERIAL=$EMU_SERIAL is not a usable $AVD instance"; exit 1; }
+    if shared; then
+      echo "ok   emulator $SERIAL ($AVD, shared instance from EMU_SERIAL)"
+      echo "info last prepared by $(sh_ cat "$HOLDER" 2>/dev/null | tr -d '\r' || echo nobody)"
+    else
+      echo "ok   emulator $SERIAL ($AVD, pid $(our_pid), this worktree's instance)"
+    fi
+  else
+    if ! SERIAL=$(serial); then echo "FAIL this worktree has no running $AVD instance; run: emu.sh boot"; exit 1; fi
+    echo "ok   emulator $SERIAL ($AVD, pid $(our_pid), this worktree's instance)"
+  fi
   echo "info worktree $REPO"
   [[ $(sh_ getprop sys.boot_completed | tr -d '\r') == 1 ]] && echo "ok   boot completed" || { echo "FAIL not booted"; ok=0; }
   pkg=$(sh_ dumpsys package "$PKG" || true)
@@ -243,6 +301,34 @@ cmd_evidence() {
   mkdir -p "$dir"; echo "$dir"
 }
 
+# Put the instance back in the state a thread starts from: the debug app's data cleared (its install
+# stays), Shell's cards gone, Do Not Disturb off, the DEFAULTS settings back, the shade closed and
+# the launcher in front. The stable app and other panels stay paused until `prepare` runs.
+reset_device() {
+  local row ns key val
+  sh_ pm clear "$PKG" >/dev/null 2>&1 || true
+  # Force-stopping Shell cancels every card `post` and `chat` made.
+  sh_ am force-stop com.android.shell
+  sh_ cmd notification set_dnd off
+  for row in "${DEFAULTS[@]}"; do
+    read -r ns key val <<<"$row"
+    if [[ $val == null ]]; then sh_ settings delete "$ns" "$key" >/dev/null
+    else sh_ settings put "$ns" "$key" "$(q "$val")"; fi
+  done
+  sh_ appops set "$PKG" MANAGE_EXTERNAL_STORAGE default
+  sh_ cmd statusbar collapse
+  sh_ input keyevent KEYCODE_HOME
+}
+
+# reset: undo what this thread did to a shared instance, before `slot give`. Run `prepare` (or
+# `install`) after it to use the instance again.
+cmd_reset() {
+  need_serial
+  reset_device
+  sh_ rm -f "$HOLDER"
+  echo "reset $SERIAL: $PKG data cleared, Shell cards gone, settings back to the AVD's"
+}
+
 # Shut down one instance emu.sh booted: adb's emu kill, then the pid if it hangs on.
 shutdown_instance() {
   local dir=$1 pid s
@@ -259,6 +345,8 @@ shutdown_instance() {
 # installs, permissions and paused panels vanish with the instance.
 # cleanup --gone: shut down instead the instances whose worktree was deleted while they ran.
 cmd_cleanup() {
+  # The orchestrator owns shared instances and shuts them down itself.
+  shared && die "EMU_SERIAL=$EMU_SERIAL is a shared instance this worktree didn't boot; give it back with: slot give $EMU_SERIAL"
   if [[ ${1:-} == --gone ]]; then
     local dir n=0
     for dir in "$STATE_ROOT"/*/; do
@@ -275,7 +363,7 @@ cmd_cleanup() {
 }
 
 case ${1:-} in
-  boot|unlock|install|prepare|doctor|post|chat|logs|evidence|instances|cleanup) c=$1; shift; "cmd_$c" "$@" ;;
+  boot|unlock|install|prepare|reset|doctor|post|chat|logs|evidence|instances|cleanup) c=$1; shift; "cmd_$c" "$@" ;;
   serial) serial ;;
-  *) sed -n '2,6p' "$0"; echo "usage: emu.sh boot|unlock|install [--no-build]|prepare|doctor|post|chat|logs [N]|evidence NAME|serial|instances|cleanup [--gone]"; exit 2 ;;
+  *) sed -n '2,7p' "$0"; echo "usage: [EMU_SERIAL=emulator-NNNN] emu.sh boot|unlock|install [--no-build]|prepare|reset|doctor|post|chat|logs [N]|evidence NAME|serial|instances|cleanup [--gone]"; exit 2 ;;
 esac
