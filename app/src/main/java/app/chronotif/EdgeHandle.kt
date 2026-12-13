@@ -83,6 +83,14 @@ class EdgeHandle(service: Context) {
         v.pendingCount = c.pending
     }
 
+    /** Says beside the handle what an action couldn't do (ADR 0056). */
+    private val note = HandleNote(ctx, wm)
+    private val showNote = HandleActions.Note { icon, text, onTap ->
+        // A note from a gesture made before the handle hid (Play/pause's look-again, the torch) has nowhere to show.
+        if (view == null) return@Note
+        note.show(icon, text, onTap, Prefs.handleRight, params.x, params.width, params.y + params.height / 2)
+    }
+
     /** Lays the handle out again for a rotation or another screen size, once [ctx] has the new configuration. */
     private val onConfig = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) = update()
@@ -178,7 +186,7 @@ class EdgeHandle(service: Context) {
 
     fun show() {
         if (view == null) {
-            val v = HandleView(ctx, ::drag, ::drop, ::stepAside)
+            val v = HandleView(ctx, ::drag, ::drop, ::stepAside, showNote)
             v.setOnApplyWindowInsetsListener { _, insets ->
                 val hidden = !insets.isVisible(WindowInsets.Type.statusBars())
                 if (hidden != barHidden) {
@@ -219,6 +227,8 @@ class EdgeHandle(service: Context) {
     }
 
     fun hide() {
+        note.dismiss()
+        HandleActions.handleHidden()
         view?.removeCallbacks(back)
         asideForShot = false
         NotifStore.removeListener(onChange)
@@ -292,6 +302,8 @@ class EdgeHandle(service: Context) {
         private val onDrop: (Float, Float) -> Unit,
         /** Hides the handle while an action runs that shouldn't show it, such as Screenshot. */
         private val onAside: (() -> Unit) -> Unit = { it() },
+        /** Shows what an action couldn't do beside the handle. */
+        private val onNote: HandleActions.Note = HandleActions.Note { _, _, _ -> },
         /** Only drawn, for settings: no touches, no Back-gesture exclusion. */
         private val preview: Boolean = false,
     ) : View(context) {
@@ -656,7 +668,7 @@ class EdgeHandle(service: Context) {
         private fun fire(g: HandleGesture, buzzed: Boolean = false) {
             if (Prefs.handleAction(g) == HandleAction.NONE) return
             if (!buzzed) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            HandleActions.run(context, g, onAside)
+            HandleActions.run(context, g, onNote, onAside)
         }
     }
 }
