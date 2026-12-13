@@ -2252,6 +2252,39 @@ class NotificationBehaviorTest {
         assertNotEquals("Cards on screen for a moment", before, Prefs.lastCheck)
     }
 
+    // --- Card size ---
+
+    /** The text size of the first card's title in a newly built Panel. */
+    private fun panelTitleSize(): Float {
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            val card = views(controller.get().window.decorView).filterIsInstance<app.chronotif.ui.CardView>().first()
+            return views(card).filterIsInstance<TextView>().first { it.text.toString() == "Maya Chen" }.textSize
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun lockTitleSize(): Float = withLockView { a ->
+        val card = views(a.window.decorView).filterIsInstance<app.chronotif.ui.CardView>().first()
+        views(card).filterIsInstance<TextView>().maxOf { it.textSize }
+    }
+
+    @Test
+    fun cardSizeScalesThePanelsCardsButNotTheLockScreenView() {
+        plain("Maya Chen", System.currentTimeMillis(), 1, "example.chat")
+        val sp15 = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 15f, context.resources.displayMetrics)
+        assertEquals("The default is the size from before", sp15, panelTitleSize(), 0.5f)
+        val lockBefore = lockTitleSize()
+        Prefs.cardSize = 150
+        assertEquals(sp15 * 1.5f, panelTitleSize(), 1f)
+        Prefs.cardSize = 80
+        assertEquals(sp15 * 0.8f, panelTitleSize(), 1f)
+        Prefs.cardSize = 150
+        assertEquals("The lock-screen view keeps its size", lockBefore, lockTitleSize(), 0.01f)
+    }
+
     // --- Panel header ---
 
     /** Runs [block] with the header's clock-and-date block, the start of its row; the gear is at the end. */

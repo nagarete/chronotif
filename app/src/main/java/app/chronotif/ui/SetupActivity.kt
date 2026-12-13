@@ -989,6 +989,11 @@ class SetupActivity : Activity() {
             toggle(R.string.stack_chats, R.string.stack_chats_desc, { Prefs.stackChats }) {
                 Prefs.stackChats = it
             }
+            slider(R.string.card_size, (CardScale.MAX - CardScale.MIN) / CardScale.STEP,
+                (Prefs.cardSize - CardScale.MIN) / CardScale.STEP,
+                label = { getString(R.string.card_size, CardScale.MIN + it * CardScale.STEP) }) {
+                Prefs.cardSize = CardScale.MIN + it * CardScale.STEP
+            }
             segmented(R.string.animation_speed,
                 listOf(getString(R.string.animation_quick), getString(R.string.animation_normal), getString(R.string.animation_relaxed)),
                 Prefs.animationSpeed, note = getString(R.string.animation_speed_desc)) {
@@ -2361,6 +2366,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.card_size -> getString(R.string.card_size, Prefs.cardSize)
                                 else -> getString(title)
                             }
                             val desc = when (title) {

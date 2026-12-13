@@ -8,6 +8,10 @@ Chronotif separates notifications that arrived since the last check from those a
 Chronotif's notification screen, opened on demand on top of whatever is in use. Wherever Android allows, what's underneath keeps running, as it does under the system shade.
 _Avoid_: Shade (the system's), drawer
 
+**Card size**:
+How big the Panel's notification list is drawn, 80% to 150% of its usual size, set in *Settings → Panel → General* (ADR 0065). Text, icons and spacing scale together; the header and the lock-screen view don't.
+_Avoid_: Zoom, card scale, text size
+
 **Animation speed**:
 How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches motion that plays on its own, such as the Panel sliding in, never motion that follows a finger. Android's animation scale applies on top.
 _Avoid_: Animation scale (Android's), transition speed

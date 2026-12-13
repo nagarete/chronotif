@@ -435,6 +435,11 @@ object Prefs {
      * How long Chronotif's own animations take: one of the ANIMATION_ constants. Android's
      * animation scale applies on top, so Remove animations still turns them off.
      */
+    /** The Panel's notification cards, in percent of their usual size (ADR 0065). */
+    var cardSize: Int
+        get() = sp.getInt("card_size", app.chronotif.ui.CardScale.DEFAULT).coerceIn(app.chronotif.ui.CardScale.MIN, app.chronotif.ui.CardScale.MAX)
+        set(v) = sp.edit().putInt("card_size", v.coerceIn(app.chronotif.ui.CardScale.MIN, app.chronotif.ui.CardScale.MAX)).apply()
+
     var animationSpeed: Int
         get() = sp.getInt("animation_speed", ANIMATION_QUICK)
         set(v) = sp.edit().putInt("animation_speed", v).apply()

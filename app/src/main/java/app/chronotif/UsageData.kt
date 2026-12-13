@@ -410,6 +410,7 @@ object UsageData {
         "set_custom_actions" to CustomActions.count(app),
         "set_qr_tile" to Prefs.qrTileAdded,
         "has_google_lens" to GoogleLens.installed(app),
+        "set_card_size" to Prefs.cardSize,
         "set_header_clock" to Prefs.headerClock,
         "set_header_clock_size" to Prefs.headerClockSize,
         "set_header_date" to Prefs.headerDate,

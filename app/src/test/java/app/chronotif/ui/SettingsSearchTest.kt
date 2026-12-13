@@ -93,6 +93,13 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_weekday)))
     }
 
+    @Test fun `card size is found by words its name doesn't say`() {
+        Prefs.cardSize = 120
+        val o = open()
+        o.field.setText("bigger notifications")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.card_size, 120)))
+    }
+
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")

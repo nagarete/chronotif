@@ -340,6 +340,9 @@
     <string name="settings_keywords_header_date">day month hide room space</string>
     <string name="settings_keywords_stack_chats">stack stacking group grouping fold chats conversations messages sms</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
+    <string name="card_size">Card size: %1$d%%</string>
+    <string name="card_size_desc">How big the panel\'s notifications are: their text, icons and spacing. Your phone\'s font size applies on top.</string>
+    <string name="settings_keywords_card_size">notification bigger smaller larger zoom scale text font</string>
     <string name="animation_speed">Animation speed</string>
     <string name="animation_speed_desc">How quickly the panel, Search and Settings move. Android\'s animation scale in Developer options applies on top.</string>
     <string name="animation_quick">Quick</string>
