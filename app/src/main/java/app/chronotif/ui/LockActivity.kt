@@ -36,7 +36,10 @@ import app.chronotif.BuildConfig
 import app.chronotif.CardSource
 import app.chronotif.Entry
 import app.chronotif.FingerprintSensor
+import app.chronotif.LockLook
+import app.chronotif.LockPicture
 import app.chronotif.LockSession
+import app.chronotif.LockSetups
 import app.chronotif.Prefs
 import app.chronotif.Tutorial
 import app.chronotif.TutorialSource
@@ -54,7 +57,9 @@ import kotlin.math.abs
  * clock or the date to unlock into the alarms or the calendar; back
  * folds the list back into the Pile, then reveals the system lock screen. Pulling down opens Search. Left alone, the display sleeps after the keyguard's short timeout, with
  * Chronotif still showing (see [useKeyguardTimeout]). Double-tapping empty space turns the screen
- * black and lets Android put the display to sleep (ADR 0014, see [sleep]).
+ * black and lets Android put the display to sleep (ADR 0014, see [sleep]). Holding empty space or
+ * the clock opens the Lock setups switcher, and the setup in use decides the clock's look, the
+ * shortcuts and whether its own picture covers the wallpaper (ADR 0063, ADR 0064).
  */
 class LockActivity : Activity(), NotifList.Host {
 
@@ -102,20 +107,15 @@ class LockActivity : Activity(), NotifList.Host {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
+        val look = LockLook.inUse()
         val date = TextClock(this).apply {
             format12Hour = Clocks.lockDatePattern()
             format24Hour = format12Hour
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(pal.onScrim)
-            setShadowLayer(dp(6).toFloat(), 0f, 0f, 0x40000000)
         }
         val clock = TextClock(this).apply {
             Clocks.face(this)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, Prefs.lockClockSize.toFloat())
-            setTextColor(pal.onScrim)
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false)
             includeFontPadding = false
-            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
         }
         // The clock stays put over the list, where Clock position rests it; the list scrolls up under it (see LockPile).
         val clockBox = LinearLayout(this).apply {
@@ -124,8 +124,9 @@ class LockActivity : Activity(), NotifList.Host {
             addView(date, Ui.lp(-2))
             addView(clock, Ui.lp(-2))
         }
-        // The Tutorial's stand-in keeps the whole Clock face: one of its steps taps the clock or the date.
-        showClockFace(clockBox, date, clock, showDate = practice || Prefs.lockShowDate, showTime = practice || Prefs.lockShowTime)
+        this.date = date
+        this.clock = clock
+        drawClockFace(clockBox, look)
         // As in the Panel header: the clock opens the alarms and the date the calendar, after the unlock.
         with(PanelHeader) {
             clock.tapTarget(this@LockActivity, R.string.header_open_alarms) { alarmsIntents(this@LockActivity) }
@@ -188,6 +189,13 @@ class LockActivity : Activity(), NotifList.Host {
         column.addView(bar, Ui.lp(-1))
         this.hint = hint
         column.setOnClickListener { tapped() }
+        // The Lock setup's own picture over the phone's wallpaper (ADR 0064).
+        picture = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+        }
+        root.addView(picture, FrameLayout.LayoutParams(-1, -1))
+        showPicture(look)
         // Blurred artwork in place of the wallpaper while a Media player shows (see LockPile).
         val backdrop = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -211,7 +219,7 @@ class LockActivity : Activity(), NotifList.Host {
         }
 
         list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real)
-        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop, Prefs.lockClockPosition) { openPile() }
+        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop, look.position) { openPile() }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -298,15 +306,97 @@ class LockActivity : Activity(), NotifList.Host {
         super.onStop()
         if (practice) Tutorial.shown(Tutorial.Surface.LOCK, false)
         shortcuts.stop()
+        // Back in memory for the next wake if a shortage let it go meanwhile.
+        LockPicture.warm(this)
         app.chronotif.UsageData.flush()
         if (!isFinishing && !unlocking) finish()
     }
 
     override fun onDestroy() {
         main.removeCallbacks(tapUnlocks)
+        main.removeCallbacks(held)
         unregisterReceiver(receiver)
         super.onDestroy()
     }
+
+    // --- Lock setups (ADR 0063) ---
+
+    private lateinit var date: TextClock
+    private lateinit var clock: TextClock
+    private lateinit var picture: ImageView
+
+    /** The Clock face as [look] has it. The Tutorial's stand-in keeps the whole face: one of its steps taps the clock or the date. */
+    private fun drawClockFace(box: LinearLayout, look: LockLook) {
+        showClockFace(box, date, clock, showDate = practice || look.showDate, showTime = practice || look.showTime)
+        styleClockFace(box, date, clock, look)
+    }
+
+    /**
+     * The setup's own picture, or the phone's wallpaper showing through. Decoded already on most
+     * wakes, so it's there in the first frame; otherwise it fades in once decoded off the main thread.
+     */
+    private fun showPicture(look: LockLook) {
+        if (!look.picture) {
+            picture.setImageDrawable(null)
+            picture.visibility = View.GONE
+            return
+        }
+        val ready = LockPicture.ready(look.id)
+        if (ready != null) {
+            picture.setImageBitmap(ready)
+            picture.alpha = 1f
+            picture.visibility = View.VISIBLE
+            return
+        }
+        LockPicture.load(this, look.id) { b ->
+            if (isDestroyed || Prefs.lockSetup != look.id || !Prefs.lockPicture) return@load
+            picture.setImageBitmap(b)
+            picture.visibility = if (b != null) View.VISIBLE else View.GONE
+            picture.alpha = 0f
+            picture.animate().alpha(1f).setDuration(Motion.ms(150)).start()
+        }
+    }
+
+    /** Draws the setup now in use, after the switcher picked one. */
+    private fun applySetup() {
+        val look = LockLook.inUse()
+        drawClockFace(clockBox as LinearLayout, look)
+        pile.clockPosition = look.position
+        showPicture(look)
+        shortcuts.stop()
+        shortcuts.start()
+    }
+
+    private val switcher = object : LockSetupSwitcher.Actions {
+        override fun use(id: Int) {
+            LockSetups.use(id)
+            applySetup()
+        }
+
+        override fun add() {
+            val from = LockLook.inUse()
+            val added = LockSetups.add() ?: return
+            // A copy looks the same until it's changed, its picture included.
+            if (from.picture) LockPicture.copy(this@LockActivity, from.id, added.id)
+            customise(added.id)
+        }
+
+        override fun customise(id: Int) {
+            if (id != LockSetups.current) use(id)
+            unlock { LockSetups.openSettings(this@LockActivity) }
+        }
+    }
+
+    /** A hold on empty space or the clock opens the switcher; the rest of that touch then does nothing. */
+    private val held = Runnable {
+        holding = true
+        holdCancelled = false
+        root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        LockSetupSwitcher.show(root, switcher)
+    }
+    /** Set once [held] ran, until the touch ends. */
+    private var holding = false
+    private var holdCancelled = false
 
     // --- Host ---
 
@@ -457,9 +547,14 @@ class LockActivity : Activity(), NotifList.Host {
         val y = ev.rawY.toInt()
         val r = android.graphics.Rect()
         fun on(v: View) = v.isShown && v.getGlobalVisibleRect(r) && r.contains(x, y)
-        if (clockBox.alpha > 0f && clockFace.any(::on)) return false
+        if (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }) return false
         val gap = list.spacer
         return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && on(row) } }
+    }
+
+    private fun onView(v: View, ev: MotionEvent): Boolean {
+        val r = android.graphics.Rect()
+        return v.isShown && v.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
     }
 
     /**
@@ -543,6 +638,16 @@ class LockActivity : Activity(), NotifList.Host {
             darkTouch(ev)
             return true
         }
+        if (holding) {
+            // The switcher opened under this finger: it takes the next touch, not this one's end,
+            // and what the finger first pressed lets go without a click.
+            if (!holdCancelled) {
+                holdCancelled = true
+                cancelChildren(ev)
+            }
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) holding = false
+            return true
+        }
         // A Preview or the image viewer scrolls and swipes on its own; swiping up there isn't "unlock".
         val decor = window.decorView as android.view.ViewGroup
         if ((0 until decor.childCount).any { decor.getChildAt(it) is Overlay }) {
@@ -551,7 +656,11 @@ class LockActivity : Activity(), NotifList.Host {
             return super.dispatchTouchEvent(ev)
         }
         val pulling = pull.onTouch(ev) { cancelChildren(ev) }
-        if (pulling) return true
+        if (pulling) {
+            main.removeCallbacks(held)
+            return true
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_CANCEL) main.removeCallbacks(held)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downY = ev.rawY
@@ -568,14 +677,24 @@ class LockActivity : Activity(), NotifList.Host {
                     kotlin.math.hypot(ev.rawX - firstX, ev.rawY - firstY) < doubleTapSlop
                 main.removeCallbacks(tapUnlocks)
                 firstTapAt = 0L
+                // Holding still on empty space or the clock opens the Lock setups switcher.
+                // A held shortcut is used instead, so it doesn't count.
+                val onShortcut = onView(shortcuts.left, ev) || onView(shortcuts.right, ev)
+                if (!practice && !onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
+                    main.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
+                }
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
             }
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(ev)
-                if (abs(ev.rawY - downY) > slop) moved = true
+                if (abs(ev.rawY - downY) > slop || abs(ev.rawX - downX) > slop) {
+                    moved = true
+                    main.removeCallbacks(held)
+                }
             }
             MotionEvent.ACTION_UP -> {
+                main.removeCallbacks(held)
                 val t = tracker
                 t?.addMovement(ev)
                 t?.computeCurrentVelocity(1000)

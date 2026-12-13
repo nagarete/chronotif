@@ -21,6 +21,8 @@ class App : Application() {
         Updater.sync(this)
         Dictionary.sync(this)
         AppShortcuts.publish(this)
+        // The lock-screen view's first wake shows a Lock setup's own picture in its first frame (ADR 0064).
+        LockPicture.warm(this)
         Apps.watchPackages(this)
         config = Configuration(resources.configuration)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -42,7 +44,7 @@ class App : Application() {
     private var config: Configuration? = null
 
     // The panel kept between opens (ADR 0009) goes when memory is short or its look may be stale.
-    // So do decoded pictures when memory is short, and app names and icons when their look may be stale.
+    // So do decoded pictures, the Lock setup's among them, when memory is short, and app names and icons when their look may be stale.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // Hidden activities aren't a shortage, just the settings screen closing.
@@ -50,6 +52,7 @@ class App : Application() {
             Panel.drop()
             Apps.trim()
             Images.trim()
+            LockPicture.drop()
         }
     }
 
