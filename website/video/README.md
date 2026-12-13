@@ -50,6 +50,11 @@ and 6 show real screens rendered with Robolectric, kept in `trailer/shots/`. Eac
 ordering rules as the app (`docs/notification-behavior.md`): newest first, Conversation stacks,
 and App stacks only in Earlier.
 
+The 0.4.0 video also comes in six parts, but filmed rather than drawn: `trailer/release.html?part=N`
+lays out takes recorded on the `chronotif36` emulator under captions. `./release-frames.sh` turns
+the takes into frames and `./release-render.sh` renders `out/chronotif-0.4.0-N-silent.mp4`; see
+`release-0.4.0.md`.
+
 ## Takes in raw/takes (17T Pro, 18 Nov 2026)
 
 Kept locally only. Two takes pass through the real home screen: never use those ranges.
@@ -103,10 +108,11 @@ The site plays smaller copies (720×1280, about 1.5–2.5 MB each) kept in git a
 | `release-0.2.5.mp4` | `out/chronotif-features.mp4` | 12 s | /releases, 0.2.5 |
 | `release-0.2.6.mp4` | `out/chronotif-search.mp4` | 4 s | /releases, 0.2.6 |
 | `release-0.2.7-1.mp4` to `-6.mp4` | `out/chronotif-0.2.7-N-silent.mp4` | 1 s (title card) | /releases, 0.2.7 (one player, a list of parts) |
+| `release-0.4.0-1.mp4` to `-6.mp4` | `out/chronotif-0.4.0-N-silent.mp4` | 1 s (title card) | /releases, 0.4.0 (one player, a list of parts) |
 
 A release's video is named after its version, and its entry in `../src/releases.json` gives the
 music credit shown under it. A release told in parts lists them under `videos` (`release-<version>-<n>.mp4`),
-which the page plays in one player with a list to switch parts; 0.2.7's parts are silent. The release copies carry the same CC0 tracks as `out/`; rebuild
+which the page plays in one player with a list to switch parts; the 0.2.7 and 0.4.0 parts are silent. The release copies carry the same CC0 tracks as `out/`; rebuild
 them whenever a video is re-scored, so the site and its credits never fall behind. After re-rendering a video, rebuild its copy and poster:
 
 ```sh
