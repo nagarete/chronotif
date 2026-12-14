@@ -1556,6 +1556,10 @@ button.d-clear:hover {
   margin-bottom: 0.75rem;
   color: var(--text);
 }
+.footer__note {
+  max-width: 34rem;
+  font-size: 0.8125rem;
+}
 .footer__links {
   display: flex;
   flex-wrap: wrap;

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chronotif: calm, chronological notifications for Android</title>
+    <title>Chronotif: a calmer notification center for Android, inspired by iPhone</title>
     <meta
       name="description"
-      content="Chronotif is a free, open-source Android app that shows what arrived since you last checked under New, and dims what you've already seen under Earlier, still in the order it arrived. No accounts, and your notifications never leave your phone. It sends only anonymous usage data, which you can turn off."
+      content="A free, open-source notification panel and lock screen for Android. Notifications show newest first, with new ones kept apart from the ones you've seen, so you never have to clear everything to feel caught up. Inspired by iOS, built for Android."
     />
     <link rel="canonical" href="https://chronotif.com/" />
     <meta name="theme-color" content="#0b0c0e" />
@@ -19,7 +19,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Chronotif" />
     <meta property="og:url" content="https://chronotif.com/" />
-    <meta property="og:title" content="Chronotif: calm, chronological notifications for Android" />
+    <meta property="og:title" content="Chronotif: a calmer notification center for Android, inspired by iPhone" />
     <meta
       property="og:description"
       content="What's new stays in front. What you've already seen steps back. A free, open-source notification panel and lock-screen view for Android that keeps your notifications on your phone. It sends only anonymous usage data, which you can turn off."
@@ -32,7 +32,7 @@
       content="Chronotif's notification panel on an Android phone: a music player at the top, then Earlier notifications."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Chronotif: calm, chronological notifications for Android" />
+    <meta name="twitter:title" content="Chronotif: a calmer notification center for Android, inspired by iPhone" />
     <meta
       name="twitter:description"
       content="What's new stays in front. What you've already seen steps back. Free, open source, and private by design."
@@ -45,7 +45,13 @@
         "@type": "SoftwareApplication",
         "name": "Chronotif",
         "url": "https://chronotif.com/",
-        "description": "A chronological notification panel and lock-screen view for Android. New notifications stay prominent; ones you've already seen recede, still in the order they arrived.",
+        "description": "A calmer notification center for Android: a notification panel and lock-screen view that show notifications newest first, with what arrived since you last checked under New and what you've already seen under Earlier. Inspired by how the iPhone handles notifications, built with what only Android allows: an edge handle, an offline Search and a lock-screen view with its own clock and shortcuts.",
+        "screenshot": [
+          "https://chronotif.com/screens/panel-800.webp",
+          "https://chronotif.com/screens/lock-800.webp",
+          "https://chronotif.com/screens/panel-earlier-800.webp",
+          "https://chronotif.com/screens/lock-chat-800.webp"
+        ],
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Android 11 or newer",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -89,12 +95,15 @@
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero__copy">
           <p class="label">Open source, for Android</p>
-          <h1 id="hero-title">What’s new stays in front. <em>The rest steps back.</em></h1>
+          <h1 id="hero-title">A calmer notification center <em>for Android.</em></h1>
           <p class="lede">
             Chronotif shows your notifications in the order they arrived. Everything since you last
             checked appears under <strong>New</strong>. What you’ve already seen recedes
             under <strong>Earlier</strong>, still in order and still there when you need it. Apps you
             pick as <strong>Priority</strong> keep their notifications above New until you act on them.
+            The idea came from how the iPhone handles notifications. The rest is built with what only
+            Android allows: an edge handle, an offline Search, and a lock screen with your own clock
+            and shortcuts.
           </p>
           <div class="cta">
             <a class="button button--primary" href="%CHRONOTIF_APK_URL%">
@@ -686,6 +695,43 @@
           </header>
           <div class="faq__list">
             <details>
+              <summary>How do I get iPhone-style notifications on Android?</summary>
+              <p>
+                Install Chronotif, give it notification access, and open its panel with the edge
+                handle or the Quick Settings tile. Notifications show newest first: what arrived since
+                you last checked under <strong>New</strong>, what you’ve already seen under
+                <strong>Earlier</strong>. The optional lock-screen view shows them the same way when
+                the screen turns on. See <a href="#install">Install</a> for the steps.
+              </p>
+            </details>
+            <details>
+              <summary>How do I see notifications I’ve already looked at?</summary>
+              <p>
+                They stay under <strong>Earlier</strong>, newest first, until you clear them or the
+                app removes them. Once the panel has been on screen for a moment, everything in it
+                counts as seen, so nothing has to be cleared for the list to feel caught up.
+              </p>
+            </details>
+            <details>
+              <summary>What can I do about too many notifications?</summary>
+              <p>
+                Give each app a level. <strong>Priority</strong> apps stay above New until you act on
+                them, and <strong>Quiet</strong> apps go straight to Earlier and never count as new.
+                Messages from one chat gather into one stack, and in Earlier an app’s cards that
+                arrived close together fold into one.
+              </p>
+            </details>
+            <details>
+              <summary>Is it an iOS copy?</summary>
+              <p>
+                No. It started from one idea in iOS: notifications split into what’s new since you
+                last looked and what you’ve already seen. Every decision since has been made for
+                Android on its own merits. iOS doesn’t let an app read other apps’ notifications or
+                draw over the screen, so the panel, the lock-screen view, the edge handle and Search
+                couldn’t exist there.
+              </p>
+            </details>
+            <details>
               <summary>Which phones and Android versions does it work on?</summary>
               <p>
                 Android 11 or newer. The setup notes and screenshots come from Xiaomi phones (Poco X3
@@ -828,6 +874,10 @@
             Free software under the
             <a href="https://github.com/nagarete/chronotif/blob/main/LICENSE">GPL-3.0-or-later</a>.
             Made by <a href="https://nagarete.dev">nagarete</a>.
+          </p>
+          <p class="footer__note">
+            iPhone and iOS are trademarks of Apple Inc. Chronotif is not affiliated with or endorsed
+            by Apple.
           </p>
         </div>
         <nav aria-label="Project">
