@@ -242,3 +242,5 @@ and other devices help check how Chronotif behaves across Android versions and
 manufacturers. Include your phone model and Android version when reporting a problem.
 
 Chronotif is licensed under [GPL-3.0-or-later](LICENSE).
+
+iPhone and iOS are trademarks of Apple Inc. Chronotif is not affiliated with or endorsed by Apple.

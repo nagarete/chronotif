@@ -1,0 +1,25 @@
+# Chronotif
+
+> A free, open-source notification panel and lock-screen view for Android 11 or newer. Notifications show newest first: what arrived since the last check under New, what has already been seen under Earlier. The idea came from how the iPhone handles notifications; the rest is built with what only Android allows. No accounts or ads, and notifications never leave the phone.
+
+Chronotif doesn't replace the system notification shade, which Android doesn't allow; it opens alongside it from an edge handle, the status bar or a Quick Settings tile. It isn't on Google Play: install the APK from GitHub Releases or through Obtainium. It sends anonymous usage data, never anything from notifications, and it can be turned off.
+
+What it does:
+
+- Panel: Priority, New and Earlier, each newest first. Chats gather into one Conversation stack; in Earlier, an app's cards that arrived within 30 minutes of its newest fold into one App stack.
+- App levels: Priority apps stay above New until acted on, Quiet apps go straight to Earlier, Excluded apps are left out.
+- Lock-screen view: its own clock, music artwork, corner shortcuts and saved looks, over the system lock screen.
+- Search: apps, contacts, calendar, files, calculations, conversions, timers, word definitions and the web, offline where it can be.
+- Edge handle: a thin handle at the screen edge whose gestures each run a chosen action.
+- Appearance: several styles with blur, dim, card colour and accent.
+
+iPhone and iOS are trademarks of Apple Inc. Chronotif is not affiliated with or endorsed by Apple.
+
+## Links
+
+- [Website and interactive demo](https://chronotif.com/)
+- [Source code and README](https://github.com/nagarete/chronotif)
+- [Download (GitHub Releases)](https://github.com/nagarete/chronotif/releases/latest)
+- [Release notes](https://chronotif.com/releases)
+- [How notifications are ordered](https://github.com/nagarete/chronotif/blob/main/docs/notification-behavior.md)
+- [What usage data is sent](https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md)
