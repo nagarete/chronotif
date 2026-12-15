@@ -4,4 +4,7 @@
     <item name="search_entry" type="id" />
     <!-- A Tab's chip in a settings section's Tab row, holding the Tab's title. -->
     <item name="settings_tab" type="id" />
+    <!-- The colour wheel's own TalkBack actions, for Vividness. -->
+    <item name="colour_more_vivid" type="id" />
+    <item name="colour_less_vivid" type="id" />
 </resources>

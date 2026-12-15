@@ -972,8 +972,10 @@
     <string name="accent_custom_use">Use colour</string>
     <string name="colour_hex">Hex code</string>
     <string name="colour_hex_moved">Shown as %1$s, the nearest shade that reads on cards.</string>
-    <string name="colour_hue">Hue</string>
-    <string name="colour_vividness">Vividness</string>
+    <string name="colour_wheel">Colour wheel</string>
+    <string name="colour_wheel_state">Hue %1$d°, Vividness %2$d%%</string>
+    <string name="colour_more_vivid">More vivid</string>
+    <string name="colour_less_vivid">Less vivid</string>
     <string name="colour_shade">Shade</string>
     <string name="appearance_sample_app">Messages</string>
     <string name="appearance_sample_title">Sam</string>
