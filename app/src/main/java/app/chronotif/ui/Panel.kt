@@ -198,7 +198,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     // The window dims instead of the view: Android then gives the status and navigation bars
     // light icons over it, as for the shade. A view scrim leaves them to the app underneath, so
     // the view dims only while a pull is moving (see dimWindow) and when the window blurs. A
-    // window that blurs behind counts as dimming whatever its dim amount (AOSP's
+    // window that blurs behind counts as dimming however faint its dim (AOSP's
     // WindowState.applyDims), so its bars keep light icons with the dim in the view (ADR 0059).
     private val view = PanelView(ctx, this, blur, windowDims = true, source = source) { remove() }
     /** Open: shown, or brought in by a pull. */
@@ -299,7 +299,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     private var blurredAtStart = false
     /** The content is hidden until the window's blur is on screen (ADR 0059). */
     private var blurPending = false
-    /** The window blurs without a dim, and the panel's own dim (the same tint) fades in as it slides. */
+    /** The window blurs over only [Backdrop.BLUR_DIM], and the panel's own dim (the same tint) fades in as it slides. */
     private var slideDims = false
     /** Counts opens, so a reveal timed for an earlier open leaves this one alone. */
     private var opens = 0
@@ -330,8 +330,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // Android adds a window's blur only once the window is on screen, so whatever the window
         // draws first shows over a sharp screen. The cards stay hidden until the blur is there
         // (ADR 0059). A window dim would also fade in over up to 200 ms with the blur only at its
-        // end, so the window blurs without one and the panel dims itself as it slides in, as a
-        // pull does.
+        // end, so the window blurs over only [Backdrop.BLUR_DIM], whose fade takes about 2 ms,
+        // and the panel dims itself as it slides in, as a pull does.
         cancelReveal()
         blurPending = blur && (!pulling || blurredAtStart)
         slideDims = blurPending && !pulling
@@ -376,9 +376,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     /**
      * Shows the cards once the window's blur is on screen, and starts an open's slide. Nothing
      * reports that, so it waits from the window's first frame being sent for [BLUR_FRAMES]
-     * frames and at least [BLUR_MIN_MS]: the window shows, its blur comes in (with no dim to fade
-     * in, at once), and some to spare. A pull's cards follow the finger out of sight meanwhile,
-     * and show where the finger is. Until then nothing takes touches or reaches TalkBack.
+     * frames and at least [BLUR_MIN_MS]: the window shows, its blur comes in (with next to no
+     * dim to fade in, at once), and some to spare. A pull's cards follow the finger out of sight
+     * meanwhile, and show where the finger is. Until then nothing takes touches or reaches TalkBack.
      */
     private fun revealAfterBlur(open: Int, pulling: Boolean) {
         val shownAt = SystemClock.uptimeMillis()
@@ -545,8 +545,12 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         val now = SystemClock.uptimeMillis()
         val send = apply && attached
         if (send && paced && amount != 0f && amount != 1f && now - windowUpdatedAt < WINDOW_UPDATE_MS) return
-        params.dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
-        if (blur) params.blurBehindRadius = (blurRadius * amount).toInt()
+        val radius = if (blur) (blurRadius * amount).toInt() else 0
+        val dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
+        // Android draws the blur on its dim layer under the window. A Pixel 7 on Android 17 showed
+        // a blur over a dim of nothing seconds late, so a blur always has some dim (ADR 0070).
+        params.dimAmount = if (radius > 0) maxOf(dimAmount, Backdrop.BLUR_DIM) else dimAmount
+        if (blur) params.blurBehindRadius = radius
         if (!send) return
         windowUpdatedAt = now
         runCatching { wm.updateViewLayout(root, params) }

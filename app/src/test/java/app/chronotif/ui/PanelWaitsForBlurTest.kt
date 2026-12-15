@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import java.time.Duration
 import app.chronotif.Prefs
+import app.chronotif.core.Appearance
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,9 +89,10 @@ class PanelWaitsForBlurTest {
         val view = panelView()
         assertTrue(view.waitingForBlur)
         assertEquals(0f, view.pullProgress)
-        // The window blurs without a dim, which Android would fade in with the blur at its end.
+        // The window blurs over a dim too faint to see, so Android's fade of the dim, with the blur
+        // at its end, takes 2 ms. The panel's own dim does the dimming.
         assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
-        assertEquals(0f, panelWindow().dimAmount)
+        assertEquals(Backdrop.BLUR_DIM, panelWindow().dimAmount)
         assertEquals(0f, view.dimShown)
         send()
         // A frame after the first is sent, the blur may not be there yet.
@@ -102,7 +104,7 @@ class PanelWaitsForBlurTest {
         assertEquals(1f, view.pullProgress)
         // The panel's own dim came in as it slid.
         assertEquals(1f, view.dimShown)
-        assertEquals(0f, panelWindow().dimAmount)
+        assertEquals(Backdrop.BLUR_DIM, panelWindow().dimAmount)
     }
 
     @Test fun theWaitTakesAtLeastItsShortestTimeEvenWithFastFrames() {
@@ -199,5 +201,23 @@ class PanelWaitsForBlurTest {
         assertFalse(panelView().waitingForBlur)
         // Without a blur the window still dims at once.
         assertEquals(Backdrop.dim(false), panelWindow().dimAmount)
+    }
+
+    @Test fun aStyleWithNoDimStillBlursOverTheFaintWindowDim() {
+        // Soft: the strongest blur with no dim. A blur over a window dim of nothing came in seconds
+        // late on a Pixel 7 on Android 17 (ADR 0070).
+        Prefs.applyStyle(Appearance.Style.SOFT)
+        Panel.open(context)
+        looper.idleFor(Duration.ofMillis(20))
+        assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
+        assertEquals(Backdrop.BLUR_DIM, panelWindow().dimAmount)
+        send()
+        looper.idleFor(Duration.ofSeconds(1))
+        assertEquals(Backdrop.BLUR_DIM, panelWindow().dimAmount)
+        // Closed and hidden, the window neither blurs nor dims.
+        panelView().close()
+        looper.idleFor(Duration.ofSeconds(2))
+        assertEquals(0, panelWindow().blurBehindRadius)
+        assertEquals(0f, panelWindow().dimAmount)
     }
 }
