@@ -851,6 +851,43 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun anOpenAppStackStaysOpenWhenItsNewestCardIsCleared() {
+        val minute = 60_000L
+        val base = 100 * minute
+        post(mail("Leo Martin", "Lunch on Friday"), time = base - 3 * minute, id = 1, pkg = "example.mail")
+        post(mail("Maya Chen", "Trip photos"), time = base - 2 * minute, id = 2, pkg = "example.mail")
+        val newest = post(mail("Leo Martin", "Re: Lunch"), time = base - minute, id = 3, pkg = "example.mail")
+        Prefs.markChecked(base + 1)
+        withPanelList { list, container ->
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.performClick()
+            NotifStore.remove(newest.key, ranking)
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue(shown.toString(), shown.contains("Trip photos") && shown.contains("Lunch on Friday"))
+            assertTrue(shown.contains("Show less"))
+        }
+    }
+
+    @Test
+    fun anOpenAppStackStaysOpenWhenItsOldestCardIsCleared() {
+        val minute = 60_000L
+        val base = 100 * minute
+        val oldest = post(mail("Leo Martin", "Lunch on Friday"), time = base - 3 * minute, id = 1, pkg = "example.mail")
+        post(mail("Maya Chen", "Trip photos"), time = base - 2 * minute, id = 2, pkg = "example.mail")
+        post(mail("Leo Martin", "Re: Lunch"), time = base - minute, id = 3, pkg = "example.mail")
+        Prefs.markChecked(base + 1)
+        withPanelList { list, container ->
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.performClick()
+            NotifStore.remove(oldest.key, ranking)
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue(shown.toString(), shown.contains("Trip photos") && shown.contains("Re: Lunch") && shown.contains("Show less"))
+        }
+    }
+
+    @Test
     fun tappingAnOpenStacksNameClosesIt() {
         post(notification(listOf("Jiah" to 1100L, "Gawd damn" to 1200L)), 1200)
         withPanelList { list, container ->
