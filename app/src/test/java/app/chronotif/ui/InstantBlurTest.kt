@@ -73,13 +73,14 @@ class InstantBlurTest {
         pull!!.release(0f, 0f)
     }
 
-    @Test fun onAPullStartsWithTheFullBlurAndNoWindowDim() {
+    @Test fun onAPullStartsWithTheFullBlurAndOnlyTheFaintWindowDim() {
         Prefs.instantBlur = true
         val pull = Panel.pull(context)!!
         val params = panelWindow()
         assertEquals(Backdrop.radius(context), params.blurBehindRadius)
-        // The panel's own dim follows the finger; the window's stays off until it settles.
-        assertEquals(0f, params.dimAmount)
+        // The panel's own dim follows the finger; the window keeps only the dim a blur always has
+        // (ADR 0070).
+        assertEquals(Backdrop.BLUR_DIM, params.dimAmount)
         pull.move(10f)
         assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
         pull.release(0f, 0f)
