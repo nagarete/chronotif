@@ -3,6 +3,7 @@
 package app.chronotif.ui
 
 import android.animation.LayoutTransition
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -27,6 +28,9 @@ import app.chronotif.Viewable
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
 import app.chronotif.core.Level
+import app.chronotif.core.Snooze
+import app.chronotif.core.SnoozeFor
+import app.chronotif.core.SwipeAction
 
 /**
  * Renders calls, media, PRIORITY / NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
@@ -278,7 +282,7 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this).also(::swipesOwnEntry) }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -641,6 +645,7 @@ class NotifList(
             }
             v.card.swipeAllowed = { stack.any { it.canClear } }
             v.card.onSwiped = { clear(stack) }
+            swipes(v.card, stack.map { p -> Target(p.e, p.canClear) { clear(listOf(p)) } }) { clear(stack) }
             val msg = top.msgs?.single()
             if (msg != null) {
                 v.card.bind(top.e, top.c.forMessage(msg), style, false, -1, today, id = "$stackId#top", at = msg.time)
@@ -694,6 +699,7 @@ class NotifList(
                 }
                 v.card.swipeAllowed = { canClear }
                 v.card.onSwiped = clear
+                swipes(v.card, listOf(Target(e, canClear, clear)), clear)
                 v.card.bind(e, c.forMessage(latest), style, false, -1, today, id = "$stackId#top", at = latest.time)
                 // The thumbnail is the latest message's photo; "+n" counts the others inside.
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
@@ -724,6 +730,8 @@ class NotifList(
                 // Android can't drop one message from a notification, so only Chronotif hides it.
                 swipeAllowed = { true }
                 onSwiped = { hideMessage(e, m.id) }
+                // A message's Clear hides only it; its other actions act on the conversation (ADR 0069).
+                swipes(this, listOf(Target(e, true) { hideMessage(e, m.id) })) { hideMessage(e, m.id) }
             }
         }
         return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)
@@ -877,6 +885,101 @@ class NotifList(
         }) ?: return
         overlays += Open(e.key, preview, stillShows)
         source.noticed(CardSource.Noticed.PREVIEW)
+    }
+
+    // --- Swipe actions (ADR 0069) -------------------------------------------------------
+
+    /** A card a swipe acts on: its notification, whether it can be cleared, and how it clears on its own. */
+    private class Target(val e: Entry, val canClear: Boolean, val clear: () -> Unit)
+
+    /** What a swipe towards [side] is set to, or null while Swipe actions is off: a plain Clear. */
+    private fun swipeSetting(side: Int): SwipeAction? = when {
+        !Prefs.swipeActions -> null
+        side < 0 -> Prefs.swipeLeft
+        else -> Prefs.swipeRight
+    }
+
+    /** The app's button Android tags as [semantic]: Mark as read or Archive. */
+    private fun tagged(e: Entry, semantic: Int) = e.n.actions?.firstOrNull { it.semanticAction == semantic }
+
+    private fun can(t: Target) = SwipeAction.Can(
+        clear = t.canClear,
+        // As the Preview offers Snooze: not for calls, Media players or Running.
+        snooze = t.e.kind == Kind.NOTIFICATION && t.e.clearable,
+        markRead = tagged(t.e, Notification.Action.SEMANTIC_ACTION_MARK_AS_READ) != null,
+        archive = tagged(t.e, Notification.Action.SEMANTIC_ACTION_ARCHIVE) != null,
+    )
+
+    /** Gives [card] Swipe actions over [targets]; [clearAll] is their plain Clear together, as a swipe did before. */
+    private fun swipes(card: CardView, targets: List<Target>, clearAll: () -> Unit) {
+        card.swipeTo = { side -> swiped(side, targets, clearAll) }
+        card.swipeBand = { side -> band(side, targets) }
+    }
+
+    /** A single card's Swipe actions, over whichever notification it shows at the time. */
+    private fun swipesOwnEntry(card: CardView) {
+        card.swipeTo = { side -> card.entry?.let { e -> swiped(side, listOf(Target(e, e.clearable) { onDismiss(e) })) { onDismiss(e) } } }
+        card.swipeBand = { side -> card.entry?.let { e -> band(side, listOf(Target(e, e.clearable) {})) } }
+    }
+
+    private fun swiped(side: Int, targets: List<Target>, clearAll: () -> Unit) {
+        val action = swipeSetting(side)
+        when (if (action == null) SwipeAction.CLEAR else SwipeAction.outcome(action, targets.map(::can))) {
+            SwipeAction.CLEAR -> clearAll()
+            SwipeAction.NONE -> render()
+            else -> for (t in targets) when (SwipeAction.outcome(action!!, can(t))) {
+                SwipeAction.CLEAR -> t.clear()
+                SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
+                SwipeAction.MARK_READ -> press(t.e, Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                SwipeAction.ARCHIVE -> press(t.e, Notification.Action.SEMANTIC_ACTION_ARCHIVE)
+                SwipeAction.NONE -> {}
+            }
+        }
+    }
+
+    private fun snoozeFromSwipe(e: Entry) {
+        hideUntilGone(listOf(e.key))
+        source.snooze(e, Snooze.until(Prefs.swipeSnooze, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
+    }
+
+    /** Presses the app's own button, unlocking first on the lock screen when it needs that, as its card's button would. */
+    private fun press(e: Entry, semantic: Int) {
+        val live = live(e)
+        val a = tagged(live, semantic) ?: return
+        // Apps take the card away once it's read or archived; if one doesn't, it comes back.
+        hideUntilGone(listOf(e.key))
+        runAction(live, a)
+    }
+
+    /** What a swipe towards [side] shows: the action, or Clear where the cards fall back to it. */
+    private fun band(side: Int, targets: List<Target>): SwipeDismiss.Band? {
+        val action = swipeSetting(side) ?: return null
+        return when (SwipeAction.outcome(action, targets.map(::can))) {
+            SwipeAction.CLEAR -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_clear), R.drawable.ic_close, 0x8E8E93)
+            SwipeAction.SNOOZE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_band_snooze, ctx.getString(snoozeBand(Prefs.swipeSnooze))),
+                R.drawable.ic_snooze, 0xFF9F0A)
+            SwipeAction.MARK_READ -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_mark_read), R.drawable.ic_check,
+                Ui.accent(ctx) and 0xFFFFFF)
+            SwipeAction.ARCHIVE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_archive), R.drawable.ic_archive, 0x30D158)
+            SwipeAction.NONE -> SwipeDismiss.Band("", 0, 0, springs = true)
+        }
+    }
+
+    private fun snoozeBand(s: SnoozeFor) = when (s) {
+        SnoozeFor.MINUTES_15 -> R.string.swipe_band_15_minutes
+        SnoozeFor.HOUR_1 -> R.string.swipe_band_1_hour
+        SnoozeFor.HOURS_3 -> R.string.swipe_band_3_hours
+        SnoozeFor.TOMORROW_MORNING -> R.string.swipe_band_tomorrow
+    }
+
+    /** Keeps [keys]' cards out of sight while Android takes them away; any still there come back. */
+    private fun hideUntilGone(keys: List<String>) {
+        pendingDismiss += keys
+        render()
+        container.postDelayed({
+            pendingDismiss -= keys.toSet()
+            if (keys.any { source.get(it) != null }) render()
+        }, 900)
     }
 
     private fun dismissAll(entries: List<Entry>) {

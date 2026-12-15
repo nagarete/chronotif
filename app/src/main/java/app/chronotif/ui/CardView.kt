@@ -67,7 +67,8 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val replyInput = EditText(context)
     private val replySend = ImageView(context)
 
-    private var entry: Entry? = null
+    var entry: Entry? = null
+        private set
     private var id = ""
     private var at = 0L
     private var style: Style? = null
@@ -77,7 +78,11 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     var tapOverride: (() -> Unit)? = null
     var swipeAllowed: () -> Boolean = { entry?.clearable == true }
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
-    val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear })
+    /** With Swipe actions on (ADR 0069): what a swipe towards a side does, and its band. Null leaves a plain Clear. */
+    var swipeTo: ((side: Int) -> Unit)? = null
+    var swipeBand: (side: Int) -> SwipeDismiss.Band? = { null }
+    val swipe = SwipeDismiss({ swipeAllowed() }, { side -> swipeTo?.invoke(side) ?: onSwiped() },
+        resist = { !Prefs.swipeToClear }, band = { swipeBand(it) })
 
     init {
         orientation = VERTICAL
