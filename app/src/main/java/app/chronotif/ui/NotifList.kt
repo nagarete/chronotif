@@ -217,6 +217,7 @@ class NotifList(
         expanded.clear()
         openStacks.clear()
         openAppStackCards.clear()
+        held.clear()
         replying = null
         runningRevealed = false
     }
@@ -385,7 +386,7 @@ class NotifList(
         // that arrived close together stack, as in Earlier, but show in full.
         if (priority.isNotEmpty()) {
             rows += header("h:priority", ctx.getString(R.string.section_priority) + "  ${priority.size}", null)
-            val stacks = Attention.appStacks(priority.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
+            val stacks = holdOrder("priority", priority, stack = true)
             stacks.forEachIndexed { i, stack ->
                 val start = rows.size
                 if (stack.size == 1) {
@@ -405,7 +406,7 @@ class NotifList(
         }
         if (fresh.isNotEmpty()) {
             rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
-            fresh.sortedByDescending { it.time }.forEachIndexed { i, p ->
+            holdOrder("new", fresh, stack = false).map { it.single() }.forEachIndexed { i, p ->
                 val start = rows.size
                 p.show(CardView.Style.FULL)
                 if (i == 0) pileTop(start, p.opened, p.open, p.close)
@@ -421,7 +422,7 @@ class NotifList(
                 clear = { clear(earlier) }.takeIf { earlier.any { it.canClear } })
             // One app's neighbouring cards that arrived close together fold into a stack (ADR 0004).
             // A conversation with several messages is already its own stack, so it stands alone.
-            val stacks = Attention.appStacks(earlier.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
+            val stacks = holdOrder("earlier", earlier, stack = true)
             for (stack in stacks) {
                 if (stack.size == 1) stack[0].show(CardView.Style.RECEDED)
                 else appStack(stack, rows, today)
@@ -444,6 +445,37 @@ class NotifList(
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
         reconcile(rows)
+    }
+
+    /** A card or stack as last shown, for the Held order: its notification and the time it sorted by. */
+    private data class HeldCard(val key: String, val time: Long)
+
+    /** Each section's cards as last shown, in order, grouped as its stacks were: see [holdOrder]. */
+    private val held = HashMap<String, List<List<HeldCard>>>()
+
+    /**
+     * A section's [pieces] in order, newest first, each group one App stack when [stack] (ADR 0004).
+     * With the Held order on (ADR 0068), cards already shown keep their places and stacks since
+     * the last [resetUi], losing only what has gone. A card that wasn't shown, or now sorts by a
+     * later time (new activity), is an arrival: arrivals go above them, newest first. A notification
+     * shows at most once per section, so its key names its card there.
+     */
+    private fun holdOrder(section: String, pieces: List<Piece>, stack: Boolean): List<List<Piece>> {
+        fun grouped(ps: List<Piece>): List<List<Piece>> {
+            val sorted = ps.sortedByDescending { it.time }
+            return if (stack) Attention.appStacks(sorted, time = { it.time }, app = ::stackApp) else sorted.map { listOf(it) }
+        }
+        val before = held[section]
+        val groups = if (!Prefs.keepOrder || before == null) {
+            grouped(pieces)
+        } else {
+            val byKey = pieces.associateBy { it.e.key }
+            val kept = before.map { g -> g.mapNotNull { h -> byKey[h.key]?.takeIf { it.time <= h.time } } }.filter { it.isNotEmpty() }
+            val keptKeys = kept.flatten().mapTo(HashSet()) { it.e.key }
+            grouped(pieces.filter { it.e.key !in keptKeys }) + kept
+        }
+        held[section] = groups.map { g -> g.map { HeldCard(it.e.key, it.time) } }
+        return groups
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
