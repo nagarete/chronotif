@@ -887,6 +887,97 @@ class NotificationBehaviorTest {
         }
     }
 
+    // The Held order (ADR 0068).
+
+    private fun plain(title: String, text: String) = Notification.Builder(context, "updates")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title).setContentText(text)
+        .build()
+
+    /** A chat with "first" at 900 and "second" at 1000, and another app's card at 950, all checked. */
+    private fun chatAboveAnotherAppsCard(): Entry {
+        val chat = post(notification(listOf("first" to 900L, "second" to 1000L)), 1000, id = 1)
+        post(plain("Parcel update", "Out for delivery"), time = 950, id = 2, pkg = "example.shop")
+        Prefs.markChecked(1100)
+        return chat
+    }
+
+    private fun order(container: View, vararg texts: String): List<Int> = shownTexts(container).let { shown -> texts.map { shown.indexOf(it) } }
+
+    @Test
+    fun aClearedMessageLeavesItsChatWhereItWasWhileThePanelIsOpen() {
+        val chat = chatAboveAnotherAppsCard()
+        withPanelList { list, container ->
+            list.render()
+            assertTrue(order(container, "second", "Out for delivery").let { it[0] in 0 until it[1] })
+            NotifStore.hideMessage(chat.key, idOf(chat, "second"))
+            list.render()
+            val (first, parcel) = order(container, "first", "Out for delivery")
+            assertTrue(shownTexts(container).toString(), first in 0 until parcel)
+        }
+    }
+
+    @Test
+    fun theNextOpenSortsByTimeAgain() {
+        val chat = chatAboveAnotherAppsCard()
+        withPanelList { list, container ->
+            list.render()
+            NotifStore.hideMessage(chat.key, idOf(chat, "second"))
+            list.render()
+            list.resetUi()
+            list.render()
+            val (first, parcel) = order(container, "first", "Out for delivery")
+            assertTrue(shownTexts(container).toString(), parcel in 0 until first)
+        }
+    }
+
+    @Test
+    fun withKeepTheOrderOffAClearSortsTheListAgain() {
+        Prefs.keepOrder = false
+        val chat = chatAboveAnotherAppsCard()
+        withPanelList { list, container ->
+            list.render()
+            NotifStore.hideMessage(chat.key, idOf(chat, "second"))
+            list.render()
+            val (first, parcel) = order(container, "first", "Out for delivery")
+            assertTrue(shownTexts(container).toString(), parcel in 0 until first)
+        }
+    }
+
+    @Test
+    fun aHeldAppStackOnlyLosesCards() {
+        val minute = 60_000L
+        val base = 100 * minute
+        val newest = post(mail("Leo Martin", "Re: Lunch"), time = base - minute, id = 1, pkg = "example.mail")
+        post(mail("Maya Chen", "Trip photos"), time = base - 20 * minute, id = 2, pkg = "example.mail")
+        // 44 minutes before the newest: a stack of its own, but within 30 minutes of the second.
+        post(mail("Leo Martin", "Lunch on Friday"), time = base - 45 * minute, id = 3, pkg = "example.mail")
+        Prefs.markChecked(base + 1)
+        withPanelList { list, container ->
+            list.render()
+            assertFalse(shownTexts(container).contains("Trip photos"))
+            NotifStore.remove(newest.key, ranking)
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue("The second stands alone rather than taking in the third: $shown",
+                shown.contains("Trip photos") && shown.contains("Lunch on Friday"))
+        }
+    }
+
+    @Test
+    fun newActivityStillGoesToTheTopWhileHeld() {
+        post(notification(listOf("hello" to 1200L)), 1200, id = 1)
+        post(plain("Parcel update", "Out for delivery"), time = 1300, id = 2, pkg = "example.shop")
+        withPanelList { list, container ->
+            list.render()
+            assertTrue(order(container, "Out for delivery", "hello").let { it[0] in 0 until it[1] })
+            post(notification(listOf("hello" to 1200L, "are you there?" to 1400L)), 1400, id = 1)
+            list.render()
+            val (chat, parcel) = order(container, "are you there?", "Out for delivery")
+            assertTrue(shownTexts(container).toString(), chat in 0 until parcel)
+        }
+    }
+
     @Test
     fun tappingAnOpenStacksNameClosesIt() {
         post(notification(listOf("Jiah" to 1100L, "Gawd damn" to 1200L)), 1200)
