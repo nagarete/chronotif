@@ -1,5 +1,7 @@
 # The colour picker takes a hex code and colours the handle
 
+Superseded in part by [ADR 0071](0071-the-colour-picker-picks-hue-and-vividness-on-a-wheel.md): Hue and Vividness are picked on a colour wheel, not on two sliders.
+
 A user asked for a colour picker with a hex code for the edge handle's colour. Each of the handle's three colours (Usual, *When something is new* and *When something is pending*) only offered fixed swatches, and the colour picker that makes the Accent colour (ADR 0033) had sliders only, so a colour from a wallpaper, a brand or another app couldn't be matched.
 
 The colour picker gets a **Hex code** field under its sliders. It takes six hex digits, with or without "#", and ignores any other character. A full code moves the sliders to it. Moving a slider writes its code back into the field, and a field left half-typed shows the colour in use again.

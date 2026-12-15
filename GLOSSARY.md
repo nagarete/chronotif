@@ -53,7 +53,7 @@ The one colour Chronotif's own highlights take in the Panel, Search and the lock
 _Avoid_: Theme colour, primary colour
 
 **Colour picker**:
-Where the user makes a colour of their own: Hue, Vividness and Shade sliders and a Hex code field. For the Accent colour it keeps to colours that read on light and dark cards, moving a typed code to the nearest one that does; for the edge handle's colours it takes any colour as typed (ADR 0033, ADR 0067).
+Where the user makes a colour of their own: a colour wheel for Hue (around) and Vividness (outward), a Shade slider and a Hex code field with a round swatch of the colour beside it. For the Accent colour it keeps to colours that read on light and dark cards, moving a typed code to the nearest one that does; for the edge handle's colours it takes any colour as typed (ADR 0033, ADR 0067, ADR 0071).
 _Avoid_: Colour wheel, custom colour (in prose)
 
 **New**:

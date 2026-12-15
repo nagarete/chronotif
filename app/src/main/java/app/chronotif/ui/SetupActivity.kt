@@ -1206,7 +1206,8 @@ class SetupActivity : Activity() {
         val pick = ColourPicker(builder.context, start, readable)
         builder
             .setTitle(R.string.accent_custom_title)
-            .setView(pick)
+            // Scrolls, so the Hex code field is reachable above a keyboard or in landscape.
+            .setView(android.widget.ScrollView(builder.context).apply { addView(pick) })
             .setPositiveButton(R.string.accent_custom_use) { _, _ -> onUse(pick) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

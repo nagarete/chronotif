@@ -132,7 +132,7 @@ object Appearance {
      * lightness: at one lightness pure blue is near black and yellow near white. Within that
      * range no pick vanishes on a light card or a dark one. Text on it is black or white by
      * [onAccent]. [exact] is a typed hex code inside that range, kept as typed rather than
-     * rounded to the sliders' steps (ADR 0067); moving a slider drops it.
+     * rounded to the wheel's and Shade's steps (ADR 0067); moving either drops it.
      */
     data class Custom(val hue: Int, val vividness: Int, val shade: Int, val exact: Int? = null) {
         val rgb: Int get() = exact ?: fromSliders()
