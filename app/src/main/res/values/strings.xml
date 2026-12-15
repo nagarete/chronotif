@@ -365,11 +365,12 @@
     <string name="settings_keywords_perm_listener">permission notification listener</string>
     <string name="settings_keywords_perm_overlay">permission overlay draw</string>
     <string name="settings_keywords_handle_enabled">handle tab button</string>
-    <string name="settings_keywords_handle_colour">color</string>
-    <string name="settings_keywords_handle_new_colour">color light glow</string>
+    <string name="settings_keywords_accent">color hex custom picker</string>
+    <string name="settings_keywords_handle_colour">color hex custom picker</string>
+    <string name="settings_keywords_handle_new_colour">color light glow hex custom</string>
     <string name="settings_keywords_handle_fill">subtle bold thin thick width frosted solid</string>
     <string name="settings_keywords_handle_count">count number badge new how many pending earlier uncleared waiting</string>
-    <string name="settings_keywords_handle_pending_colour">color pending earlier uncleared waiting</string>
+    <string name="settings_keywords_handle_pending_colour">color pending earlier uncleared waiting hex custom</string>
     <string name="settings_keywords_handle_opacity">transparent transparency see through faint fade alpha</string>
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
@@ -947,6 +948,8 @@
     <string name="accent_custom">Your own colour</string>
     <string name="accent_custom_title">Pick a colour</string>
     <string name="accent_custom_use">Use colour</string>
+    <string name="colour_hex">Hex code</string>
+    <string name="colour_hex_moved">Shown as %1$s, the nearest shade that reads on cards.</string>
     <string name="colour_hue">Hue</string>
     <string name="colour_vividness">Vividness</string>
     <string name="colour_shade">Shade</string>

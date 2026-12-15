@@ -131,10 +131,13 @@ object Appearance {
      * how bright the colour looks, from [LUMINANCE_MIN] to [LUMINANCE_MAX], rather than HSL
      * lightness: at one lightness pure blue is near black and yellow near white. Within that
      * range no pick vanishes on a light card or a dark one. Text on it is black or white by
-     * [onAccent].
+     * [onAccent]. [exact] is a typed hex code inside that range, kept as typed rather than
+     * rounded to the sliders' steps (ADR 0067); moving a slider drops it.
      */
-    data class Custom(val hue: Int, val vividness: Int, val shade: Int) {
-        val rgb: Int get() {
+    data class Custom(val hue: Int, val vividness: Int, val shade: Int, val exact: Int? = null) {
+        val rgb: Int get() = exact ?: fromSliders()
+
+        private fun fromSliders(): Int {
             val target = LUMINANCE_MIN + (LUMINANCE_MAX - LUMINANCE_MIN) * shade / 100.0
             val h = hue.toFloat()
             val s = vividness / 100f
@@ -150,8 +153,50 @@ object Appearance {
 
         companion object {
             val DEFAULT = Custom(hue = 200, vividness = 80, shade = 50)
+
+            /**
+             * A typed colour as a pick: kept exactly when it reads on light and dark cards, else
+             * moved to the nearest Shade of its hue and vividness that does (ADR 0067).
+             */
+            fun nearest(rgb: Int): Custom {
+                val colour = rgb and 0xFFFFFF
+                val (h, s, _) = hslOf(colour)
+                val y = luminance(colour)
+                val shade = ((y - LUMINANCE_MIN) / (LUMINANCE_MAX - LUMINANCE_MIN) * 100).roundToInt().coerceIn(0, 100)
+                return Custom(h.roundToInt() % 360, (s * 100).roundToInt(), shade,
+                    exact = colour.takeIf { y in LUMINANCE_MIN..LUMINANCE_MAX })
+            }
         }
     }
+
+    /** Hue (degrees), saturation and lightness (0 to 1) of an RGB colour: the inverse of [hsl]. */
+    fun hslOf(rgb: Int): Triple<Float, Float, Float> {
+        val r = ((rgb shr 16) and 0xFF) / 255f
+        val g = ((rgb shr 8) and 0xFF) / 255f
+        val b = (rgb and 0xFF) / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val l = (max + min) / 2
+        val d = max - min
+        if (d == 0f) return Triple(0f, 0f, l)
+        val s = d / (1 - kotlin.math.abs(2 * l - 1))
+        val h = when (max) {
+            r -> 60 * (((g - b) / d) % 6)
+            g -> 60 * ((b - r) / d + 2)
+            else -> 60 * ((r - g) / d + 4)
+        }
+        return Triple((h + 360) % 360, s.coerceIn(0f, 1f), l)
+    }
+
+    /** A six-digit hex code, with or without "#", as RGB; null for anything else. */
+    fun parseHex(text: String): Int? {
+        val digits = text.trim().removePrefix("#")
+        if (digits.length != 6 || digits.any { it !in "0123456789abcdefABCDEF" }) return null
+        return digits.toInt(16)
+    }
+
+    /** An RGB colour as "#RRGGBB", whatever its alpha. */
+    fun hex(rgb: Int): String = "#%06X".format(rgb and 0xFFFFFF)
 
     /** The darkest a picked colour looks: still clear of a dark card. */
     const val LUMINANCE_MIN = 0.09

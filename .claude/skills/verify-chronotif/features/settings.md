@@ -10,6 +10,7 @@ Settings is the launcher activity. A drawer lists the sections; long sections sp
 - `settings-search` filters settings by the text in "Search settings".
 - `settings-switch` *(no step yet)* turns Chronotif off and on with the "Chronotif is on" switch.
 - `settings-theme` switches the Settings theme between System, Light and Dark.
+- `settings-accent-hex` types a code into the Accent colour picker's Hex code field: one that reads on cards is kept, one too light or dark moves to the nearest shade and says so (ADR 0067).
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,7 @@ Preconditions:
 - **Open.** Run `$AD open app.chronotif.debug --relaunch`. The snapshot shows `"Search settings"` and the "Chronotif is on" switch on General.
 - **Drawer.** Run `$AD press 'text="Sections"' --settle`. The diff lists General, Tutorial, Tips, Panel, Appearance, Edge handle, Status-bar swipe, Lock screen, Search, Updates, Privacy and about, Send feedback, Support. Press `"Appearance"`; its Tabs show.
 - **Search.** Press `"Search settings"`, `fill` it with `opacity`. Rows from Appearance and Edge handle list; pressing one opens its section with the row in view. Save `01-search`.
+- **Accent hex.** In Appearance, press the last swatch of the Accent colour row, `"Your own colour"`. Fill `"Hex code"` with `FFFF00`: a line `"Shown as #…, the nearest shade that reads on cards."` appears. Fill it with `3A7BD5`: the line goes. Press `"Use colour"`: after a moment Settings redraw in that blue. Save `NN-accent-moved`, `NN-accent-exact`.
 - **Theme.** On General, press `"Dark"`. Settings redraws dark. Press `"System"` to set it back.
 
 ## Gotchas
