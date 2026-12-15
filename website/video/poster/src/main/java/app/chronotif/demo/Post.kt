@@ -16,7 +16,8 @@ import org.json.JSONObject
 /**
  * Posts made-up notifications on command:
  *   am broadcast -f 32 -n <pkg>/app.chronotif.demo.Post --es do msg --es conv maya --es from "Maya Chen" --es text "Hi"
- * Commands: msg (adds a message to a conversation and reposts it), note, cancel, reset.
+ * Commands: msg (adds a message to a conversation and reposts it), note, cancel, read, reset.
+ * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
  */
 class Post : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -26,6 +27,11 @@ class Post : BroadcastReceiver() {
             "msg" -> message(context, nm, intent)
             "note" -> note(context, nm, intent)
             "cancel" -> nm.cancel(intent.getIntExtra("id", 0))
+            "read" -> {
+                val conv = intent.getStringExtra("conv") ?: "chat"
+                state(context).edit().remove(conv).commit()
+                nm.cancel(conv.hashCode())
+            }
             "reset" -> {
                 nm.cancelAll()
                 state(context).edit().clear().commit()
@@ -87,6 +93,12 @@ class Post : BroadcastReceiver() {
             .setWhen(messages.getJSONObject(messages.length() - 1).getLong("time"))
         val large = if (group) Art.avatar(title, group = true) else lastSender?.let { Art.avatar(it.name.toString()) }
         large?.let { b.setLargeIcon(it) }
+        val read = PendingIntent.getBroadcast(context, conv.hashCode(),
+            Intent(context, Post::class.java).putExtra("do", "read").putExtra("conv", conv),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        b.addAction(Notification.Action.Builder(null, "Mark as read", read)
+            .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .build())
         return b.build()
     }
 

@@ -552,6 +552,19 @@ class SetupActivity : Activity() {
         Prefs.LOOK_FROSTED to R.string.fill_frosted,
         Prefs.LOOK_SOLID to R.string.fill_solid,
     )
+    private val swipeChoices = listOf(
+        app.chronotif.core.SwipeAction.CLEAR to R.string.swipe_action_clear,
+        app.chronotif.core.SwipeAction.SNOOZE to R.string.swipe_action_snooze,
+        app.chronotif.core.SwipeAction.MARK_READ to R.string.swipe_action_mark_read,
+        app.chronotif.core.SwipeAction.ARCHIVE to R.string.swipe_action_archive,
+        app.chronotif.core.SwipeAction.NONE to R.string.swipe_action_none,
+    )
+    private val snoozeLengths = listOf(
+        app.chronotif.core.SnoozeFor.MINUTES_15 to R.string.swipe_band_15_minutes,
+        app.chronotif.core.SnoozeFor.HOUR_1 to R.string.swipe_band_1_hour,
+        app.chronotif.core.SnoozeFor.HOURS_3 to R.string.swipe_band_3_hours,
+        app.chronotif.core.SnoozeFor.TOMORROW_MORNING to R.string.snooze_tomorrow_morning,
+    )
     private val usualColours = listOf(
         Prefs.COLOUR_GREY to R.string.colour_grey,
         Prefs.COLOUR_WHITE to R.string.colour_white,
@@ -987,7 +1000,9 @@ class SetupActivity : Activity() {
             })
             toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
                 Prefs.swipeToClear = it
+                reshow()
             }
+            swipeActions()
             toggle(R.string.keep_order, R.string.keep_order_desc, { Prefs.keepOrder }) {
                 Prefs.keepOrder = it
             }
@@ -1150,6 +1165,36 @@ class SetupActivity : Activity() {
             row.addView(v, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = gapPx })
         }
         item(R.string.appearance_accent, null, content = row).also { labelStyle(it, R.string.appearance_accent) }
+    }
+
+    /**
+     * Swipe actions (ADR 0069): a switch under Swipe to clear, greyed while that is off, and once
+     * on, what each side does and how long Snooze lasts.
+     */
+    private fun swipeActions() {
+        val clearing = Prefs.swipeToClear
+        val sw = toggle(R.string.swipe_actions, if (clearing) R.string.swipe_actions_desc else R.string.swipe_actions_off_desc,
+            { Prefs.swipeActions }) {
+            Prefs.swipeActions = it
+            reshow()
+        }
+        if (!clearing) {
+            unavailable(sw.parent.parent as View)
+            return
+        }
+        if (!Prefs.swipeActions) return
+        val names = swipeChoices.map { getString(it.second) to null }
+        tiles(R.string.swipe_left, names, columns = 3, selected = swipeChoices.indexOfFirst { it.first == Prefs.swipeLeft }) {
+            Prefs.swipeLeft = swipeChoices[it].first
+        }
+        tiles(R.string.swipe_right, names, columns = 3, selected = swipeChoices.indexOfFirst { it.first == Prefs.swipeRight },
+            note = getString(R.string.swipe_action_fallback_desc)) {
+            Prefs.swipeRight = swipeChoices[it].first
+        }
+        segmented(R.string.swipe_snooze_length, snoozeLengths.map { getString(it.second) },
+            snoozeLengths.indexOfFirst { it.first == Prefs.swipeSnooze }, note = getString(R.string.swipe_snooze_length_desc)) {
+            Prefs.swipeSnooze = snoozeLengths[it].first
+        }
     }
 
     /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
@@ -2370,6 +2415,7 @@ class SetupActivity : Activity() {
             "haptics_off" -> !app.chronotif.Haptics.on(this)
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
             "sidebar_blocks_back" -> HyperOsSidebar.blocksBack(this)
+            "swipe_actions" -> Prefs.swipeToClear && Prefs.swipeActions
             else -> error("Unknown when in settings_search.xml")
         }
         try {
@@ -2473,6 +2519,10 @@ class SetupActivity : Activity() {
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
             R.string.keep_order -> onOff(Prefs.keepOrder)
+            R.string.swipe_actions -> onOff(Prefs.swipeActions)
+            R.string.swipe_left -> picked(swipeChoices, Prefs.swipeLeft)
+            R.string.swipe_right -> picked(swipeChoices, Prefs.swipeRight)
+            R.string.swipe_snooze_length -> picked(snoozeLengths, Prefs.swipeSnooze)
             R.string.stack_chats -> onOff(Prefs.stackChats)
             R.string.priority_limit -> priorityLimits.getOrNull(Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours))?.let(::getString)
             R.string.appearance_style -> styleName()
