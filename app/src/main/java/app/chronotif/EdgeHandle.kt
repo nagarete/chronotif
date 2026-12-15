@@ -141,15 +141,18 @@ class EdgeHandle(service: Context) {
         fun idleColour(colour: Int = Prefs.handleColour): Int = when (colour) {
             Prefs.COLOUR_WHITE -> 0xFFFFFF
             Prefs.COLOUR_BLACK -> 0x1C1C1E
+            Prefs.COLOUR_CUSTOM -> Prefs.handleColourRgb
             else -> 0x9A9AA2
         }
 
         /**
          * The handle's colour for one of the NEW_ constants, as RGB, or null to keep the usual one: the
          * New colour ([Prefs.handleNewColour]) or the Pending colour ([Prefs.handlePendingColour]).
+         * [custom] is the RGB that [Prefs.NEW_CUSTOM] stands for.
          */
-        fun newColour(context: Context, colour: Int = Prefs.handleNewColour): Int? = when (colour) {
+        fun newColour(context: Context, colour: Int = Prefs.handleNewColour, custom: Int = Prefs.handleNewRgb): Int? = when (colour) {
             Prefs.NEW_UNCHANGED -> null
+            Prefs.NEW_CUSTOM -> custom
             Prefs.NEW_BLUE -> 0x0A84FF
             Prefs.NEW_GREEN -> 0x30D158
             Prefs.NEW_ORANGE -> 0xFF9F0A
@@ -170,7 +173,7 @@ class EdgeHandle(service: Context) {
                 countMode = Prefs.handleCount
                 idle = idleColour()
                 lit = newColour(context)
-                pending = newColour(context, Prefs.handlePendingColour)
+                pending = newColour(context, Prefs.handlePendingColour, Prefs.handlePendingRgb)
                 alpha = Prefs.handleOpacity / 100f
             }
             return FrameLayout(context).apply {
@@ -253,7 +256,7 @@ class EdgeHandle(service: Context) {
         v.right = Prefs.handleRight
         v.idle = idleColour()
         v.lit = newColour(ctx)
-        v.pending = newColour(ctx, Prefs.handlePendingColour)
+        v.pending = newColour(ctx, Prefs.handlePendingColour, Prefs.handlePendingRgb)
         v.shape = Prefs.handleShape
         v.look = Prefs.handleLook
         v.countMode = Prefs.handleCount

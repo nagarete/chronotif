@@ -60,6 +60,7 @@ import app.chronotif.core.SettingMatch
 import app.chronotif.core.TimeFormat
 import app.chronotif.core.SupportAsk
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Setup and settings, not needed in daily use. Each section is its own page, and a drawer lists the
@@ -1135,20 +1136,10 @@ class SetupActivity : Activity() {
         }
         views.forEachIndexed { i, v -> v.setOnClickListener { use(fixed[i].first) } }
         picker.setOnClickListener {
-            // Light or dark as Settings is, so the picker's labels read on it.
-            val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
-            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-            val builder = android.app.AlertDialog.Builder(this, theme)
-            val pick = ColourPicker(builder.context, Prefs.accentCustom)
-            builder
-                .setTitle(R.string.accent_custom_title)
-                .setView(pick)
-                .setPositiveButton(R.string.accent_custom_use) { _, _ ->
-                    Prefs.accentCustom = pick.colour
-                    use(Appearance.Accent.CUSTOM)
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            pickColour(Prefs.accentCustom, readable = true) { pick ->
+                Prefs.accentCustom = pick.colour
+                use(Appearance.Accent.CUSTOM)
+            }
         }
         mark()
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1156,6 +1147,28 @@ class SetupActivity : Activity() {
             row.addView(v, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = gapPx })
         }
         item(R.string.appearance_accent, null, content = row).also { labelStyle(it, R.string.appearance_accent) }
+    }
+
+    /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
+    private fun pickColour(start: Appearance.Custom, readable: Boolean, onUse: (ColourPicker) -> Unit) {
+        // Light or dark as Settings is, so the picker's labels read on it.
+        val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
+        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        val builder = android.app.AlertDialog.Builder(this, theme)
+        val pick = ColourPicker(builder.context, start, readable)
+        builder
+            .setTitle(R.string.accent_custom_title)
+            .setView(pick)
+            .setPositiveButton(R.string.accent_custom_use) { _, _ -> onUse(pick) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** An edge handle colour from the picker, which takes any colour as typed (ADR 0067). */
+    private fun pickHandleColour(rgb: Int, onUse: (Int) -> Unit) {
+        val (h, s, l) = Appearance.hslOf(rgb)
+        val start = Appearance.Custom(h.roundToInt() % 360, (s * 100).roundToInt(), (l * 100).roundToInt(), exact = rgb)
+        pickColour(start, readable = false) { onUse(it.rgb) }
     }
 
     /**
@@ -1248,21 +1261,54 @@ class SetupActivity : Activity() {
 
     private fun handleColours() {
         group(R.string.handle_colours) {
+            // Each colour ends with Your own colour, which opens the picker and is only picked on Use colour.
             swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
-                usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour }) {
+                usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour },
+                custom = Prefs.handleColourRgb.takeIf { Prefs.handleColour == Prefs.COLOUR_CUSTOM },
+                onCustom = {
+                    pickHandleColour(Prefs.handleColourRgb) {
+                        Prefs.handleColourRgb = it
+                        Prefs.handleColour = Prefs.COLOUR_CUSTOM
+                        changed()
+                        applyHandle()
+                        reshow()
+                    }
+                }) {
                 Prefs.handleColour = usualColours[it].first
                 applyHandle()
                 reshow()
             }
             swatches(R.string.handle_new_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handleNewColour }) {
+                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handleNewColour },
+                custom = Prefs.handleNewRgb.takeIf { Prefs.handleNewColour == Prefs.NEW_CUSTOM },
+                onCustom = {
+                    pickHandleColour(Prefs.handleNewRgb) {
+                        Prefs.handleNewRgb = it
+                        Prefs.handleNewColour = Prefs.NEW_CUSTOM
+                        changed()
+                        applyHandle()
+                        reshow()
+                    }
+                }) {
                 Prefs.handleNewColour = newColours[it].first
                 applyHandle()
+                reshow()
             }
             swatches(R.string.handle_pending_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handlePendingColour }) {
+                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handlePendingColour },
+                custom = Prefs.handlePendingRgb.takeIf { Prefs.handlePendingColour == Prefs.NEW_CUSTOM },
+                onCustom = {
+                    pickHandleColour(Prefs.handlePendingRgb) {
+                        Prefs.handlePendingRgb = it
+                        Prefs.handlePendingColour = Prefs.NEW_CUSTOM
+                        changed()
+                        applyHandle()
+                        reshow()
+                    }
+                }) {
                 Prefs.handlePendingColour = newColours[it].first
                 applyHandle()
+                reshow()
             }
         }
     }
@@ -2439,9 +2485,9 @@ class SetupActivity : Activity() {
             R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
             R.string.handle_fill -> picked(looks, Prefs.handleLook)
             R.string.handle_count -> picked(countModes, Prefs.handleCount)
-            R.string.handle_pending_colour -> picked(newColours, Prefs.handlePendingColour)
-            R.string.handle_colour -> picked(usualColours, Prefs.handleColour)
-            R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
+            R.string.handle_pending_colour -> if (Prefs.handlePendingColour == Prefs.NEW_CUSTOM) Appearance.hex(Prefs.handlePendingRgb) else picked(newColours, Prefs.handlePendingColour)
+            R.string.handle_colour -> if (Prefs.handleColour == Prefs.COLOUR_CUSTOM) Appearance.hex(Prefs.handleColourRgb) else picked(usualColours, Prefs.handleColour)
+            R.string.handle_new_colour -> if (Prefs.handleNewColour == Prefs.NEW_CUSTOM) Appearance.hex(Prefs.handleNewRgb) else picked(newColours, Prefs.handleNewColour)
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
@@ -3122,16 +3168,33 @@ class SetupActivity : Activity() {
     }
 
     /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */
-    private fun swatches(title: Int, colours: List<Int?>, names: List<Int>, selected: Int, onPick: (Int) -> Unit): View {
-        val size = dp(40)
+    /**
+     * A row of colour swatches, one picked. With [onCustom], a last swatch opens the colour picker
+     * instead of picking at once; [custom] is the colour made with it while that's the one in use.
+     */
+    private fun swatches(
+        title: Int, colours: List<Int?>, names: List<Int>, selected: Int,
+        custom: Int? = null, onCustom: (() -> Unit)? = null, onPick: (Int) -> Unit,
+    ): View {
         val gapPx = dp(6)
         val sideWidth = if (wide) drawerWidth else 0
         val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
-        val perRow = (room / (size + gapPx)).coerceAtLeast(3)
+        // One line where it fits at 32dp or more, as the Accent row does; wrapped below that.
+        val count = colours.size + (if (onCustom != null) 1 else 0)
+        val size = minOf(dp(40), maxOf(dp(32), (room - gapPx * (count - 1)) / count))
+        val perRow = ((room + gapPx) / (size + gapPx)).coerceAtLeast(3)
         val views = colours.mapIndexed { i, col -> Swatch(this, col, c.high, c.primary).apply { contentDescription = getString(names[i]) } }
-        choose(views, selected, { v, on -> (v as Swatch).picked = on; v.isSelected = on }, onPick)
+        choose(views, selected.takeIf { custom == null } ?: -1, { v, on -> (v as Swatch).picked = on; v.isSelected = on }, onPick)
+        val picker = onCustom?.let { open ->
+            RainbowSwatch(this, c.primary).apply {
+                contentDescription = getString(R.string.accent_custom)
+                this.custom = custom
+                isSelected = custom != null
+                setOnClickListener { open() }
+            }
+        }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        views.chunked(perRow).forEachIndexed { r, chunk ->
+        (views + listOfNotNull(picker)).chunked(perRow).forEachIndexed { r, chunk ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             chunk.forEach { row.addView(it, LinearLayout.LayoutParams(size, size).apply { marginEnd = gapPx }) }
             grid.addView(row, gap(if (r == 0) 0 else 4))

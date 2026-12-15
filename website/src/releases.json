@@ -4,7 +4,8 @@
     "headline": "Directions actions can now take a motorcycle.",
     "notes": [
       "A Directions action under Settings → Actions can now go by Motorcycle, beside Car, Walking, Bicycle and Transit. Google Maps then plans a motorcycle route, in the countries where it offers them. Bike is now called Bicycle, so the two aren't mixed up.",
-      "Fixed an open app stack in Earlier closing when you cleared its newest card. It now stays open with the cards left."
+      "Fixed an open app stack in Earlier closing when you cleared its newest card. It now stays open with the cards left.",
+      "The edge handle's three colours under Settings → Edge handle → Colour can now be your own: Your own colour, at the end of each row, opens the colour picker. The colour picker also takes a hex code, for the handle and the Accent colour. For the Accent colour, a code too light or too dark to read on cards moves to the nearest shade that does, and the picker tells you which."
     ]
   },
   "stable": [

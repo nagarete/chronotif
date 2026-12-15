@@ -27,6 +27,8 @@ object Prefs {
     const val COLOUR_GREY = 0
     const val COLOUR_WHITE = 1
     const val COLOUR_BLACK = 2
+    /** The edge handle's usual colour made with the colour picker: [handleColourRgb] (ADR 0067). */
+    const val COLOUR_CUSTOM = 3
     const val NEW_ACCENT = 0
     const val NEW_BLUE = 1
     const val NEW_GREEN = 2
@@ -35,6 +37,8 @@ object Prefs {
     const val NEW_PURPLE = 5
     /** The handle keeps its usual colour when something is New. */
     const val NEW_UNCHANGED = 6
+    /** A colour made with the colour picker: [handleNewRgb] or [handlePendingRgb] (ADR 0067). */
+    const val NEW_CUSTOM = 7
     /** The edge handle's Subtle style. */
     const val LOOK_FROSTED = 0
     /** The edge handle's Bold style. */
@@ -550,11 +554,13 @@ object Prefs {
             sp.getInt("appearance_accent_hue", Appearance.Custom.DEFAULT.hue).coerceIn(0, 359),
             sp.getInt("appearance_accent_vividness", Appearance.Custom.DEFAULT.vividness).coerceIn(0, 100),
             sp.getInt("appearance_accent_shade", Appearance.Custom.DEFAULT.shade).coerceIn(0, 100),
+            sp.getInt("appearance_accent_rgb", -1).takeIf { it >= 0 },
         )
         set(v) = sp.edit()
             .putInt("appearance_accent_hue", v.hue)
             .putInt("appearance_accent_vividness", v.vividness)
             .putInt("appearance_accent_shade", v.shade)
+            .apply { if (v.exact != null) putInt("appearance_accent_rgb", v.exact) else remove("appearance_accent_rgb") }
             .apply()
 
     /** The card colour picked. Picking one under Stock leaves it, as Stock may use the phone's own. */
@@ -624,6 +630,21 @@ object Prefs {
     var handlePendingColour: Int
         get() = sp.getInt("handle_pending_colour", NEW_UNCHANGED)
         set(v) = sp.edit().putInt("handle_pending_colour", v).apply()
+
+    /** The edge handle's own usual colour as RGB, used while [handleColour] is [COLOUR_CUSTOM]; kept while another is picked. */
+    var handleColourRgb: Int
+        get() = sp.getInt("handle_colour_rgb", 0x9A9AA2)
+        set(v) = sp.edit().putInt("handle_colour_rgb", v and 0xFFFFFF).apply()
+
+    /** The edge handle's own New colour as RGB, used while [handleNewColour] is [NEW_CUSTOM]. */
+    var handleNewRgb: Int
+        get() = sp.getInt("handle_new_rgb", 0x0A84FF)
+        set(v) = sp.edit().putInt("handle_new_rgb", v and 0xFFFFFF).apply()
+
+    /** The edge handle's own Pending colour as RGB, used while [handlePendingColour] is [NEW_CUSTOM]. */
+    var handlePendingRgb: Int
+        get() = sp.getInt("handle_pending_rgb", 0xFF9F0A)
+        set(v) = sp.edit().putInt("handle_pending_rgb", v and 0xFFFFFF).apply()
 
     /** What each Handle gesture does (ADR 0022); unset, a new install's default (ADR 0024). */
     fun handleAction(g: app.chronotif.core.HandleGesture): app.chronotif.core.HandleAction =

@@ -413,7 +413,8 @@ object Tutorial {
 
     /** What the Look and Colours Tabs change. */
     private fun handleLook(): List<Any?> = listOf(Prefs.handleShape, Prefs.handleLook, Prefs.handleCount, Prefs.handleOpacity,
-        Prefs.handleColour, Prefs.handleNewColour, Prefs.handlePendingColour)
+        Prefs.handleColour, Prefs.handleNewColour, Prefs.handlePendingColour,
+        Prefs.handleColourRgb, Prefs.handleNewRgb, Prefs.handlePendingRgb)
 
     private val handleSteps = listOf(
         // A gesture other than the Panel's or Search's is held while this part runs (ADR 0066).
