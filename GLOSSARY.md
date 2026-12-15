@@ -52,6 +52,10 @@ _Avoid_: Acrylic, transparent mode, Glass (has a rim and no card colour)
 The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. Settings' colours are built from it too. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker; then Settings use the phone's own palette.
 _Avoid_: Theme colour, primary colour
 
+**Colour picker**:
+Where the user makes a colour of their own: Hue, Vividness and Shade sliders and a Hex code field. For the Accent colour it keeps to colours that read on light and dark cards, moving a typed code to the nearest one that does; for the edge handle's colours it takes any colour as typed (ADR 0033, ADR 0067).
+_Avoid_: Colour wheel, custom colour (in prose)
+
 **New**:
 Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New. A conversation whose New messages were all swiped away isn't New, even if checked messages remain.
 
@@ -188,7 +192,7 @@ Notifications that wait to be cleared: every card in Priority, New or Earlier, Q
 _Avoid_: Unread, uncleared, Earlier (only part of it)
 
 **Pending colour**:
-The colour the edge handle takes while anything is Pending and its New colour doesn't apply. Don't change unless picked (ADR 0055).
+The colour the edge handle takes while anything is Pending and its New colour doesn't apply. Don't change unless picked (ADR 0055). Like the handle's other colours, it can be any colour made with the colour picker (ADR 0067).
 _Avoid_: Earlier colour
 
 **Handle gesture**:

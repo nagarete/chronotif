@@ -10,26 +10,40 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
 import app.chronotif.R
 import app.chronotif.core.Appearance
 import kotlin.math.roundToInt
 
 /**
- * The Accent colour picker (ADR 0033): Hue, Vividness and Shade, each a bar showing the colours
- * it moves through, over a sample of a count and a Send button in the colour being made.
+ * The colour picker (ADR 0033): Hue, Vividness and Shade, each a bar showing the colours it moves
+ * through, and a Hex code field (ADR 0067). [readable] is the Accent colour's picker: Shade stays
+ * within what reads on light and dark cards ([Appearance.Custom]), a typed code outside it moves
+ * to the nearest shade that does, and a sample of a count and a Send button shows the colour in
+ * use. Otherwise, for the edge handle's colours, Shade is HSL lightness from black to white and
+ * any code is kept as typed.
  */
 @SuppressLint("ViewConstructor")
 class ColourPicker(
     context: Context,
     start: Appearance.Custom,
+    private val readable: Boolean = true,
 ) : LinearLayout(context) {
     var colour: Appearance.Custom = start
         private set
+
+    /** The colour made, as RGB. */
+    val rgb: Int get() = colour.rgb and 0xFFFFFF
 
     private val swatch = View(context)
     private val badge = Ui.text(context, 13f, 0, bold = true, lines = 1).apply {
@@ -43,9 +57,26 @@ class ColourPicker(
         gravity = Gravity.CENTER
         setPadding(dp(18), dp(9), dp(18), dp(9))
     }
-    private val hue = Bar(context, R.string.colour_hue, 359) { colour = colour.copy(hue = it); update() }
-    private val vividness = Bar(context, R.string.colour_vividness, 100) { colour = colour.copy(vividness = it); update() }
-    private val shade = Bar(context, R.string.colour_shade, 100) { colour = colour.copy(shade = it); update() }
+    private val hue = Bar(context, R.string.colour_hue, 359) { slid(colour.copy(hue = it)) }
+    private val vividness = Bar(context, R.string.colour_vividness, 100) { slid(colour.copy(vividness = it)) }
+    private val shade = Bar(context, R.string.colour_shade, 100) { slid(colour.copy(shade = it)) }
+    private val hexField = EditText(context).apply {
+        setSingleLine()
+        textSize = 16f
+        typeface = android.graphics.Typeface.MONOSPACE
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        // "#" and six hex digits, nothing else; a pasted code with "#" fits too.
+        filters = arrayOf(InputFilter.LengthFilter(7), InputFilter { src, start, end, _, _, _ ->
+            val kept = src.subSequence(start, end).filter { it in "#0123456789abcdefABCDEF" }
+            if (kept.length == end - start) null else kept
+        })
+        contentDescription = context.getString(R.string.colour_hex)
+    }
+    private val moved = Ui.text(context, 13f, 0, lines = 2)
+    /** Set while the field is being filled from the sliders, so it isn't read back as typing. */
+    private var filling = false
 
     /** The dialog theme's own secondary text colour, light or dark. */
     private val labelColour = context.obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecondary)).let {
@@ -69,10 +100,76 @@ class ColourPicker(
                 LayoutParams(-2, -2).apply { topMargin = dp(10) })
             addView(bar, LayoutParams(-1, dp(40)))
         }
+        addView(Ui.text(context, 13f, labelColour, bold = true, lines = 1).apply { setText(R.string.colour_hex) },
+            LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        addView(hexField, LayoutParams(dp(160), -2))
+        moved.setTextColor(labelColour)
+        moved.visibility = GONE
+        addView(moved, LayoutParams(-1, -2))
+        hexField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable) {
+                if (!filling) typed(s.toString())
+            }
+        })
+        hexField.setOnEditorActionListener { v, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                fillHex()
+                v.clearFocus()
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(v.windowToken, 0)
+            }
+            false
+        }
+        // Left half-typed, the field shows the colour in use again.
+        hexField.setOnFocusChangeListener { _, focused -> if (!focused) fillHex() }
+        if (!readable) {
+            badge.visibility = GONE
+            send.visibility = GONE
+        }
+        showSliders()
+        update()
+        fillHex()
+    }
+
+    /** A slider moved: the colour follows the sliders again, dropping a typed code. */
+    private fun slid(c: Appearance.Custom) {
+        colour = if (readable) c.copy(exact = null)
+        else c.copy(exact = Appearance.hsl(c.hue.toFloat(), c.vividness / 100f, c.shade / 100f))
+        moved.visibility = GONE
+        update()
+        fillHex()
+    }
+
+    /** A code typed or pasted: six digits make the colour, and the sliders move to it. */
+    private fun typed(text: String) {
+        val code = Appearance.parseHex(text) ?: return
+        colour = if (readable) {
+            Appearance.Custom.nearest(code)
+        } else {
+            val (h, s, l) = Appearance.hslOf(code)
+            Appearance.Custom((h.roundToInt()) % 360, (s * 100).roundToInt(), (l * 100).roundToInt(), exact = code)
+        }
+        // Moved to a readable shade: say what it became, and show it once typing is done.
+        val shownAs = rgb != code
+        moved.visibility = if (shownAs) VISIBLE else GONE
+        if (shownAs) moved.text = context.getString(R.string.colour_hex_moved, Appearance.hex(rgb))
+        showSliders()
+        update()
+    }
+
+    private fun showSliders() {
         hue.value = colour.hue
         vividness.value = colour.vividness
         shade.value = colour.shade
-        update()
+    }
+
+    private fun fillHex() {
+        filling = true
+        hexField.setText(Appearance.hex(rgb))
+        hexField.setSelection(hexField.text.length)
+        filling = false
     }
 
     private fun update() {
@@ -84,11 +181,15 @@ class ColourPicker(
         send.background = Ui.rounded(rgb, dp(20).toFloat())
         send.setTextColor(on)
         // Each bar shows the colours its own slider moves through, the others held where they are.
-        hue.colours = IntArray(13) { colour.copy(hue = minOf(it * 30, 359)).rgb }
-        vividness.colours = IntArray(6) { colour.copy(vividness = it * 20).rgb }
-        shade.colours = IntArray(6) { colour.copy(shade = it * 20).rgb }
+        hue.colours = IntArray(13) { along(colour.copy(hue = minOf(it * 30, 359))) }
+        vividness.colours = IntArray(6) { along(colour.copy(vividness = it * 20)) }
+        shade.colours = IntArray(6) { along(colour.copy(shade = it * 20)) }
         for (b in listOf(hue, vividness, shade)) b.thumbColour = rgb
     }
+
+    /** What the sliders at [c] make, ignoring a typed code. */
+    private fun along(c: Appearance.Custom): Int =
+        if (readable) c.copy(exact = null).rgb else Appearance.hsl(c.hue.toFloat(), c.vividness / 100f, c.shade / 100f)
 
     /** A gradient track with a ring for a thumb; dragging anywhere along it sets the value. */
     private class Bar(context: Context, val label: Int, private val max: Int, private val onChange: (Int) -> Unit) : View(context) {

@@ -150,6 +150,41 @@ class AppearanceTest {
         assertEquals(blue, yellow, 0.01)
     }
 
+    // Hex codes in the colour picker (ADR 0067).
+
+    @Test fun `a typed code that reads on cards is kept exactly`() {
+        val c = Appearance.Custom.nearest(0x3A7BD5)
+        assertEquals(0x3A7BD5, c.rgb)
+        assertEquals(0x3A7BD5, c.exact)
+    }
+
+    @Test fun `a typed code too light or too dark moves to the nearest readable shade of its hue`() {
+        val yellow = Appearance.Custom.nearest(0xFFFF00)
+        assertNull(yellow.exact)
+        assertEquals(100, yellow.shade)
+        assertEquals(60, yellow.hue)
+        assertEquals(Appearance.LUMINANCE_MAX, Appearance.luminance(yellow.rgb), 0.01)
+        val black = Appearance.Custom.nearest(0x000000)
+        assertEquals(0, black.shade)
+        assertEquals(Appearance.LUMINANCE_MIN, Appearance.luminance(black.rgb), 0.01)
+    }
+
+    @Test fun `hue and saturation round-trip through hsl`() {
+        for (rgb in listOf(0x3A7BD5, 0xFF453A, 0x30D158, 0x808080, 0xFFFFFF, 0x000000)) {
+            val (h, s, l) = Appearance.hslOf(rgb)
+            assertEquals(Integer.toHexString(rgb), rgb, Appearance.hsl(h, s, l))
+        }
+    }
+
+    @Test fun `hex codes parse with or without a hash and print as six digits`() {
+        assertEquals(0x3A7BD5, Appearance.parseHex("#3a7bd5"))
+        assertEquals(0x3A7BD5, Appearance.parseHex("3A7BD5"))
+        assertNull(Appearance.parseHex("3A7BD"))
+        assertNull(Appearance.parseHex("#3A7BDG"))
+        assertEquals("#0A84FF", Appearance.hex(0x0A84FF))
+        assertEquals("#0A84FF", Appearance.hex(0xFF0A84FF.toInt()))
+    }
+
     // Settings' palette from the Accent colour (ADR 0037).
 
     private val seeds = listOf(
