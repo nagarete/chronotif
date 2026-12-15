@@ -341,6 +341,14 @@ object Prefs {
         get() = sp.getBoolean("stack_chats", true)
         set(v) = sp.edit().putBoolean("stack_chats", v).apply()
 
+    /**
+     * The Held order (ADR 0068): while the Panel is open or the lock-screen view awake, a clear
+     * leaves the other cards where they were until the next open or wake sorts again.
+     */
+    var keepOrder: Boolean
+        get() = sp.getBoolean("keep_order", true)
+        set(v) = sp.edit().putBoolean("keep_order", v).apply()
+
     /** Swiping a card sideways clears it; off, cards clear from their Preview or a section's Clear. */
     var swipeToClear: Boolean
         get() = sp.getBoolean("swipe_to_clear", true)

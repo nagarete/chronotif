@@ -988,6 +988,9 @@ class SetupActivity : Activity() {
             toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
                 Prefs.swipeToClear = it
             }
+            toggle(R.string.keep_order, R.string.keep_order_desc, { Prefs.keepOrder }) {
+                Prefs.keepOrder = it
+            }
             toggle(R.string.stack_chats, R.string.stack_chats_desc, { Prefs.stackChats }) {
                 Prefs.stackChats = it
             }
@@ -2469,6 +2472,7 @@ class SetupActivity : Activity() {
             R.string.time_format -> getString(timeFormats[Prefs.timeFormat.ordinal])
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.keep_order -> onOff(Prefs.keepOrder)
             R.string.stack_chats -> onOff(Prefs.stackChats)
             R.string.priority_limit -> priorityLimits.getOrNull(Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours))?.let(::getString)
             R.string.appearance_style -> styleName()
