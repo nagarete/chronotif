@@ -376,6 +376,10 @@ object UsageData {
         "set_enabled" to Prefs.enabled,
         "set_swipe_to_clear" to Prefs.swipeToClear,
         "set_keep_order" to Prefs.keepOrder,
+        "set_swipe_actions" to Prefs.swipeActions,
+        "set_swipe_left" to Prefs.swipeLeft.key,
+        "set_swipe_right" to Prefs.swipeRight.key,
+        "set_swipe_snooze" to Prefs.swipeSnooze.name.lowercase(),
         "set_stack_chats" to Prefs.stackChats,
         // How many, never which (ADR 0016).
         "set_priority_apps" to Prefs.appLevels.values.count { it.level == Level.PRIORITY },

@@ -978,6 +978,146 @@ class NotificationBehaviorTest {
         }
     }
 
+    // Swipe actions (ADR 0069).
+
+    /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
+    private class Swipes(val cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
+        val snoozed: MutableList<Pair<String, Long>> = ArrayList())
+
+    private fun <T> withSwipingPanelList(block: (NotifList, LinearLayout, Swipes) -> T): T = withLockList { _, container ->
+        val got = Swipes()
+        val source = object : CardSource by CardSource.Real {
+            override fun dismissAll(entries: List<Entry>) { got.cleared += entries.map { it.key } }
+            override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
+                got.pressed += e.key to a.semanticAction
+                return false
+            }
+            override fun snooze(e: Entry, until: Long) { got.snoozed += e.key to until }
+        }
+        val list = NotifList(object : NotifList.Host {
+            override val context: Context = container.context
+            override fun launched() {}
+            override fun guarded(action: () -> Unit) = action()
+        }, container, onLock = false, source = source)
+        block(list, container, got)
+    }
+
+    private fun mailWithButtons(subject: String, markRead: Boolean = true, archive: Boolean = true): Notification {
+        fun button(title: String, semantic: Int) = Notification.Action.Builder(null, title,
+            android.app.PendingIntent.getBroadcast(context, title.hashCode(), android.content.Intent("example.$title"), android.app.PendingIntent.FLAG_IMMUTABLE))
+            .setSemanticAction(semantic).build()
+        return Notification.Builder(context, "mail")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Maya Chen").setContentText(subject)
+            .apply {
+                if (markRead) addAction(button("Mark as read", Notification.Action.SEMANTIC_ACTION_MARK_AS_READ))
+                if (archive) addAction(button("Archive", Notification.Action.SEMANTIC_ACTION_ARCHIVE))
+            }
+            .build()
+    }
+
+    private fun cardShowing(container: View, text: String) =
+        views(container).filterIsInstance<app.chronotif.ui.CardView>().first { card -> texts(card).contains(text) }
+
+    @Test
+    fun withSwipeActionsOffASwipeEitherWayClears() {
+        val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            assertNull(card.swipeBand(1))
+            card.swipeTo!!(1)
+            card.swipeTo!!(-1)
+            assertEquals(listOf(e.key, e.key), got.cleared)
+            assertTrue(got.pressed.isEmpty())
+        }
+    }
+
+    @Test
+    fun aSwipeSetToMarkAsReadPressesTheAppsButton() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
+        val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            assertEquals("Mark as read", card.swipeBand(1)?.label)
+            assertEquals("Archive", card.swipeBand(-1)?.label)
+            card.swipeTo!!(1)
+            card.swipeTo!!(-1)
+            assertEquals(listOf(e.key to Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
+                e.key to Notification.Action.SEMANTIC_ACTION_ARCHIVE), got.pressed)
+            assertTrue(got.cleared.isEmpty())
+        }
+    }
+
+    @Test
+    fun aCardWithoutTheAppsButtonIsClearedAndItsBandSaysSo() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val e = post(mailWithButtons("Trip photos", markRead = false), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            assertEquals("Clear", card.swipeBand(1)?.label)
+            card.swipeTo!!(1)
+            assertEquals(listOf(e.key), got.cleared)
+            assertTrue(got.pressed.isEmpty())
+        }
+    }
+
+    @Test
+    fun aSwipeSetToSnoozeSnoozesForTheSnoozeLength() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.SNOOZE
+        Prefs.swipeSnooze = app.chronotif.core.SnoozeFor.HOURS_3
+        val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            assertEquals("Snooze 3 h", card.swipeBand(-1)?.label)
+            val before = System.currentTimeMillis()
+            card.swipeTo!!(-1)
+            val (key, until) = got.snoozed.single()
+            assertEquals(e.key, key)
+            assertTrue(until - before in 3 * 3_600_000L - 5_000..3 * 3_600_000L + 5_000)
+        }
+    }
+
+    @Test
+    fun aSwipeSetToNoneSpringsBack() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.NONE
+        post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            assertTrue(card.swipeBand(-1)!!.springs)
+            card.swipeTo!!(-1)
+            assertTrue(got.cleared.isEmpty() && got.pressed.isEmpty())
+        }
+    }
+
+    @Test
+    fun aCollapsedAppStackMarksEachCardReadAndClearsThoseWithoutTheButton() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val minute = 60_000L
+        val base = 100 * minute
+        val read = post(mailWithButtons("Trip photos"), time = base - minute, id = 1, pkg = "example.mail")
+        val plainOne = post(mailWithButtons("Lunch on Friday", markRead = false), time = base - 2 * minute, id = 2, pkg = "example.mail")
+        Prefs.markChecked(base + 1)
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
+            assertEquals("Mark as read", stack.card.swipeBand(1)?.label)
+            stack.card.swipeTo!!(1)
+            assertEquals(listOf(read.key to Notification.Action.SEMANTIC_ACTION_MARK_AS_READ), got.pressed)
+            assertEquals(listOf(plainOne.key), got.cleared)
+        }
+    }
+
     @Test
     fun tappingAnOpenStacksNameClosesIt() {
         post(notification(listOf("Jiah" to 1100L, "Gawd damn" to 1200L)), 1200)

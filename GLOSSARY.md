@@ -135,6 +135,10 @@ _Avoid_: Stack (Conversation and App stacks), Peek, compact view
 The list's order as it was when the Panel opened or the lock-screen view woke, minus whatever has been removed since, plus whatever has arrived. Clearing a card takes only that card away: the others, and the cards in each stack, stay where they were until the next open or wake sorts by time again. A notification with new activity is an arrival and goes to the top. On unless turned off (ADR 0068).
 _Avoid_: Frozen order, sticky order, paused sorting
 
+**Swipe action**:
+What swiping a card left or right does, one for each direction: Clear, Snooze, Mark as read, Archive or None. Mark as read and Archive press the app's own button; a card without one is cleared. Snooze is for the one length picked with them. Off unless turned on, and then a swipe either way clears, as it always did (ADR 0069).
+_Avoid_: Swipe gesture (the finger's movement), quick action, Handle action (the edge handle's)
+
 **Media player**:
 A playback control for an app that is playing or paused, shown above everything else and never counted as New. On the lock-screen view at rest, the newest one shows its artwork large above it (ADR 0012). A paused or stopped Media player may be swiped away using Android's normal cancellation for clearable notifications, or the sending app's deleteIntent for protected media. The player stays visible if no real dismissal occurs. Active playback cannot be dismissed.
 _Avoid_: Now playing card

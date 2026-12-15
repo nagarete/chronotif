@@ -349,6 +349,25 @@ object Prefs {
         get() = sp.getBoolean("keep_order", true)
         set(v) = sp.edit().putBoolean("keep_order", v).apply()
 
+    /** Swipe actions (ADR 0069): off, a swipe either way clears; on, [swipeLeft] and [swipeRight] say what it does. */
+    var swipeActions: Boolean
+        get() = sp.getBoolean("swipe_actions", false)
+        set(v) = sp.edit().putBoolean("swipe_actions", v).apply()
+
+    var swipeLeft: app.chronotif.core.SwipeAction
+        get() = app.chronotif.core.SwipeAction.of(sp.getString("swipe_left", null))
+        set(v) = sp.edit().putString("swipe_left", v.key).apply()
+
+    var swipeRight: app.chronotif.core.SwipeAction
+        get() = app.chronotif.core.SwipeAction.of(sp.getString("swipe_right", null))
+        set(v) = sp.edit().putString("swipe_right", v.key).apply()
+
+    /** How long a swipe set to Snooze snoozes for: one of the Preview's own lengths, 1 hour unless changed. */
+    var swipeSnooze: app.chronotif.core.SnoozeFor
+        get() = sp.getString("swipe_snooze", null)
+            ?.let { k -> app.chronotif.core.SnoozeFor.entries.firstOrNull { it.name == k } } ?: app.chronotif.core.SnoozeFor.HOUR_1
+        set(v) = sp.edit().putString("swipe_snooze", v.name).apply()
+
     /** Swiping a card sideways clears it; off, cards clear from their Preview or a section's Clear. */
     var swipeToClear: Boolean
         get() = sp.getBoolean("swipe_to_clear", true)
