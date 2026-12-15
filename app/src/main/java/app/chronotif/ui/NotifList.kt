@@ -216,6 +216,7 @@ class NotifList(
     fun resetUi() {
         expanded.clear()
         openStacks.clear()
+        openAppStackCards.clear()
         replying = null
         runningRevealed = false
     }
@@ -394,7 +395,7 @@ class NotifList(
                 } else {
                     appStack(stack, rows, today, CardView.Style.FULL)
                     val id = appStackId(stack)
-                    if (i == 0) pileTop(start, id in openStacks, {
+                    if (i == 0) pileTop(start, appStackOpen(stack), {
                         openStacks += id
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }, { openStacks -= id })
@@ -474,6 +475,26 @@ class NotifList(
     private fun newStackId(key: String) = "new|$key"
     private fun priorityStackId(key: String) = "priority|$key"
     private fun appStackId(stack: List<Piece>) = "app|${stack[0].id}"
+
+    /** The cards each open App stack last showed, by its id, so it can be found again once its id changes. */
+    private val openAppStackCards = HashMap<String, Set<String>>()
+
+    /**
+     * Whether an App stack is open. Its id names its newest card, so clearing that card changes the
+     * id: a stack that shares a card with one open at the last render stays open under its new id.
+     */
+    private fun appStackOpen(stack: List<Piece>): Boolean {
+        val id = appStackId(stack)
+        val cards = stack.mapTo(HashSet()) { it.id }
+        if (id !in openStacks) {
+            val was = openAppStackCards.entries.firstOrNull { (k, v) -> k in openStacks && v.any { it in cards } }?.key
+                ?: return false
+            openStacks -= was
+            openStacks += id
+        }
+        openAppStackCards[id] = cards
+        return true
+    }
 
     /** The app a card stacks by; a conversation with several messages is already its own stack, so it stands alone. */
     /**
@@ -561,7 +582,7 @@ class NotifList(
         val stackId = appStackId(stack)
         val entries = stack.map { it.e }
         val replyingHere = replying?.first.let { r -> r != null && stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } }
-        if (stackId in openStacks || replyingHere) {
+        if (appStackOpen(stack) || replyingHere) {
             rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
                 close = {
                     openStacks -= stackId
