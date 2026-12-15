@@ -7,7 +7,8 @@
       "Fixed an open app stack in Earlier closing when you cleared its newest card. It now stays open with the cards left.",
       "The edge handle's three colours under Settings → Edge handle → Colour can now be your own: Your own colour, at the end of each row, opens the colour picker. The colour picker also takes a hex code, for the handle and the Accent colour. For the Accent colour, a code too light or too dark to read on cards moves to the nearest shade that does, and the picker tells you which.",
       "Clearing a card no longer moves the others: while the panel is open, or the lock screen is awake, every other card and stack stays where it was, and the list sorts by time again the next time it opens. New notifications still come in at the top. Settings → Panel → General → Keep the order while open turns this off.",
-      "New Swipe actions under Settings → Panel → General, off unless you turn them on: pick what swiping left and right does, from Clear, Snooze, Mark as read, Archive and None, and how long a swipe snoozes for. Mark as read and Archive press the app's own button, and a card without one is cleared. While you drag, the card shows what letting go will do."
+      "New Swipe actions under Settings → Panel → General, off unless you turn them on: pick what swiping left and right does, from Clear, Snooze, Mark as read, Archive and None, and how long a swipe snoozes for. Mark as read and Archive press the app's own button, and a card without one is cleared. While you drag, the card shows what letting go will do.",
+      "On some phones, such as a Pixel 7 on Android 17, the blur behind the panel and Search could take seconds to come in. Search now blurs the way the system shade does, and the panel's blur has a faint dim under it, so the blur should come in at once."
     ]
   },
   "stable": [

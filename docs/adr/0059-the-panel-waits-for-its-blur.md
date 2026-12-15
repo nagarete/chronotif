@@ -1,5 +1,7 @@
 # The Panel waits for its blur
 
+Partly superseded by [ADR 0070](0070-search-blurs-its-own-window-and-the-panels-blur-keeps-a-faint-dim.md): the window blurs over a dim of 1%, not none.
+
 Adds to [ADR 0053](0053-instant-blur-gives-a-pull-its-blur-from-the-start.md), which it doesn't change.
 
 An open that blurs from the start is meant to show the blur first, then the Panel over it. That covers a tap, the edge handle, the tile, Open panel, and a status-bar pull with Instant blur on. It didn't always happen. A tester saw the Panel come in before the screen behind had blurred (#177). On the emulator, the Panel's header showed over a sharp screen for one or two frames.

@@ -67,6 +67,23 @@ class SearchActivityTest {
         }
     }
 
+    // ADR 0070: a layer Android adds under the window blurred seconds late on a Pixel 7 on
+    // Android 17, so Search's window draws its blur itself, as the system shade does.
+    @Test fun theBlurIsTheWindowsOwnNotALayerUnderIt() {
+        val listeners = Class.forName("android.view.CrossWindowBlurListeners").getMethod("getInstance").invoke(null)
+        org.robolectric.util.ReflectionHelpers.setField(listeners, "mCrossWindowBlurEnabled", true)
+        try {
+            assertTrue(Backdrop.blurs(context))
+            val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+            val attrs = controller.get().window.attributes
+            assertEquals(0, attrs.flags and android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            assertEquals(0, attrs.blurBehindRadius)
+            controller.destroy()
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setField(listeners, "mCrossWindowBlurEnabled", false)
+        }
+    }
+
     @Test fun backHidesTheKeyboardBeforeItClosesSearch() {
         val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
         val activity = controller.get()
