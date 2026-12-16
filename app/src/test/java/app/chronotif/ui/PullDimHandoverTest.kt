@@ -7,6 +7,7 @@ import android.content.Context
 import android.animation.ValueAnimator
 import android.os.Looper
 import android.view.Choreographer
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AnimationUtils
@@ -73,11 +74,17 @@ class PullDimHandoverTest {
             .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
     }
 
+    private fun panelIn(v: View): PanelView? = when (v) {
+        is PanelView -> v
+        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { panelIn(v.getChildAt(it)) }
+        else -> null
+    }
+
     /** Opens a pull with a flick and returns each frame's window dim and panel dim. */
     private fun openPull(): List<Pair<Float, Float>> {
         val pull = Panel.pull(context)!!
         val root = root()
-        val panel = root.getChildAt(0) as PanelView
+        val panel = panelIn(root)!!
         val params = root.layoutParams as WindowManager.LayoutParams
         // Robolectric runs every frame in one go, so each frame is looked at as it's drawn.
         val frames = mutableListOf<Pair<Float, Float>>()

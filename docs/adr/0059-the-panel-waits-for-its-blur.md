@@ -1,5 +1,7 @@
 # The Panel waits for its blur
 
+Superseded by [ADR 0074](0074-the-panels-window-blurs-its-own-surface.md): the Panel's window blurs its own surface, so the blur is in its first frame and nothing waits.
+
 Partly superseded by [ADR 0070](0070-search-blurs-its-own-window-and-the-panels-blur-keeps-a-faint-dim.md): the window blurs over a dim of 1%, not none.
 
 Adds to [ADR 0053](0053-instant-blur-gives-a-pull-its-blur-from-the-start.md), which it doesn't change.

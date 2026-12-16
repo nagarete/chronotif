@@ -1,5 +1,7 @@
 # Instant blur gives a pull its blur from the start
 
+Since [ADR 0074](0074-the-panels-window-blurs-its-own-surface.md) the blur changes without laying the window out again. What the switch does stays.
+
 Adds to [ADR 0033](0033-appearance-changes-colour-and-see-through-not-layout.md) and [ADR 0009](0009-the-panel-is-kept-between-opens.md), which it doesn't change.
 
 A status-bar swipe brings the Panel down under the finger. While it moves, only the Panel's own light dim follows; the Backdrop's blur fades in over 160 ms once the Panel has settled open. Changing a window's blur radius lays the window out again, which costs a Poco X3 most of a frame, so the blur waits until nothing else moves. Before the Panel followed the finger (#63), a swipe just opened it, and the blur was there at once. A tester missed that and asked for it back (#177). Every other way of opening the Panel (a tap, the edge handle, the tile, Open panel) already blurs at once.

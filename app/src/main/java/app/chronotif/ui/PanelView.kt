@@ -265,26 +265,6 @@ class PanelView(
         scroll.translationY = (progress - 1f) * dp(PULL_TRAVEL_DP)
     }
 
-    /**
-     * Shows nothing but the dim while the host window's blur comes in (ADR 0059). The rest is
-     * drawn at no opacity rather than skipped, so the cards' drawing is recorded during the wait
-     * and the slide's first frame only moves it. A reply's field can still take focus meanwhile.
-     */
-    fun waitForBlur(waiting: Boolean) {
-        if (waitingForBlur == waiting) return
-        waitingForBlur = waiting
-        for (i in 0 until childCount) getChildAt(i).let { if (it !== scrim) it.transitionAlpha = if (waiting) 0f else 1f }
-        // The cards' first fade may have started unseen; it starts again as they show.
-        if (!waiting && revealed) {
-            content.animate().cancel()
-            content.alpha = 0f
-            content.animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        }
-    }
-
-    internal var waitingForBlur = false
-        private set
-
     /** The panel's own dim, for a host window that dims but can't follow a pull every frame. */
     fun dim(amount: Float) {
         if (windowDims) scrim.alpha = amount
