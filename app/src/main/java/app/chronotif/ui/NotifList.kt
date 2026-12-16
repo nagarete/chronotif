@@ -260,8 +260,8 @@ class NotifList(
                 else -> false
             }
         }
-        // Read ahead of the first drag, whose band can't wait for them.
-        if (swipesPressButtons()) all.forEach { AppButtons.warm(ctx, it) }
+        // Mostly read as notifications arrive. This is for a swipe setting picked since, and for a read that failed.
+        AppButtons.warm(ctx, all)
         val lastCheck = source.lastCheck
         // Pins and the Priority time limit end by the clock: the list is placed afresh each render.
         val now = System.currentTimeMillis()
@@ -902,10 +902,6 @@ class NotifList(
         else -> Prefs.swipeRight
     }
 
-    /** Whether a swipe either way presses an app's own button. */
-    private fun swipesPressButtons() = Prefs.swipeActions &&
-        listOf(Prefs.swipeLeft, Prefs.swipeRight).any { it == SwipeAction.MARK_READ || it == SwipeAction.ARCHIVE }
-
     private fun can(t: Target) = SwipeAction.Can(
         clear = t.canClear,
         // As the Preview offers Snooze: not for calls, Media players or Running.
@@ -967,10 +963,15 @@ class NotifList(
     /** Presses the app's own button, unlocking first on the lock screen when it needs that, as its card's button would. */
     private fun press(e: Entry, button: Notification.Action) {
         val live = live(e)
-        // Apps take the card away once it's read or archived. If one doesn't, or took the button
-        // away during the drag, the card comes back.
+        val now = AppButtons.same(live, button)
+        if (now == null) {
+            // The app took the button away during the drag: the card comes straight back.
+            render()
+            return
+        }
+        // Apps take the card away once it's read or archived. If one doesn't, it comes back.
         hideUntilGone(listOf(e.key))
-        AppButtons.same(live, button)?.let { runAction(live, it) }
+        runAction(live, now)
     }
 
     /** What the card slides over for [outcome]: the action, or Clear where the cards fall back to it. */

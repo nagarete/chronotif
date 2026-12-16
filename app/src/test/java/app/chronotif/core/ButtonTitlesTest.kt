@@ -3,13 +3,15 @@
 package app.chronotif.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ButtonTitlesTest {
     private val names = ButtonTitles.Names(markRead = listOf("read"), archive = listOf("archive", "archive_imap"), others = listOf("delete"))
 
-    private fun titles(vararg languages: Map<String, String>) =
-        ButtonTitles.of(names, languages.asSequence().map { texts -> { name: String -> texts[name] } })
+    private fun titles(vararg languages: Map<String, String>, all: Boolean = true) =
+        ButtonTitles.Reader(names).apply { for (texts in languages) add(texts::get) }.titles(all)
 
     @Test
     fun titlesCoverEveryLanguageAndEveryName() {
@@ -30,5 +32,23 @@ class ButtonTitlesTest {
     @Test
     fun aNameTheAppNoLongerHasFindsNothing() {
         assertEquals(emptySet<String>(), titles(mapOf("archive" to "Archive")).markRead)
+    }
+
+    @Test
+    fun untilEveryLanguageIsInACardWithAnUnknownTitleIsLeftAlone() {
+        val english = mapOf("read" to "Mark as read", "archive" to "Archive", "delete" to "Delete")
+        val some = titles(english, all = false)
+        assertEquals(setOf("Archive"), some.archive)
+        assertTrue(some.covers(listOf("Delete", "Mark as read")))
+        // "Archive" might be this other language's word for Delete.
+        assertFalse(some.covers(listOf("Archive", "Als gelesen markieren")))
+        assertTrue(titles(english).covers(listOf("Archive", "Als gelesen markieren")))
+    }
+
+    @Test
+    fun whileOnlySomeLanguagesAreInATitleAnotherButtonAlsoHasIsLeftOut() {
+        val some = titles(mapOf("archive" to "Remove", "delete" to "Remove", "read" to "Mark as read"), all = false)
+        assertEquals(emptySet<String>(), some.archive)
+        assertEquals(setOf("Mark as read"), some.markRead)
     }
 }

@@ -49,6 +49,7 @@ class SwipeDismiss(
     /** The band the view is sliding over now, None's included. */
     internal var current: Band? = null
         private set
+    internal val showsBand get() = drawn != null
     private var tracker: VelocityTracker? = null
     var dismissing = false
         private set
@@ -149,7 +150,8 @@ class SwipeDismiss(
             v.translationX = 0f
             v.alpha = 1f
         }
-        hideBand(v)
+        // The list may be drawn again with the finger down: the band stays under it.
+        if (!dragging) hideBand(v)
     }
 
     /**

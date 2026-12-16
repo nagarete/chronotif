@@ -430,6 +430,7 @@ object Apps {
 
     /** Starts loading what [entries] will need, so the panel finds it ready. */
     fun warm(context: Context, entries: Collection<Entry>) {
+        AppButtons.warm(context, entries)
         for (e in entries) {
             label(context, e.pkg)
             icon(context, e)
@@ -718,10 +719,13 @@ object Apps {
         NotifStore.changed()
     }
 
-    /** [pkg] was updated, or turned a component on or off: its name and icons may have changed. */
-    fun packageChanged(pkg: String) {
+    /**
+     * [pkg] was installed or updated, or turned a component on or off: its name and icons may have
+     * changed. Its [texts] only change with an install or update.
+     */
+    fun packageChanged(pkg: String, texts: Boolean = true) {
         labels.remove(pkg)
-        AppButtons.packageChanged(pkg)
+        if (texts) AppButtons.packageChanged(pkg)
         for (k in icons.snapshot().keys) if (k.substringBefore('|') == pkg) icons.remove(k)
         noIcon.removeAll { it.substringBefore('|') == pkg }
         for (k in actionIcons.snapshot().keys) if (k.startsWith("r:$pkg:")) actionIcons.remove(k)
@@ -730,14 +734,27 @@ object Apps {
         NotifStore.changed()
     }
 
-    /** Hears about app updates for [packageChanged], for as long as the process runs. */
+    /** Hears about installs and updates for [packageChanged], for as long as the process runs. */
     fun watchPackages(context: Context) {
+        val app = context.applicationContext
+        fun changed(pkg: String, texts: Boolean = true) {
+            packageChanged(pkg, texts)
+            // Read again now rather than at the next open, whose first swipe would go without them.
+            AppButtons.warm(app, NotifStore.visible())
+        }
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, intent: android.content.Intent) {
-                intent.data?.schemeSpecificPart?.let(::packageChanged)
+                // An update says so with PACKAGE_REPLACED as well. Alone, this is a first install or a reinstall.
+                if (intent.action == android.content.Intent.ACTION_PACKAGE_ADDED &&
+                    intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)) return
+                val pkg = intent.data?.schemeSpecificPart ?: return
+                // An app turning its own components on or off lists them. Any other change lists the app itself, or nothing.
+                val components = intent.getStringArrayExtra(android.content.Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST).orEmpty()
+                changed(pkg, texts = components.isEmpty() || pkg in components)
             }
         }
         val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
             addAction(android.content.Intent.ACTION_PACKAGE_CHANGED)
             addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
@@ -749,5 +766,16 @@ object Apps {
             @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // The flags only exist from API 33.
             context.registerReceiver(receiver, filter)
         }
+        // Those broadcasts stay within the user's own profile. This hears about a work profile's apps.
+        context.getSystemService(android.content.pm.LauncherApps::class.java)?.registerCallback(object : android.content.pm.LauncherApps.Callback() {
+            private fun heard(pkg: String, user: android.os.UserHandle) {
+                if (user != Process.myUserHandle()) changed(pkg)
+            }
+            override fun onPackageAdded(pkg: String, user: android.os.UserHandle) = heard(pkg, user)
+            override fun onPackageChanged(pkg: String, user: android.os.UserHandle) = heard(pkg, user)
+            override fun onPackageRemoved(pkg: String, user: android.os.UserHandle) {}
+            override fun onPackagesAvailable(pkgs: Array<out String>, user: android.os.UserHandle, replacing: Boolean) {}
+            override fun onPackagesUnavailable(pkgs: Array<out String>, user: android.os.UserHandle, replacing: Boolean) {}
+        })
     }
 }
