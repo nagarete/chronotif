@@ -38,7 +38,7 @@ enum class HandleGesture(val key: String, val default: HandleAction, val before:
  * data sends, so it never changes; the shortcut actions share their [LockShortcut] keys. [system]
  * marks the System actions: only the accessibility service can do them, so they run while the
  * status-bar swipe's service is on, and the gesture picker shows them in a group of their own
- * (ADR 0050, ADR 0051). The order here is the picker's.
+ * (ADR 0050, ADR 0051, ADR 0073). The order here is the picker's.
  */
 enum class HandleAction(val key: String, val system: Boolean = false) {
     NONE("none"),
@@ -61,6 +61,8 @@ enum class HandleAction(val key: String, val system: Boolean = false) {
     BACK("back", system = true),
     SCREENSHOT("screenshot", system = true),
     QUICK_SETTINGS("quick_settings", system = true),
+    /** Locks as the power button does; unlike [SLEEP], it has no other way when the service is off (ADR 0073). */
+    LOCK_SCREEN("lock_screen", system = true),
     POWER_MENU("power_menu", system = true),
     SPLIT_SCREEN("split_screen", system = true);
 

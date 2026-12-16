@@ -434,6 +434,7 @@ internal class ShortcutPicker(
             HandleAction.BACK -> R.drawable.ic_arrow_back
             HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
             HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
+            HandleAction.LOCK_SCREEN -> R.drawable.ic_lock
             HandleAction.POWER_MENU -> R.drawable.ic_power
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.FLASHLIGHT -> R.drawable.ic_flashlight
@@ -455,6 +456,7 @@ internal class ShortcutPicker(
             HandleAction.BACK -> R.string.handle_action_back
             HandleAction.SCREENSHOT -> R.string.handle_action_screenshot
             HandleAction.QUICK_SETTINGS -> R.string.handle_action_quick_settings
+            HandleAction.LOCK_SCREEN -> R.string.handle_action_lock_screen
             HandleAction.POWER_MENU -> R.string.handle_action_power_menu
             HandleAction.SPLIT_SCREEN -> R.string.handle_action_split_screen
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)

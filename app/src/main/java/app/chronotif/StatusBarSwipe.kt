@@ -39,7 +39,7 @@ import kotlin.math.abs
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
  * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
  * While it's on, the edge handle's Sleep and System actions, and Double-tap to sleep on the
- * lock-screen view, also use its global actions (ADR 0039, 0050, 0051).
+ * lock-screen view, also use its global actions (ADR 0039, 0050, 0051, 0073).
  *
  * Android 16, and TCL's Android 15, take a downward swipe on the status bar for the system shade
  * even so, and cancel the strip's touch; Chronotif then closes that shade and opens the panel

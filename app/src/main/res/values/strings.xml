@@ -467,7 +467,7 @@
     <string name="status_swipe_title">Status-bar swipe</string>
     <string name="status_swipe_desc">Swipe the status bar\'s left half to open Chronotif. Uses Accessibility only to place the touch area</string>
     <string name="status_swipe_enabled">Use status-bar swipe</string>
-    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep from the edge handle or double-tap the lock screen, and to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot. It doesn\'t read other apps\' screens. Turn the swipe off any time in Chronotif\'s setup.</string>
+    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, and to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot. It doesn\'t read other apps\' screens. Turn the swipe off any time in Chronotif\'s setup.</string>
     <string name="handle_enabled">Edge handle</string>
     <string name="handle_enabled_desc">Lights up when something is new. Hold it to move it</string>
     <string name="handle_gestures">Gestures</string>
@@ -485,6 +485,7 @@
     <string name="handle_action_back">Back</string>
     <string name="handle_action_screenshot">Screenshot</string>
     <string name="handle_action_quick_settings">Quick Settings</string>
+    <string name="handle_action_lock_screen">Lock screen</string>
     <string name="handle_action_power_menu">Power menu</string>
     <string name="handle_action_split_screen">Split screen</string>
     <string name="handle_action_home">Home</string>
@@ -506,7 +507,7 @@
     <string name="handle_no_dnd">Do Not Disturb needs notification access</string>
     <string name="handle_dnd_not_ours">Another mode keeps Do Not Disturb on. Tap for Settings</string>
     <string name="handle_app_gone">That app isn\'t installed any more</string>
-    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles power menu restart split screen multi-window flashlight camera photo video record</string>
+    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles lock phone power button power menu restart split screen multi-window flashlight camera photo video record</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>
