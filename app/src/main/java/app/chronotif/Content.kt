@@ -708,6 +708,7 @@ object Apps {
             android.content.pm.ActivityInfo.CONFIG_DENSITY or android.content.pm.ActivityInfo.CONFIG_UI_MODE
         if (diff and affects == 0) return
         labels.clear()
+        if (diff and android.content.pm.ActivityInfo.CONFIG_LOCALE != 0) AppButtons.drop()
         icons.evictAll()
         noIcon.clear()
         actionIcons.evictAll()
@@ -720,6 +721,7 @@ object Apps {
     /** [pkg] was updated, or turned a component on or off: its name and icons may have changed. */
     fun packageChanged(pkg: String) {
         labels.remove(pkg)
+        AppButtons.packageChanged(pkg)
         for (k in icons.snapshot().keys) if (k.substringBefore('|') == pkg) icons.remove(k)
         noIcon.removeAll { it.substringBefore('|') == pkg }
         for (k in actionIcons.snapshot().keys) if (k.startsWith("r:$pkg:")) actionIcons.remove(k)

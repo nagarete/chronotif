@@ -23,26 +23,32 @@ import kotlin.math.sign
  * While [resist] says so (Swipe to clear is off), a sideways drag still takes over, so it
  * doesn't end as a tap, but the view only gives a little and springs back.
  *
- * With Swipe actions on (ADR 0069), [band] says what letting go towards a side (-1 left, 1 right)
- * will do, and the view slides over it, drawn in the room it leaves; a [Band.springs] side gives
- * only a little, as when resisting. [onDismiss] is told which side the view went.
+ * [plan] says what letting go towards a side (-1 left, 1 right) will do. It is asked once for each
+ * side, as a drag starts, so what the band says is what happens, whatever changes meanwhile (ADR
+ * 0072). With Swipe actions on (ADR 0069) the view slides over the plan's band, drawn in the room
+ * it leaves; a [Band.springs] side gives only a little, as when resisting.
  */
 class SwipeDismiss(
     private val canDismiss: () -> Boolean,
-    private val onDismiss: (side: Int) -> Unit,
     private val resist: () -> Boolean = { false },
-    private val band: (side: Int) -> Band? = { null },
+    private val plan: (side: Int) -> Plan,
 ) : View.OnTouchListener {
     /** What a swipe towards one side will do: its word, icon and colour; [springs] for None. */
     data class Band(val label: String, val icon: Int, val colour: Int, val springs: Boolean = false)
+
+    /** What letting go towards one side does: [run] once the view has gone, and the [band] that says so. */
+    class Plan(val band: Band?, val run: () -> Unit)
 
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
     private var resisting = false
     private var drawn: BandDrawable? = null
-    /** The band for the side the view is dragged towards now, None's included. */
-    private var current: Band? = null
+    private var left: Plan? = null
+    private var right: Plan? = null
+    /** The band the view is sliding over now, None's included. */
+    internal var current: Band? = null
+        private set
     private var tracker: VelocityTracker? = null
     var dismissing = false
         private set
@@ -67,12 +73,14 @@ class SwipeDismiss(
                 if (!dragging && abs(dx) > cfg.scaledTouchSlop && abs(dx) > abs(dy) * 1.5f) {
                     dragging = true
                     resisting = resist()
+                    left = if (resisting) null else plan(-1)
+                    right = if (resisting) null else plan(1)
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.cancelLongPress()
                     v.isPressed = false
                 }
                 if (dragging) {
-                    val b = if (resisting || dx == 0f) null else band(sign(dx).toInt())
+                    val b = towards(dx)?.band
                     current = b
                     // None draws nothing: the view only gives a little and springs back.
                     showBand(v, b?.takeUnless { it.springs })
@@ -97,8 +105,11 @@ class SwipeDismiss(
                 tracker = null
                 val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
                 val side = sign(dx).toInt()
-                val b = current
+                val going = towards(dx)
+                val b = going?.band
                 current = null
+                left = null
+                right = null
                 if (!resisting && b?.springs != true && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
                     // Over a band the card stays solid, so the band's word reads beside it to the end.
@@ -107,7 +118,7 @@ class SwipeDismiss(
                         .withEndAction {
                             v.animate().setUpdateListener(null)
                             hideBand(v)
-                            onDismiss(side)
+                            going?.run?.invoke()
                         }.start()
                 } else {
                     v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160))
@@ -122,6 +133,8 @@ class SwipeDismiss(
         }
         return dragging
     }
+
+    private fun towards(dx: Float): Plan? = if (dx < 0) left else if (dx > 0) right else null
 
     private companion object {
         /** How far a card follows the finger when it can't be swiped away. */
