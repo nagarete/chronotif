@@ -43,13 +43,14 @@ object Usage {
         HANDLE_HOME("handle_home"),
         HANDLE_PLAY_PAUSE("handle_play_pause"),
         /**
-         * The System actions from an edge-handle gesture (ADR 0050, ADR 0051), counted even when
+         * The System actions from an edge-handle gesture (ADR 0050, ADR 0051, ADR 0073), counted even when
          * they couldn't run without the status-bar swipe.
          */
         HANDLE_RECENTS("handle_recents"),
         HANDLE_BACK("handle_back"),
         HANDLE_SCREENSHOT("handle_screenshot"),
         HANDLE_QUICK_SETTINGS("handle_quick_settings"),
+        HANDLE_LOCK_SCREEN("handle_lock_screen"),
         HANDLE_POWER_MENU("handle_power_menu"),
         HANDLE_SPLIT_SCREEN("handle_split_screen"),
         /** A Lock-screen shortcut's action from an edge-handle gesture; never which one or which app. */

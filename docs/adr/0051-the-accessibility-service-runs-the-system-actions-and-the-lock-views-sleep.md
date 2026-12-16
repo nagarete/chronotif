@@ -2,6 +2,8 @@
 
 Superseded in part by [ADR 0056](0056-a-handle-note-says-why-a-handle-action-did-nothing.md): where the phone refuses Split screen, it opens Recents, and every message shows in a Handle note instead of a toast.
 
+Extended by [ADR 0073](0073-lock-screen-is-a-system-action-beside-sleep.md): Lock screen is a System action too.
+
 Supersedes ADR 0014 and ADR 0039 in part: with the status-bar swipe's service on, Double-tap to sleep on the lock-screen view puts the display to sleep at once. Extends ADR 0050 from Recents to the other system actions, and takes up the Screenshot action ADR 0022 left for later.
 
 ADR 0050 made Recents a Handle action that works while the status-bar swipe's accessibility service is on, and says it needs the swipe otherwise. The same service offers other global actions Android gives no app another way to reach: Back, a screenshot without asking each time, Quick Settings, the power menu, and split screen. Each is something people reach for one-handed on a tall phone, which is what the edge handle is for. So each is a Handle action on the same terms as Recents. Together with Recents they are the System actions. They're offered in every gesture picker, a gesture set to one says it needs the swipe while the service is off, and nothing asks for the service.

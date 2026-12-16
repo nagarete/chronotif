@@ -130,9 +130,9 @@ a QR scanner, or an app. Double-tap empty space to turn the screen off.
 
 **The edge handle.** A small handle on the side of the screen. Its tap, double tap, hold and
 swipes each do what you pick: Panel, Search, Sleep, Home or Play/pause, and with the
-status-bar swipe on, Back, Recents, Screenshot, Quick Settings, the power menu or split screen.
-Hold and drag it to move it; its colour and opacity are adjustable, and it lights up when
-something is new.
+status-bar swipe on, Back, Recents, Screenshot, Quick Settings, Lock screen, the power menu or
+split screen. Hold and drag it to move it; its colour and opacity are adjustable, and it lights
+up when something is new.
 
 **Appearance.** Nine styles to start from: Classic, Stock (your phone's own notification look),
 Glass, Frosted, Solid, Clear, Soft, Deep and Smoked. Then tune the blur, dim, card opacity, card
@@ -204,10 +204,10 @@ from Search, also off by default, uses the phone-call permission only when you t
 The optional status-bar swipe uses an accessibility service to place a touch area over the left
 half of the status bar, and to close the system shade when you open Chronotif from its Quick
 Settings tile. While it's on, the same service also locks the phone for Sleep and Double-tap to
-sleep, and runs the edge handle's system actions (Back, Recents, Screenshot, Quick Settings, the
-power menu and split screen), which Android allows no other way. The service subscribes to no
-accessibility events and can't retrieve other apps' screen content; notification content comes
-separately through notification access.
+sleep, and runs the edge handle's system actions (Back, Recents, Screenshot, Quick Settings,
+Lock screen, the power menu and split screen), which Android allows no other way. The service
+subscribes to no accessibility events and can't retrieve other apps' screen content; notification
+content comes separately through notification access.
 
 The app has no third-party dependencies and responds to system events without polling,
 a foreground service, or wakelocks. It goes online for five things. Three are download-only: the

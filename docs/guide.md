@@ -178,6 +178,12 @@ Chronotif opens instead of the system notifications. The right half keeps its no
 behaviour, e.g. Control Center. When you use the Quick Settings tile, it also closes the system
 shade, so the panel can open over your app without pausing it.
 
+While it's on, the edge handle can also run the actions Android allows only through this service:
+Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu and Split screen. Pick them under
+*Settings → Edge handle → Gestures*. **Lock screen** locks the phone at once, as the power button
+does. **Sleep** does the same while the service is on; without it, Sleep turns the screen black and
+waits for Android's shortest screen timeout.
+
 The service subscribes to no accessibility events and can't retrieve other apps' screen
 content. Notification content still comes only through notification access.
 

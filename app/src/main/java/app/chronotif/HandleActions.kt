@@ -58,6 +58,7 @@ object HandleActions {
         HandleAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
         HandleAction.SCREENSHOT -> AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
         HandleAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        HandleAction.LOCK_SCREEN -> AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN
         HandleAction.POWER_MENU -> AccessibilityService.GLOBAL_ACTION_POWER_DIALOG
         HandleAction.SPLIT_SCREEN -> AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
         else -> null
@@ -65,9 +66,12 @@ object HandleActions {
 
     /**
      * Android has no intent or API for an app to go Back, open Recents or the power menu, take a
-     * screenshot without asking each time, or split the screen; only the accessibility service's
+     * screenshot without asking each time, split the screen, or lock at once; only the accessibility service's
      * global actions do these. So the system actions run while the status-bar swipe's service is
      * on, and say so otherwise (ADR 0050, ADR 0051). Nothing here asks for the service.
+     *
+     * Lock screen uses the same lock as [sleep] does, but never blacks out instead: someone who
+     * picks it wants the phone locked, and the screen timeout may not lock it (ADR 0073).
      *
      * A screenshot would catch the handle itself, so the handle steps aside first ([aside]).
      */
@@ -186,7 +190,7 @@ object HandleActions {
             HandleAction.HOME -> home(context)
             HandleAction.PLAY_PAUSE -> playPause(context, note)
             HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
-            HandleAction.QUICK_SETTINGS, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
+            HandleAction.QUICK_SETTINGS, HandleAction.LOCK_SCREEN, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext, note)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, note, action, R.string.handle_no_camera)
             HandleAction.CAMERA_VIDEO -> when (Camera.openVideo(context)) {
@@ -216,6 +220,7 @@ object HandleActions {
             HandleAction.BACK -> UsageData.count(Usage.Count.HANDLE_BACK)
             HandleAction.SCREENSHOT -> UsageData.count(Usage.Count.HANDLE_SCREENSHOT)
             HandleAction.QUICK_SETTINGS -> UsageData.count(Usage.Count.HANDLE_QUICK_SETTINGS)
+            HandleAction.LOCK_SCREEN -> UsageData.count(Usage.Count.HANDLE_LOCK_SCREEN)
             HandleAction.POWER_MENU -> UsageData.count(Usage.Count.HANDLE_POWER_MENU)
             HandleAction.SPLIT_SCREEN -> UsageData.count(Usage.Count.HANDLE_SPLIT_SCREEN)
             HandleAction.ACTION -> UsageData.count(Usage.Count.CUSTOM_ACTION_HANDLE)
