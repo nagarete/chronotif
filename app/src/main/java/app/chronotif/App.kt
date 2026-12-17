@@ -22,7 +22,7 @@ class App : Application() {
         Dictionary.sync(this)
         AppShortcuts.publish(this)
         // The lock-screen view's first wake shows a Lock setup's own picture in its first frame (ADR 0064).
-        LockPicture.warm(this)
+        if (Prefs.enabled) LockPicture.warm(this)
         Apps.watchPackages(this)
         config = Configuration(resources.configuration)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

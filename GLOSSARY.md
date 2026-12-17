@@ -124,7 +124,7 @@ Scanning a code with Google Lens, from a Lock-screen shortcut or the Chronotif Q
 _Avoid_: Code scanner, Scanner (HyperOS's own)
 
 **Off**:
-Chronotif's standing surfaces (the edge handle, the status-bar swipe and the lock-screen view) are withheld. Notifications are still tracked and the panel can still be opened on purpose, e.g. from the Quick Settings tile. The user's surface settings are kept for when Chronotif is turned back on.
+Chronotif's standing surfaces (the edge handle, the status-bar swipe and the lock-screen view) are withheld and nothing runs in the background: notifications aren't tracked and updates aren't checked for. The Quick Settings tile opens Settings. Permissions and the user's surface settings are kept for when Chronotif is turned back on.
 _Avoid_: Disabled, Paused
 
 **Pile**:

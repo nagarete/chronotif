@@ -2,6 +2,8 @@
 
 Supersedes ADR 0025 in part: the download waiting for Wi-Fi, and Update available showing once per build.
 
+Superseded in part by [ADR 0075](0075-off-stops-chronotif-in-the-background.md): an install that is Off isn't told of updates until it's turned on.
+
 Friends asked about new features hadn't tried them: their installs were behind. A sideloaded app's own updater is the only way a fix reaches a phone, so every install now hears about every update until it's installed.
 
 The daily check downloads a new build of the channel on any network. ADR 0025 kept the download to Wi-Fi on an estimate of about 300 MB a month on Nightly, but the APK is under 1 MB (0.92 MB for nightly 0.3.3-435), so a build every day costs under 30 MB a month, and a phone only on mobile data was never updated at all.

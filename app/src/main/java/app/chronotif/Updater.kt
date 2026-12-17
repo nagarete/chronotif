@@ -153,10 +153,16 @@ object Updater {
 
     /**
      * Keeps the daily check scheduled, whether or not Auto-update is on: with it off, the check
-     * still downloads the update and asks. Cheap; called on every app start.
+     * still downloads the update and asks. While Chronotif is off nothing is scheduled (ADR 0075).
+     * Cheap; called on every app start.
      */
     fun sync(context: Context) {
         val js = context.getSystemService(JobScheduler::class.java)
+        if (!Prefs.enabled) {
+            js.cancel(JOB_ID)
+            js.cancel(INSTALL_JOB_ID)
+            return
+        }
         // Older versions kept the install waiting for Wi-Fi; it now runs on any network.
         @Suppress("DEPRECATION")
         if (js.getPendingJob(INSTALL_JOB_ID)?.networkType == JobInfo.NETWORK_TYPE_UNMETERED) js.cancel(INSTALL_JOB_ID)

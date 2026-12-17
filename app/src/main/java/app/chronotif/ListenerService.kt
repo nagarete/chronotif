@@ -15,7 +15,9 @@ import android.util.Log
 import app.chronotif.ui.LockActivity
 
 /**
- * Bound by the system while notification access is granted; purely event-driven (no polling, timers, wakelocks or foreground service).
+ * Bound by the system while notification access is granted and Chronotif is on; purely event-driven
+ * (no polling, timers, wakelocks or foreground service). Off asks Android to unbind it, which keeps
+ * the access (ADR 0075).
  */
 class ListenerService : NotificationListenerService() {
 
@@ -27,6 +29,21 @@ class ListenerService : NotificationListenerService() {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val me = ComponentName(context, ListenerService::class.java)
             return flat?.split(':')?.any { ComponentName.unflattenFromString(it) == me } == true
+        }
+
+        /** Connects or disconnects the listener after *Chronotif is on* changed. */
+        fun follow(context: Context) {
+            if (!Prefs.enabled) {
+                instance?.disconnect()
+            } else if (isEnabled(context)) {
+                val me = ComponentName(context, ListenerService::class.java)
+                runCatching {
+                    // Where HyperOS blocked the connection, after an install or a restart, Android
+                    // still counts the listener as bound and ignores a rebind. An unbind clears that.
+                    if (instance == null && Build.VERSION.SDK_INT >= 34) requestUnbind(me)
+                    requestRebind(me)
+                }.onFailure { Log.w("ListenerService", "Couldn't ask to reconnect", it) }
+            }
         }
     }
 
@@ -48,6 +65,11 @@ class ListenerService : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        // Android forgets the unbind on a restart or an update, and connects again.
+        if (!Prefs.enabled) {
+            disconnect()
+            return
+        }
         instance = this
         val active = try {
             activeNotifications
@@ -85,6 +107,7 @@ class ListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         teardown()
         NotifStore.disconnect()
+        if (!Prefs.enabled) return
         // Ask to be rebound; some ROMs drop listeners after the process is killed.
         requestRebind(ComponentName(this, ListenerService::class.java))
     }
@@ -92,6 +115,19 @@ class ListenerService : NotificationListenerService() {
     override fun onDestroy() {
         teardown()
         super.onDestroy()
+    }
+
+    /** Lets go of everything at once, then asks Android to unbind; its callbacks come later. */
+    private fun disconnect() {
+        teardown()
+        NotifStore.disconnect()
+        runCatching {
+            // Android reconnects a listener 10 seconds after its process died, even one unbound
+            // meanwhile, and then ignores another unbind, since it already counts it as unbound.
+            // Asking for a rebind first clears that; a listener already bound isn't bound again.
+            requestRebind(ComponentName(this, ListenerService::class.java))
+            requestUnbind()
+        }.onFailure { Log.w("ListenerService", "Couldn't ask to disconnect", it) }
     }
 
     private fun teardown() {
@@ -105,17 +141,21 @@ class ListenerService : NotificationListenerService() {
         handle = null
     }
 
+    // Callbacks already on their way when Chronotif was turned off still arrive, so each checks.
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        if (instance !== this) return
         NotifStore.post(sbn, rankingMap)
         // Only what arrived: the rest were warmed as they came, or on connecting.
         NotifStore.get(sbn.key)?.let { Apps.warm(this, listOf(it)) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        if (instance !== this) return
         NotifStore.remove(sbn.key, rankingMap)
     }
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
+        if (instance !== this) return
         NotifStore.rank(rankingMap)
     }
 

@@ -172,6 +172,14 @@ Back closes the Panel, from Android's Back gesture or a swipe in from either edg
 
 After an update, the first Panel open shows What's new on a sheet over the cards: the release notes this version has that weren't shown before, so a nightly that adds a line shows just that line. It shows once, however it's closed. Back closes the sheet, not the Panel. A new install shows nothing, and the first update from a version without What's new shows only the new version's own notes. While the sheet covers the cards the Panel isn't seen: closing it then is no check, and the 1.5 seconds count from when the sheet goes. The lock-screen view never shows it.
 
+## Off
+
+*Settings → General → Chronotif is on*, turned off, stops everything Chronotif does in the background (ADR 0075). The edge handle, the status-bar swipe and the lock-screen view go, the notification listener disconnects, and the daily update check stops. Permissions and settings are kept. The status-bar swipe's accessibility service stays connected, since disconnecting it would give up its access, but it hears nothing.
+
+The Quick Settings tile says Off and opens Settings on General. A Panel opened another way says Chronotif is off, with a button to the same page. Search still works when opened.
+
+Turned on again, Chronotif reconnects within a moment and shows the notifications still in the system shade. Messages of a conversation that were swiped away before can show again. A restart or an update while Off leaves it Off.
+
 ## Appearance
 
 *Settings → Appearance* sets how the Panel, Search and the lock-screen view look, never what they show or in what order (ADR 0033). Nothing there changes the look until something is picked, apart from counts and Send buttons on a light wallpaper accent, which now use black text.
@@ -406,6 +414,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Tap Your own colour at the end of the Accent row, drag on the wheel to yellow and Shade to the right, and tap Use colour: its dot shows the colour in its middle, and in the Panel the count on a New card has black digits. Pick Blue: the digits turn white again. Tap the wheel again: the sliders are where they were left.
 - With the Accent colour at From your wallpaper, Settings look as before (brown on a 17T Pro with its default wallpaper). Pick Blue: after a moment Settings redraw in blue, still on Appearance where it was scrolled to, and App levels, the Tutorial and the shortcut picker are blue too. Switch Settings to Light and to Dark: both are blue and every label reads. Make a pale yellow with the colour picker: switches, the selected drawer row and buttons are dark yellow in Light and pale yellow in Dark, with readable text on them.
 - Make pink with the colour picker as the Accent colour and pick Tinted cards: counts and Send buttons are pink and the cards lean pink, in the Panel, Search and on the lock-screen view; with the edge handle's New colour left at the accent colour, the handle lights pink. Lock the phone: the wallpaper is sharp, with no blur or dim.
+- Turn *Chronotif is on* off: the handle goes, and `dumpsys activity services app.chronotif` lists no ListenerService after a few seconds. Post a notification and restart the phone: there is still none. Tap the tile: Settings opens on General. Turn it on: the handle is back and the Panel shows the notification, with no permission asked for.
 
 ## Automated verification
 

@@ -84,6 +84,8 @@
     <string name="running_count">%d running</string>
     <string name="empty_title">No notifications</string>
     <string name="empty_body">You\'re all caught up.</string>
+    <string name="off_title">Chronotif is off</string>
+    <string name="off_body">Turn it on in Settings to see your notifications.</string>
     <string name="no_access_title">Notification access is off</string>
     <string name="no_access_body">Open Chronotif to finish setup.</string>
     <string name="open_setup">Open setup</string>
@@ -118,7 +120,7 @@
     <!-- Setup -->
     <string name="setup_intro">A notification panel, newest first</string>
     <string name="enabled">Chronotif is on</string>
-    <string name="enabled_desc">Off hides the handle, swipe and lock screen</string>
+    <string name="enabled_desc">Off stops everything in the background, update checks too</string>
     <string name="setup_permissions">Permissions</string>
     <string name="setup_general">General</string>
     <!-- The Tabs of a settings section with a lot in it, chosen from the row under the search bar. -->
