@@ -22,7 +22,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
-import android.service.quicksettings.TileService
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -46,6 +45,7 @@ import app.chronotif.Prefs
 import app.chronotif.LockLook
 import app.chronotif.LockPicture
 import app.chronotif.LockSetups
+import app.chronotif.OnSwitch
 import app.chronotif.PreviewWallpaper
 import app.chronotif.R
 import app.chronotif.SearchSetup
@@ -381,7 +381,8 @@ class SetupActivity : Activity() {
     /** Notification access and display over other apps: without them Chronotif can't work. */
     private fun missingPermission() = !ListenerService.isEnabled(this) || !Settings.canDrawOverlays(this)
 
-    private fun disconnected() = settled && ListenerService.isEnabled(this) && ListenerService.instance == null
+    /** Off, the listener is meant to be disconnected. */
+    private fun disconnected() = Prefs.enabled && settled && ListenerService.isEnabled(this) && ListenerService.instance == null
 
     private fun listenerReady() = ListenerService.isEnabled(this) && !disconnected()
 
@@ -756,10 +757,12 @@ class SetupActivity : Activity() {
     private fun general() {
         group {
             toggle(R.string.enabled, R.string.enabled_desc, { Prefs.enabled }) {
-                Prefs.enabled = it
-                applyHandle()
-                StatusBarSwipe.instance?.refresh()
-                TileService.requestListeningState(this, ComponentName(this, PanelTile::class.java))
+                // Connecting takes a moment; until then it isn't a problem to report.
+                settled = false
+                body.removeCallbacks(settle)
+                OnSwitch.set(this, it)
+                refreshAll()
+                body.postDelayed(settle, SETTLE_MS)
             }
         }
         footnote(getString(R.string.setup_intro))
@@ -2154,7 +2157,7 @@ class SetupActivity : Activity() {
 
     private fun openListenerSettings() {
         // Granted but not connected (process killed and never rebound): ask for a rebind first.
-        if (ListenerService.isEnabled(this) && ListenerService.instance == null) {
+        if (Prefs.enabled && ListenerService.isEnabled(this) && ListenerService.instance == null) {
             try {
                 NotificationListenerService.requestRebind(ComponentName(this, ListenerService::class.java))
             } catch (_: RuntimeException) {

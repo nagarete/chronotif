@@ -298,7 +298,11 @@ class NotifList(
         }
 
         if (!source.connected) {
-            rows += message("m:access", R.string.no_access_title, R.string.no_access_body) {
+            val off = !Prefs.enabled
+            rows += message(if (off) "m:off" else "m:access",
+                if (off) R.string.off_title else R.string.no_access_title,
+                if (off) R.string.off_body else R.string.no_access_body) {
+                if (off) Prefs.settingsSection = "GENERAL"
                 host.context.startActivity(Intent(ctx, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 host.launched()
             }

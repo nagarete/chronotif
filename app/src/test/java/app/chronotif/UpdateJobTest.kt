@@ -84,4 +84,21 @@ class UpdateJobTest {
         Updater.sync(context)
         assertNotNull(js.getPendingJob(2))
     }
+
+    /** Off stops the background work, the daily check and a waiting install included (ADR 0075). */
+    @Test
+    fun nothingIsScheduledWhileChronotifIsOff() {
+        Updater.sync(context)
+        js.schedule(
+            JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .build(),
+        )
+
+        OnSwitch.set(context, false)
+        assertEquals(emptyList<JobInfo>(), js.allPendingJobs)
+
+        OnSwitch.set(context, true)
+        assertChecksOnAnyNetwork(js.getPendingJob(1))
+    }
 }

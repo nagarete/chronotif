@@ -99,6 +99,7 @@ prereleases. Chronotif's own updater keeps running too; turn off *Install update
 if you'd rather Obtainium decides when to install.
 
 Chronotif checks GitHub Releases once a day, on any network; the check reads a few kilobytes.
+It doesn't check while *Chronotif is on* is switched off.
 A newer version downloads on any network: the APK is under 1 MB (ADR 0027). A download cut
 short by losing the network tries again later. The APK is checked against the release's
 `.sha256` file, then:
@@ -296,8 +297,9 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   time, each with Back and Continue: Notifications, then Search, then the Lock screen on a stand-in. Your own notifications are hidden meanwhile and nothing reaches
   an app or counts as a check. The step you left at is kept.
 - **Turn it off**: switch off *Settings → Chronotif is on* to hide the edge handle, status-bar
-  swipe and lock-screen view without uninstalling. Your handle and lock-screen settings are kept for when
-  you turn it back on. The Quick Settings tile shows "Off" and still opens the panel.
+  swipe and lock-screen view and stop everything in the background, update checks included. Your
+  permissions and settings are kept for when you turn it back on. The Quick Settings tile shows
+  "Off" and opens Settings.
 
 The panel opens as a window over the current app only when Chronotif may *display over other
 apps* and the phone is unlocked. Otherwise it opens as a regular screen, which pauses the app

@@ -136,7 +136,16 @@ class StatusBarSwipe : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        if (!receiverRegistered) {
+        refresh()
+    }
+
+    /**
+     * Hears the screen only while the strip is in use: off, the service stays bound so it keeps its
+     * accessibility access, but nothing wakes it (ADR 0075).
+     */
+    private fun followScreen(use: Boolean) {
+        if (use == receiverRegistered) return
+        if (use) {
             registerReceiver(
                 screenReceiver,
                 IntentFilter().apply {
@@ -145,9 +154,10 @@ class StatusBarSwipe : AccessibilityService() {
                     addAction(Intent.ACTION_USER_PRESENT)
                 },
             )
-            receiverRegistered = true
+        } else {
+            runCatching { unregisterReceiver(screenReceiver) }
         }
-        refresh()
+        receiverRegistered = use
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -184,6 +194,7 @@ class StatusBarSwipe : AccessibilityService() {
     fun refresh() {
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
+        followScreen(Prefs.enabled && Prefs.statusSwipeEnabled)
         when {
             !allowed() -> hide()
             // The probe stays, so the strip takes touches again the moment the panel closes:
@@ -285,10 +296,7 @@ class StatusBarSwipe : AccessibilityService() {
         if (instance === this) instance = null
         handler.removeCallbacks(closeShadeThenOpen)
         hide()
-        if (receiverRegistered) {
-            runCatching { unregisterReceiver(screenReceiver) }
-            receiverRegistered = false
-        }
+        followScreen(false)
     }
 
     /** The haptic comes first, so the swipe is felt before the panel has drawn anything. */
