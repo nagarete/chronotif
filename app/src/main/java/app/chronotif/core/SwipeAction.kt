@@ -9,9 +9,9 @@ package app.chronotif.core
 enum class SwipeAction(val key: String) {
     CLEAR("clear"),
     SNOOZE("snooze"),
-    /** Presses the app's button tagged Mark as read. */
+    /** Presses the app's own Mark as read button. */
     MARK_READ("mark_read"),
-    /** Presses the app's button tagged Archive. */
+    /** Presses the app's own Archive button. */
     ARCHIVE("archive"),
     /** The card springs back. */
     NONE("none"),

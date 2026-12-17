@@ -60,6 +60,8 @@ class App : Application() {
         super.onConfigurationChanged(newConfig)
         Panel.drop()
         config?.let { Apps.configurationChanged(it.diff(newConfig)) }
+        // A new language drops the button titles Swipe actions go by. Nothing is read when they're still in.
+        AppButtons.warm(this, NotifStore.visible())
         LockPicture.screenChanged(this)
         config = Configuration(newConfig)
     }

@@ -252,6 +252,10 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
 - **Open a notification**: tap it.
 - **Dismiss**: swipe sideways. Swiping a collapsed stack dismisses the whole stack.
   **Clear** clears EARLIER; × clears an expanded stack.
+- **Swipe actions** (*Settings → Panel → General*, off at first): pick what swiping left and right
+  does. Mark as read and Archive press the app's own button, and a card without one is cleared.
+  For Gmail, swiping to Archive needs *Archive* picked in Gmail under *Settings → General settings
+  → Default notification action*. Mark as read works for Google accounts.
 - **Expand**: chevron or long-press. Expanded cards show full text, all conversation messages
   Android currently supplies, pictures and actions. Conversation history includes already-checked
   messages without requiring you to open EARLIER first.
