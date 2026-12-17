@@ -151,7 +151,7 @@ class ActionEditorActivity : Activity() {
                 }
             }
         }
-        footnote(getString(R.string.action_template_desc))
+        footnote(getString(R.string.action_template_note))
         result = text("", 14f).apply {
             visibility = View.GONE
             setPadding(dp(16), dp(14), dp(16), dp(14))

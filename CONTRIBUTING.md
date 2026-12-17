@@ -34,6 +34,20 @@ translations and accessibility improvements are always welcome.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
   response to system events. The one exception is the daily update job. Avoid
   dependencies; the app currently has none.
+- **Keep explanations short.** Text in the app and in release notes is short and plain. It says
+  what the thing does for the user in one sentence, or two if they need to act. How it works,
+  edge cases and reasons go in the docs or an ADR.
+  - Too long: "New Swipe actions under Settings → Panel → General, off unless you turn them on: pick
+    what swiping left and right does, from Clear, Snooze, Mark as read, Archive and None, and how
+    long a swipe snoozes for. Mark as read and Archive press the app's own button, and …"
+  - Good: "New Swipe actions: choose what swiping a card left or right does, in Settings → Panel →
+    General."
+
+  `ShortTextTest` fails over 80 characters for the description under a Settings row (a string with
+  `_desc` in its name) and over 120 for everything else. These are ceilings; aim shorter. Only text
+  the user agrees to or is stuck without may be longer: the Privacy page, the Usage data
+  description, the accessibility service's description, and the fixes for Xiaomi's and Android's
+  blocked permissions. Adding to that list is the maintainer's decision.
 - **Keep the accessibility service minimal.** `StatusBarSwipe` exists only to place a touch
   area over the status bar and to close the system shade when the Quick Settings tile opens the
   panel. Don't subscribe it to events, retrieve window content, inject
@@ -73,7 +87,7 @@ Please make sure tests and lint pass before opening a PR (CI runs the same check
 6. If the change affects behaviour you can see, say which device/Android version you tested on
    and include a screenshot or short recording.
 7. If people using the app will notice the change, add a line for it to the `next` entry in
-   `website/src/releases.json`, in plain words.
+   `website/src/releases.json`, in one short, plain sentence (see *Keep explanations short*).
 8. Open a pull request against `main` and fill in the template. Say what kind of change it is
    first. The title starts with its verb: *Add* for a feature, *Fix* for a bug, *Change*,
    *Remove* or *Speed up* for the rest (`Add word definitions to Search`, `Fix the lock-screen
