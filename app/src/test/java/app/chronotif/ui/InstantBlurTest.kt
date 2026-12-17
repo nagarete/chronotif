@@ -5,6 +5,7 @@ package app.chronotif.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.view.WindowManager
 import java.time.Duration
 import app.chronotif.Prefs
@@ -24,7 +25,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
-import org.robolectric.util.ReflectionHelpers
 
 /** Instant blur gives a status-bar pull its blur from the start (ADR 0053). */
 @RunWith(RobolectricTestRunner::class)
@@ -35,16 +35,7 @@ class InstantBlurTest {
     @Before fun setup() {
         Prefs.init(context)
         ShadowSettings.setCanDrawOverlays(true)
-        // Robolectric has no compositor to say it blurs. The first ask registers Android's own
-        // listener, whose answer is then set as a phone that blurs would set it.
-        Backdrop.offered(context)
-        crossWindowBlur(true)
-        assertTrue(Backdrop.blurs(context))
-    }
-
-    private fun crossWindowBlur(on: Boolean) {
-        val listeners = Class.forName("android.view.CrossWindowBlurListeners").getMethod("getInstance").invoke(null)
-        ReflectionHelpers.setField(listeners, "mCrossWindowBlurEnabled", on)
+        WindowBlur.on(context)
     }
 
     @After fun tearDown() {
@@ -52,37 +43,40 @@ class InstantBlurTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         Panel.reset()
         // These outlive the test in Robolectric's sandbox, and other tests expect none of them.
-        crossWindowBlur(false)
+        WindowBlur.off()
         ShadowSettings.setCanDrawOverlays(false)
         Prefs.instantBlur = false
     }
 
-    private fun panelWindow(): WindowManager.LayoutParams {
+    private fun panelRoot(): View {
         shadowOf(Looper.getMainLooper()).idle()
         val wm = context.getSystemService(WindowManager::class.java)
-        val views = Shadow.extract<ShadowWindowManagerImpl>(wm).views
-        return views.map { it.layoutParams }.filterIsInstance<WindowManager.LayoutParams>()
-            .last { it.title == "Chronotif panel" }
+        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
+            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" }
     }
+
+    private fun panelWindow() = panelRoot().layoutParams as WindowManager.LayoutParams
+
+    /** The blur the window draws behind itself (ADR 0074). */
+    private fun blurShown() = WindowBlur.radius(panelRoot())
 
     @Test fun offAPullStartsWithNoBlur() {
         Prefs.instantBlur = false
         val pull = Panel.pull(context)
         assertTrue(pull != null)
-        assertEquals(0, panelWindow().blurBehindRadius)
+        assertEquals(0, blurShown())
         pull!!.release(0f, 0f)
     }
 
-    @Test fun onAPullStartsWithTheFullBlurAndOnlyTheFaintWindowDim() {
+    @Test fun onAPullStartsWithTheFullBlurAndNoWindowDim() {
         Prefs.instantBlur = true
         val pull = Panel.pull(context)!!
         val params = panelWindow()
-        assertEquals(Backdrop.radius(context), params.blurBehindRadius)
-        // The panel's own dim follows the finger; the window keeps only the dim a blur always has
-        // (ADR 0070).
-        assertEquals(Backdrop.BLUR_DIM, params.dimAmount)
+        assertEquals(Backdrop.radius(context), blurShown())
+        // The panel's own dim follows the finger.
+        assertEquals(0f, params.dimAmount)
         pull.move(10f)
-        assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
+        assertEquals(Backdrop.radius(context), blurShown())
         pull.release(0f, 0f)
     }
 
@@ -93,7 +87,7 @@ class InstantBlurTest {
             // A flick opens it.
             assertTrue(pull.release(0f, 10_000f))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-            assertEquals("instant=$instant", Backdrop.radius(context), panelWindow().blurBehindRadius)
+            assertEquals("instant=$instant", Backdrop.radius(context), blurShown())
             (pull as OverlayPanel).remove()
         }
     }
@@ -104,7 +98,9 @@ class InstantBlurTest {
         assertFalse(pull.release(0f, 0f))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         val params = panelWindow()
-        assertEquals(0, params.blurBehindRadius)
+        // Hidden, with no surface to show the pixel of blur it's left with (ADR 0074).
+        assertEquals(View.INVISIBLE, panelRoot().visibility)
+        assertTrue(blurShown() <= 1)
         assertEquals(0f, params.dimAmount)
     }
 
@@ -113,13 +109,13 @@ class InstantBlurTest {
         Prefs.blur = 0
         val pull = Panel.pull(context)!!
         val start = panelWindow()
-        assertEquals(0, start.blurBehindRadius)
+        assertEquals(0, blurShown())
         assertEquals(0f, start.dimAmount)
         assertTrue(pull.release(0f, 10_000f))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         // Settled, the window takes the dim kept for no blur, as with the switch off.
         val open = panelWindow()
-        assertEquals(0, open.blurBehindRadius)
+        assertEquals(0, blurShown())
         assertEquals(Backdrop.dim(false), open.dimAmount)
         (pull as OverlayPanel).remove()
     }
@@ -133,7 +129,7 @@ class InstantBlurTest {
         Prefs.instantBlur = true
         val second = Panel.pull(context)!!
         assertSame("The kept panel is shown again", first, second)
-        assertEquals(Backdrop.radius(context), panelWindow().blurBehindRadius)
+        assertEquals(Backdrop.radius(context), blurShown())
         second.release(0f, 0f)
     }
 

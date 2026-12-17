@@ -14,9 +14,6 @@ import app.chronotif.core.Appearance
  * Appearance (ADR 0033). The lock-screen view has none; it sits on the wallpaper.
  */
 object Backdrop {
-    /** The least window dim under a blur Android draws below the Panel's window (ADR 0070). */
-    const val BLUR_DIM = 0.01f
-
     /**
      * Whether the phone blurs behind windows right now. Android 12+ only, and Android turns it
      * off at will, as Battery saver does, so it's asked at each use rather than kept.

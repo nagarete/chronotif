@@ -29,7 +29,7 @@ What the Panel and Search lay over the screen behind them: a blur and a dim. The
 _Avoid_: Scrim, background
 
 **Instant blur**:
-The Appearance switch that gives a status-bar pull the Backdrop's blur from its start, rather than fading it in once the Panel has opened (ADR 0053). Off unless turned on. Other ways of opening the Panel blur at once either way. Either way, the Panel's content waits until the blur is on screen (ADR 0059).
+The Appearance switch that gives a status-bar pull the Backdrop's blur from its start, rather than fading it in once the Panel has opened (ADR 0053). Off unless turned on. Other ways of opening the Panel blur at once either way.
 _Avoid_: Fast blur, blur animation
 
 **Stock**:

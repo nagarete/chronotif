@@ -1,5 +1,7 @@
 # Search blurs its own window, and the Panel's blur keeps a faint dim
 
+Partly superseded by [ADR 0074](0074-the-panels-window-blurs-its-own-surface.md): the Panel's overlay blurs its own window too, with no faint dim.
+
 Partly supersedes [ADR 0059](0059-the-panel-waits-for-its-blur.md): the Panel's window no longer blurs over no dim at all. The rest of ADR 0059 stands.
 
 A tester's Pixel 7 on a recent Android 17 update showed the Backdrop's blur seconds late, then flickering in and out: about 3 s after the Panel had opened, and about 6 s after Search had. The Pixel's own shade blurred at once. Instant blur (ADR 0053) didn't help, and starting a screen recording made the delay go away at once.
