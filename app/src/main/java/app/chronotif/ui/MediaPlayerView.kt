@@ -78,7 +78,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     private var swipeDownX = 0f
     private var swipeDownY = 0f
 
-    val swipe = SwipeDismiss(::canSwipe, { entry?.let(cb::onDismiss) })
+    val swipe = SwipeDismiss(::canSwipe) { SwipeDismiss.Plan(band = null) { entry?.let(cb::onDismiss) } }
 
     /**
      * Runs on every touch move, so it reads only what this view already holds. Dismissal itself

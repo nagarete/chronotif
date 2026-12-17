@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.chronotif.Act
+import app.chronotif.AppButtons
 import app.chronotif.CardSource
 import app.chronotif.Apps
 import app.chronotif.Content
@@ -259,6 +260,8 @@ class NotifList(
                 else -> false
             }
         }
+        // Mostly read as notifications arrive. This is for a swipe setting picked since, and for a read that failed.
+        AppButtons.warm(ctx, all)
         val lastCheck = source.lastCheck
         // Pins and the Priority time limit end by the clock: the list is placed afresh each render.
         val now = System.currentTimeMillis()
@@ -887,7 +890,7 @@ class NotifList(
         source.noticed(CardSource.Noticed.PREVIEW)
     }
 
-    // --- Swipe actions (ADR 0069) -------------------------------------------------------
+    // --- Swipe actions (ADR 0069, ADR 0072) ---------------------------------------------
 
     /** A card a swipe acts on: its notification, whether it can be cleared, and how it clears on its own. */
     private class Target(val e: Entry, val canClear: Boolean, val clear: () -> Unit)
@@ -899,40 +902,55 @@ class NotifList(
         else -> Prefs.swipeRight
     }
 
-    /** The app's button Android tags as [semantic]: Mark as read or Archive. */
-    private fun tagged(e: Entry, semantic: Int) = e.n.actions?.firstOrNull { it.semanticAction == semantic }
-
     private fun can(t: Target) = SwipeAction.Can(
         clear = t.canClear,
         // As the Preview offers Snooze: not for calls, Media players or Running.
         snooze = t.e.kind == Kind.NOTIFICATION && t.e.clearable,
-        markRead = tagged(t.e, Notification.Action.SEMANTIC_ACTION_MARK_AS_READ) != null,
-        archive = tagged(t.e, Notification.Action.SEMANTIC_ACTION_ARCHIVE) != null,
+        markRead = AppButtons.find(t.e, AppButtons.Button.MARK_READ) != null,
+        archive = AppButtons.find(t.e, AppButtons.Button.ARCHIVE) != null,
     )
 
     /** Gives [card] Swipe actions over [targets]; [clearAll] is their plain Clear together, as a swipe did before. */
     private fun swipes(card: CardView, targets: List<Target>, clearAll: () -> Unit) {
-        card.swipeTo = { side -> swiped(side, targets, clearAll) }
-        card.swipeBand = { side -> band(side, targets) }
+        card.swipePlan = { side -> plan(side, targets, clearAll) }
     }
 
     /** A single card's Swipe actions, over whichever notification it shows at the time. */
     private fun swipesOwnEntry(card: CardView) {
-        card.swipeTo = { side -> card.entry?.let { e -> swiped(side, listOf(Target(e, e.clearable) { onDismiss(e) })) { onDismiss(e) } } }
-        card.swipeBand = { side -> card.entry?.let { e -> band(side, listOf(Target(e, e.clearable) {})) } }
+        card.swipePlan = { side ->
+            val e = card.entry
+            if (e == null) SwipeDismiss.Plan(band = null) {} else plan(side, listOf(Target(e, e.clearable) { onDismiss(e) })) { onDismiss(e) }
+        }
     }
 
-    private fun swiped(side: Int, targets: List<Target>, clearAll: () -> Unit) {
-        val action = swipeSetting(side)
-        when (if (action == null) SwipeAction.CLEAR else SwipeAction.outcome(action, targets.map(::can))) {
-            SwipeAction.CLEAR -> clearAll()
-            SwipeAction.NONE -> render()
-            else -> for (t in targets) when (SwipeAction.outcome(action!!, can(t))) {
-                SwipeAction.CLEAR -> t.clear()
-                SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
-                SwipeAction.MARK_READ -> press(t.e, Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                SwipeAction.ARCHIVE -> press(t.e, Notification.Action.SEMANTIC_ACTION_ARCHIVE)
-                SwipeAction.NONE -> {}
+    /**
+     * What a swipe towards [side] will do to [targets], settled now. Button titles that load later
+     * (ADR 0072) count from the next drag, so the band never says one thing and does another.
+     */
+    private fun plan(side: Int, targets: List<Target>, clearAll: () -> Unit): SwipeDismiss.Plan {
+        val action = swipeSetting(side) ?: return SwipeDismiss.Plan(band = null, run = clearAll)
+        val cans = targets.map(::can)
+        val shown = SwipeAction.outcome(action, cans)
+        val each = cans.map { SwipeAction.outcome(action, it) }
+        val buttons = targets.map { t ->
+            when (action) {
+                SwipeAction.MARK_READ -> AppButtons.find(t.e, AppButtons.Button.MARK_READ)
+                SwipeAction.ARCHIVE -> AppButtons.find(t.e, AppButtons.Button.ARCHIVE)
+                else -> null
+            }
+        }
+        return SwipeDismiss.Plan(band(shown)) {
+            when (shown) {
+                SwipeAction.CLEAR -> clearAll()
+                SwipeAction.NONE -> render()
+                else -> targets.forEachIndexed { i, t ->
+                    when (each[i]) {
+                        SwipeAction.CLEAR -> t.clear()
+                        SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
+                        SwipeAction.MARK_READ, SwipeAction.ARCHIVE -> buttons[i]?.let { press(t.e, it) }
+                        SwipeAction.NONE -> {}
+                    }
+                }
             }
         }
     }
@@ -943,18 +961,22 @@ class NotifList(
     }
 
     /** Presses the app's own button, unlocking first on the lock screen when it needs that, as its card's button would. */
-    private fun press(e: Entry, semantic: Int) {
+    private fun press(e: Entry, button: Notification.Action) {
         val live = live(e)
-        val a = tagged(live, semantic) ?: return
-        // Apps take the card away once it's read or archived; if one doesn't, it comes back.
+        val now = AppButtons.same(live, button)
+        if (now == null) {
+            // The app took the button away during the drag: the card comes straight back.
+            render()
+            return
+        }
+        // Apps take the card away once it's read or archived. If one doesn't, it comes back.
         hideUntilGone(listOf(e.key))
-        runAction(live, a)
+        runAction(live, now)
     }
 
-    /** What a swipe towards [side] shows: the action, or Clear where the cards fall back to it. */
-    private fun band(side: Int, targets: List<Target>): SwipeDismiss.Band? {
-        val action = swipeSetting(side) ?: return null
-        return when (SwipeAction.outcome(action, targets.map(::can))) {
+    /** What the card slides over for [outcome]: the action, or Clear where the cards fall back to it. */
+    private fun band(outcome: SwipeAction): SwipeDismiss.Band =
+        when (outcome) {
             SwipeAction.CLEAR -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_clear), R.drawable.ic_close, 0x8E8E93)
             SwipeAction.SNOOZE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_band_snooze, ctx.getString(snoozeBand(Prefs.swipeSnooze))),
                 R.drawable.ic_snooze, 0xFF9F0A)
@@ -963,7 +985,6 @@ class NotifList(
             SwipeAction.ARCHIVE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_archive), R.drawable.ic_archive, 0x30D158)
             SwipeAction.NONE -> SwipeDismiss.Band("", 0, 0, springs = true)
         }
-    }
 
     private fun snoozeBand(s: SnoozeFor) = when (s) {
         SnoozeFor.MINUTES_15 -> R.string.swipe_band_15_minutes

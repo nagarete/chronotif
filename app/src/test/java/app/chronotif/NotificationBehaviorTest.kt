@@ -1025,9 +1025,9 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val card = cardShowing(container, "Trip photos")
-            assertNull(card.swipeBand(1))
-            card.swipeTo!!(1)
-            card.swipeTo!!(-1)
+            assertNull(card.swipePlan(1).band)
+            card.swipePlan(1).run()
+            card.swipePlan(-1).run()
             assertEquals(listOf(e.key, e.key), got.cleared)
             assertTrue(got.pressed.isEmpty())
         }
@@ -1042,10 +1042,10 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val card = cardShowing(container, "Trip photos")
-            assertEquals("Mark as read", card.swipeBand(1)?.label)
-            assertEquals("Archive", card.swipeBand(-1)?.label)
-            card.swipeTo!!(1)
-            card.swipeTo!!(-1)
+            assertEquals("Mark as read", card.swipePlan(1).band?.label)
+            assertEquals("Archive", card.swipePlan(-1).band?.label)
+            card.swipePlan(1).run()
+            card.swipePlan(-1).run()
             assertEquals(listOf(e.key to Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
                 e.key to Notification.Action.SEMANTIC_ACTION_ARCHIVE), got.pressed)
             assertTrue(got.cleared.isEmpty())
@@ -1060,11 +1060,202 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val card = cardShowing(container, "Trip photos")
-            assertEquals("Clear", card.swipeBand(1)?.label)
-            card.swipeTo!!(1)
+            assertEquals("Clear", card.swipePlan(1).band?.label)
+            card.swipePlan(1).run()
             assertEquals(listOf(e.key), got.cleared)
             assertTrue(got.pressed.isEmpty())
         }
+    }
+
+    /** A mail with [titles] as untagged buttons, as Gmail builds them (ADR 0072). */
+    private fun untaggedMail(subject: String, vararg titles: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Maya Chen").setContentText(subject)
+        .apply {
+            for (title in titles) addAction(Notification.Action.Builder(null, title, android.app.PendingIntent.getBroadcast(
+                context, title.hashCode(), android.content.Intent("example.$title"), android.app.PendingIntent.FLAG_IMMUTABLE)).build())
+        }
+        .build()
+
+    /** Presses, on a real list, are told apart by title: the untagged buttons all share one semantic action. */
+    private fun swipeUntagged(subject: String, side: Int): Pair<String?, List<String>> {
+        val pressed = ArrayList<String>()
+        return withLockList { _, container ->
+            val source = object : CardSource by CardSource.Real {
+                override fun dismissAll(entries: List<Entry>) { pressed += "cleared" }
+                override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
+                    pressed += a.title.toString()
+                    return false
+                }
+            }
+            val list = NotifList(object : NotifList.Host {
+                override val context: Context = container.context
+                override fun launched() {}
+                override fun guarded(action: () -> Unit) = action()
+            }, container, onLock = false, source = source)
+            list.render()
+            val card = cardShowing(container, subject)
+            val plan = card.swipePlan(side)
+            plan.run()
+            plan.band?.label to pressed
+        }
+    }
+
+    private val gmail = "com.google.android.gm"
+    private val gmailTitles = app.chronotif.core.ButtonTitles(
+        setOf("Mark as read", "Als gelesen markieren"), setOf("Archive", "Archivieren"))
+
+    @Test
+    fun aSwipeFindsGmailsUntaggedButtonsByTheirOwnTitles() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
+        withButtonTitles({ gmailTitles }) {
+            val e = post(untaggedMail("Trip photos", "Archivieren", "Als gelesen markieren", "Antworten"), id = 1, pkg = gmail)
+            AppButtons.warm(context, listOf(e))
+            settleButtons()
+            assertEquals("Mark as read" to listOf("Als gelesen markieren"), swipeUntagged("Trip photos", 1))
+            assertEquals("Archive" to listOf("Archivieren"), swipeUntagged("Trip photos", -1))
+            // Gmail set to Delete offers no Archive: the card is cleared, and Delete is never pressed.
+            post(untaggedMail("Lunch on Friday", "Löschen", "Als gelesen markieren"), id = 1, pkg = gmail)
+            assertEquals("Clear" to listOf("cleared"), swipeUntagged("Lunch on Friday", -1))
+        }
+    }
+
+    @Test
+    fun aButtonTaggedDeleteIsNotPressedForItsTitle() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
+        withButtonTitles({ gmailTitles }) {
+            val n = untaggedMail("Trip photos", "Mark as read")
+            n.actions = arrayOf(Notification.Action.Builder(null, "Archive", null)
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_DELETE).build()) + n.actions
+            AppButtons.warm(context, listOf(post(n, pkg = gmail)))
+            settleButtons()
+            assertEquals("Clear" to listOf("cleared"), swipeUntagged("Trip photos", -1))
+        }
+    }
+
+    @Test
+    fun aCollapsedGmailStackArchivesEachMailThatOffersItAndClearsTheRest() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
+        val minute = 60_000L
+        val base = 100 * minute
+        withButtonTitles({ gmailTitles }) {
+            val offers = post(mailAsGmail(), time = base - minute, id = 1, pkg = gmail)
+            val deletes = post(untaggedMail("Lunch on Friday", "Delete", "Mark as read", "Reply"), time = base - 2 * minute, id = 2, pkg = gmail)
+            AppButtons.warm(context, listOf(offers))
+            settleButtons()
+            Prefs.markChecked(base + 1)
+            withSwipingPanelList { list, container, got ->
+                list.render()
+                val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
+                val plan = stack.card.swipePlan(-1)
+                assertEquals("Archive", plan.band?.label)
+                plan.run()
+                assertEquals(listOf(offers.key), got.pressed.map { it.first })
+                assertEquals(listOf(deletes.key), got.cleared)
+            }
+        }
+    }
+
+    @Test
+    fun aCardWhoseButtonWentDuringTheDragComesStraightBack() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
+        withButtonTitles({ gmailTitles }) {
+            AppButtons.warm(context, listOf(post(mailAsGmail(), pkg = gmail)))
+            settleButtons()
+            withSwipingPanelList { list, container, got ->
+                list.render()
+                val plan = cardShowing(container, "Trip photos").swipePlan(-1)
+                assertEquals("Archive", plan.band?.label)
+                post(untaggedMail("Trip photos", "Delete", "Mark as read", "Reply"), pkg = gmail)
+                plan.run()
+                assertTrue("The card is there without waiting", shownTexts(container).contains("Trip photos"))
+                assertTrue(got.pressed.isEmpty() && got.cleared.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun titlesThatLoadDuringADragCountFromTheNextOne() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        for (late in listOf(true, false)) {
+            var titles: app.chronotif.core.ButtonTitles? = gmailTitles
+            withButtonTitles({ titles }) {
+                val e = post(mailAsGmail(), pkg = gmail)
+                withLockList { _, container ->
+                    val did = ArrayList<String>()
+                    val source = object : CardSource by CardSource.Real {
+                        override fun dismissAll(entries: List<Entry>) { did += "cleared" }
+                        override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
+                            did += a.title.toString()
+                            return false
+                        }
+                    }
+                    val list = NotifList(object : NotifList.Host {
+                        override val context: Context = container.context
+                        override fun launched() {}
+                        override fun guarded(action: () -> Unit) = action()
+                    }, container, onLock = false, source = source)
+                    // Starts the read. What it finds only lands once the main thread is let run.
+                    list.render()
+                    if (!late) settleButtons()
+                    val card = cardShowing(container, "Trip photos")
+                    measure(card, 1000)
+                    fun touch(action: Int, x: Float) =
+                        card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+                    touch(MotionEvent.ACTION_DOWN, 100f)
+                    touch(MotionEvent.ACTION_MOVE, 400f)
+                    val band = if (late) "Clear" else "Mark as read"
+                    assertEquals(band, card.swipe.current?.label)
+                    // The titles come in, or go as the app updates, with the finger still down.
+                    if (late) settleButtons() else {
+                        titles = null
+                        AppButtons.packageChanged(e.pkg)
+                    }
+                    touch(MotionEvent.ACTION_MOVE, 800f)
+                    assertEquals("The band holds for the whole drag", band, card.swipe.current?.label)
+                    touch(MotionEvent.ACTION_UP, 800f)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+                    assertEquals("What the band said is what happens", listOf(if (late) "cleared" else "Mark as read"), did)
+                    assertEquals("The next drag goes by what is known now", if (late) "Mark as read" else "Clear", card.swipePlan(1).band?.label)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun drawingTheListDuringADragKeepsTheBand() {
+        Prefs.swipeActions = true
+        post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            measure(card, 1000)
+            fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+            touch(MotionEvent.ACTION_DOWN, 100f)
+            touch(MotionEvent.ACTION_MOVE, 400f)
+            assertTrue(card.swipe.showsBand)
+            card.swipe.reset(card)
+            assertTrue(card.swipe.showsBand)
+            touch(MotionEvent.ACTION_CANCEL, 400f)
+            card.swipe.reset(card)
+            assertFalse(card.swipe.showsBand)
+        }
+    }
+
+    private fun mailAsGmail() = untaggedMail("Trip photos", "Archive", "Mark as read", "Reply")
+
+    @Test
+    fun anUnlistedAppsUntaggedButtonIsNotGuessedAt() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        post(untaggedMail("Trip photos", "Mark as read"), pkg = "example.mail")
+        assertEquals("Clear" to listOf("cleared"), swipeUntagged("Trip photos", 1))
     }
 
     @Test
@@ -1076,9 +1267,9 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val card = cardShowing(container, "Trip photos")
-            assertEquals("Snooze 3 h", card.swipeBand(-1)?.label)
+            assertEquals("Snooze 3 h", card.swipePlan(-1).band?.label)
             val before = System.currentTimeMillis()
-            card.swipeTo!!(-1)
+            card.swipePlan(-1).run()
             val (key, until) = got.snoozed.single()
             assertEquals(e.key, key)
             assertTrue(until - before in 3 * 3_600_000L - 5_000..3 * 3_600_000L + 5_000)
@@ -1093,8 +1284,8 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val card = cardShowing(container, "Trip photos")
-            assertTrue(card.swipeBand(-1)!!.springs)
-            card.swipeTo!!(-1)
+            assertTrue(card.swipePlan(-1).band!!.springs)
+            card.swipePlan(-1).run()
             assertTrue(got.cleared.isEmpty() && got.pressed.isEmpty())
         }
     }
@@ -1111,8 +1302,8 @@ class NotificationBehaviorTest {
         withSwipingPanelList { list, container, got ->
             list.render()
             val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
-            assertEquals("Mark as read", stack.card.swipeBand(1)?.label)
-            stack.card.swipeTo!!(1)
+            assertEquals("Mark as read", stack.card.swipePlan(1).band?.label)
+            stack.card.swipePlan(1).run()
             assertEquals(listOf(read.key to Notification.Action.SEMANTIC_ACTION_MARK_AS_READ), got.pressed)
             assertEquals(listOf(plainOne.key), got.cleared)
         }
