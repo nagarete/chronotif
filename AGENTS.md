@@ -10,7 +10,7 @@ Each of these is changed together with the code it describes, in the same commit
 - **Terms**: `GLOSSARY.md`. Use its words in code, docs and commit messages.
 - **Decisions**: `docs/adr/`. When a change reverses an ADR, add a new ADR. In the old ADR, leave the text as it is and add a "Superseded by" note.
 - **Principles, how to title and open a PR, and the PR checklist**: `CONTRIBUTING.md` and `.github/pull_request_template.md`. A PR says what it does first: the title starts with Add, Fix, Change or Remove, and the description opens with "This adds …" or "This fixes …".
-- **Release notes**: `website/src/releases.json`, rendered at chronotif.com/releases. A user-visible change adds a line to its `next` entry. The release steps are in `docs/guide.md`.
+- **Release notes**: `website/src/releases.json`, rendered at chronotif.com/releases. A user-visible change adds one short line to its `next` entry. The release steps are in `docs/guide.md`.
 - **Website demo**: `website/src/demo.js` mirrors `core/Attention.kt`, and `website/index.html` describes the same model. Update both when visible behaviour changes.
 
 ## Grill the design first
@@ -20,6 +20,10 @@ A change to behaviour, a new setting, or reversing an ADR starts with the `grill
 ## Build the known best way first
 
 Every change starts from the established best practice for that problem on Android, without being asked. Threading, memory, battery, start-up and frame time, and slow phones with long lists are requirements, even when the task and tests don't mention them. Never ship a simple version and wait for complaints. Example: icons and labels loaded on the main thread made the panel take seconds to open until #62 moved them off it, which is decade-old Android advice. When the best way costs something real (memory, complexity), say so and decide it with the user. When code you touch falls short, raise it instead of copying the pattern. See `CONTRIBUTING.md`.
+
+## Keep explanations short
+
+Text the user reads (Settings, Tutorial, Tips, messages, release notes) says what the thing does in one plain sentence, or two if they need to act. How it works, edge cases and reasons go in the docs or the ADR. When a string fails `ShortTextTest`, cut what it says; leave the limits and the exceptions alone. The limits and an example are in `CONTRIBUTING.md`.
 
 ## Ordering
 
