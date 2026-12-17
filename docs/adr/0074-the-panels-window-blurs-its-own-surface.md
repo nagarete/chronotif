@@ -29,3 +29,4 @@ Without a blur nothing changes: the window dims, and a pull still hands its dim 
 - Without a blur, another app's overlay that asks for a dim still takes the Panel's window dim, since that is the shared layer.
 - A blur that Android turns off or on while the Panel is open, as Battery saver does, goes and comes back by itself. The dim stays the one the Panel opened with until the next open (#205).
 - The floating toolbar for selected text now works in the Panel, which a bare view couldn't show.
+- While the Panel animates over its blur, each frame can reach the screen one refresh later: about 8 ms on a Xiaomi 17T Pro at 120 Hz, measured as it closes. No frames were skipped for it, and nothing is drawn while the Panel is still. A pull without Instant blur has no blur until it settles.
