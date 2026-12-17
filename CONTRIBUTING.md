@@ -48,11 +48,16 @@ translations and accessibility improvements are always welcome.
   the user agrees to or is stuck without may be longer: the Privacy page, the Usage data
   description, the accessibility service's description, and the fixes for Xiaomi's and Android's
   blocked permissions. Adding to that list is the maintainer's decision.
-- **Keep the accessibility service minimal.** `StatusBarSwipe` exists only to place a touch
-  area over the status bar and to close the system shade when the Quick Settings tile opens the
-  panel. Don't subscribe it to events, retrieve window content, inject
-  gestures or log anything about other apps. It must stay opt-in, respect *Chronotif is on*,
-  and be tested with TalkBack, the lock screen and fullscreen apps when changed.
+- **Use the accessibility service where it makes a feature better.** It can do things Android
+  allows no other way. Today `StatusBarSwipe` places the touch area over the status bar, closes
+  the system shade, locks the phone and runs the edge handle's System actions (ADR 0039, 0051,
+  0073). New features may use more of it, such as events, window content or gestures. A PR that
+  does says what it needs and why, and updates the service's description in the app and the
+  README in the same commit. What other apps show is never logged, saved or sent anywhere.
+- **Keep the accessibility service optional.** Some banking apps refuse to run while one is on, so
+  it's off until the user turns it on, and the panel, lock-screen view and Search work without it.
+  A feature that needs it says so where it's turned on. The service respects *Chronotif is on*;
+  test changes to it with TalkBack, the lock screen and fullscreen apps.
 - **Respect lock-screen privacy.** Anything shown on the lock screen must follow the
   system and per-app visibility rules (`LockPolicy`). The lock-screen view does what the Panel
   does (ADR 0013): replies and buttons that work in the background run while locked, unless the
