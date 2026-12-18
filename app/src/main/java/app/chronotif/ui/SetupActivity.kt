@@ -1766,6 +1766,7 @@ class SetupActivity : Activity() {
             ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
                 currentAction = actionId, onAction = { a ->
                     Prefs.setHandleAction(g, app.chronotif.core.HandleAction.ACTION, null, a.id)
+                    app.chronotif.StatusBarSwipe.instance?.refresh()
                     reshow()
                 }) { picked, chosen ->
                 if (picked == app.chronotif.core.HandleAction.QR_SCANNER && !lens) {
@@ -1773,6 +1774,8 @@ class SetupActivity : Activity() {
                     return@ShortcutPicker
                 }
                 Prefs.setHandleAction(g, picked, chosen?.let { app.chronotif.Launchables.key(this, it) })
+                // An Edit action turns on the service's input method, and the last one turns it off (ADR 0077).
+                app.chronotif.StatusBarSwipe.instance?.refresh()
                 reshow()
             }.show()
         })

@@ -21,7 +21,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 
-/** Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073). */
+/**
+ * Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073).
+ * The Edit actions say why they did nothing (ADR 0077).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class HandleActionsTest {
@@ -75,5 +78,27 @@ class HandleActionsTest {
         assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN), shadowOf(swipe).globalActionsPerformed)
         assertNull(shadowOf(context).nextStartedActivity)
         assertTrue(notes.isEmpty())
+    }
+
+    @Test
+    fun editActionsWithoutTheServiceSayTheyNeedTheSwipe() {
+        run(HandleAction.COPY)
+        assertEquals(listOf("Copy needs the status-bar swipe"), notes)
+    }
+
+    @Test
+    fun editActionsWithNoTextFieldSaySo() {
+        val swipe = connectService()
+        run(HandleAction.PASTE)
+        assertEquals(listOf("Tap a text field first"), notes)
+        assertTrue("No global action", shadowOf(swipe).globalActionsPerformed.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun editActionsBeforeAndroid13SayTheyNeedIt() {
+        connectService()
+        run(HandleAction.SELECT_ALL)
+        assertEquals(listOf("Select all needs Android 13 or later"), notes)
     }
 }

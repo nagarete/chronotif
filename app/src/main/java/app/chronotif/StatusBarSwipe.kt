@@ -3,7 +3,10 @@
 package app.chronotif
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.InputMethod
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -30,6 +33,9 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.EditorInfo
+import app.chronotif.core.HandleAction
+import app.chronotif.core.HandleGesture
 import app.chronotif.ui.Panel
 import kotlin.math.abs
 
@@ -39,7 +45,8 @@ import kotlin.math.abs
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
  * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
  * While it's on, the edge handle's Sleep and System actions, and Double-tap to sleep on the
- * lock-screen view, also use its global actions (ADR 0039, 0050, 0051, 0073).
+ * lock-screen view, also use its global actions (ADR 0039, 0050, 0051, 0073), and the Edit
+ * actions use its input method ([edit], ADR 0077).
  *
  * Android 16, and TCL's Android 15, take a downward swipe on the status bar for the system shade
  * even so, and cancel the strip's touch; Chronotif then closes that shade and opens the panel
@@ -139,6 +146,73 @@ class StatusBarSwipe : AccessibilityService() {
         refresh()
     }
 
+    // --- The Edit actions (ADR 0077). Android 13 lets an accessibility service act as a second input
+    // method beside the keyboard: it is told when a text field starts and ends input and where the
+    // selection is, and edits only that field through its connection, without reading the screen.
+
+    /** What an Edit action came to. */
+    enum class Edit { DONE, NEEDS_ANDROID_13, NO_FIELD, NO_SELECTION }
+
+    /** The selection in the field being typed in, or -1 when the field doesn't say. */
+    private var selStart = -1
+    private var selEnd = -1
+
+    @TargetApi(33)
+    override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            super.onStartInput(attribute, restarting)
+            selStart = attribute.initialSelStart
+            selEnd = attribute.initialSelEnd
+        }
+
+        override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+            super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+            selStart = newSelStart
+            selEnd = newSelEnd
+        }
+    }
+
+    /**
+     * The service is the input method only while a Handle gesture is set to an Edit action: as
+     * one, Android tells it about every text field and cursor move in every app, which nobody
+     * else needs it to hear. Turned on here, it takes the next field that starts input.
+     */
+    private fun followEditing() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = Prefs.enabled && HandleGesture.entries.any { Prefs.handleAction(it).edit }
+        val info = serviceInfo ?: return
+        val has = info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR != 0
+        if (want == has) return
+        info.flags = if (want) {
+            info.flags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+        } else {
+            info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR.inv()
+        }
+        serviceInfo = info
+    }
+
+    /**
+     * Runs an Edit action on the text field being typed in, the way the field's own Cut, Copy,
+     * Paste and Select all do. Cut and Copy with nothing selected would do nothing, so they say so.
+     */
+    fun edit(action: HandleAction): Edit {
+        if (Build.VERSION.SDK_INT < 33) return Edit.NEEDS_ANDROID_13
+        followEditing()
+        val method = inputMethod ?: return Edit.NO_FIELD
+        val field = method.currentInputConnection?.takeIf { method.currentInputStarted } ?: return Edit.NO_FIELD
+        val id = when (action) {
+            HandleAction.CUT -> android.R.id.cut
+            HandleAction.COPY -> android.R.id.copy
+            HandleAction.PASTE -> android.R.id.paste
+            HandleAction.SELECT_ALL -> android.R.id.selectAll
+            else -> return Edit.DONE
+        }
+        val selection = selStart >= 0 && selEnd >= 0
+        if ((action == HandleAction.CUT || action == HandleAction.COPY) && selection && selStart == selEnd) return Edit.NO_SELECTION
+        field.performContextMenuAction(id)
+        return Edit.DONE
+    }
+
     /**
      * Hears the screen only while the strip is in use: off, the service stays bound so it keeps its
      * accessibility access, but nothing wakes it (ADR 0075).
@@ -194,6 +268,7 @@ class StatusBarSwipe : AccessibilityService() {
     fun refresh() {
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
+        followEditing()
         followScreen(Prefs.enabled && Prefs.statusSwipeEnabled)
         when {
             !allowed() -> hide()

@@ -185,6 +185,11 @@ Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu and Split scr
 does. **Sleep** does the same while the service is on; without it, Sleep turns the screen black and
 waits for Android's shortest screen timeout.
 
+**Cut**, **Copy**, **Paste** and **Select all** act on the text field you're typing in, as its own
+menu would. They need Android 13 or later. While a gesture is set to one, the service acts as a
+second input method beside your keyboard: Android then tells it when a text field starts and where
+the cursor is, and it edits only that field. It doesn't read the text.
+
 The service subscribes to no accessibility events and can't retrieve other apps' screen
 content. Notification content still comes only through notification access.
 
