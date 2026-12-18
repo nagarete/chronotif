@@ -469,7 +469,7 @@
     <string name="status_swipe_title">Status-bar swipe</string>
     <string name="status_swipe_desc">Swipe the status bar\'s left half to open Chronotif. Needs Accessibility</string>
     <string name="status_swipe_enabled">Use status-bar swipe</string>
-    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, and to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot. It doesn\'t read other apps\' screens. Turn the swipe off any time in Chronotif\'s setup.</string>
+    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot, and to cut, copy and paste in the text field you\'re typing in. It doesn\'t read other apps\' screens. Turn the swipe off any time in Chronotif\'s setup.</string>
     <string name="handle_enabled">Edge handle</string>
     <string name="handle_enabled_desc">Lights up when something is new. Hold it to move it</string>
     <string name="handle_gestures">Gestures</string>
@@ -490,6 +490,10 @@
     <string name="handle_action_lock_screen">Lock screen</string>
     <string name="handle_action_power_menu">Power menu</string>
     <string name="handle_action_split_screen">Split screen</string>
+    <string name="handle_action_cut">Cut</string>
+    <string name="handle_action_copy">Copy</string>
+    <string name="handle_action_paste">Paste</string>
+    <string name="handle_action_select_all">Select all</string>
     <string name="handle_action_home">Home</string>
     <string name="handle_action_play_pause">Play/pause</string>
     <string name="handle_system_actions">With the status-bar swipe</string>
@@ -499,6 +503,9 @@
     <string name="handle_needs_swipe">%1$s needs the status-bar swipe</string>
     <string name="handle_split_in_recents">This phone splits the screen from Recents</string>
     <string name="handle_system_refused">Android didn\'t allow that just now</string>
+    <string name="handle_edit_needs_13">%1$s needs Android 13 or later</string>
+    <string name="handle_edit_no_field">Tap a text field first</string>
+    <string name="handle_edit_no_selection">Select some text first</string>
     <string name="handle_qr_needs_lens">QR scanner needs Google Lens. Tap to get it</string>
     <string name="handle_lens_didnt_open">Google Lens didn\'t open</string>
     <string name="handle_nothing_to_play">Nothing to play</string>
@@ -509,7 +516,7 @@
     <string name="handle_no_dnd">Do Not Disturb needs notification access</string>
     <string name="handle_dnd_not_ours">Another mode keeps Do Not Disturb on. Tap for Settings</string>
     <string name="handle_app_gone">That app isn\'t installed any more</string>
-    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles lock phone power button power menu restart split screen multi-window flashlight camera photo video record</string>
+    <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles lock phone power button power menu restart split screen multi-window cut copy paste select all clipboard text flashlight camera photo video record</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>

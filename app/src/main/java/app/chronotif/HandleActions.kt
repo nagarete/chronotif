@@ -97,6 +97,27 @@ object HandleActions {
         if (action == HandleAction.SCREENSHOT) aside(perform) else perform()
     }
 
+    /**
+     * Cut, Copy, Paste and Select all act on the text field being typed in, through the service's
+     * input method, which Android has only from 13 on (ADR 0077). The handle never takes focus, so
+     * the field keeps it while the gesture runs.
+     */
+    private fun edit(context: Context, note: Note, action: HandleAction) {
+        val service = StatusBarSwipe.instance
+        if (service == null) {
+            note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
+                context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))), null)
+            return
+        }
+        when (service.edit(action)) {
+            StatusBarSwipe.Edit.DONE -> Unit
+            StatusBarSwipe.Edit.NEEDS_ANDROID_13 -> note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
+                context.getString(R.string.handle_edit_needs_13, context.getString(ShortcutPicker.label(action))), null)
+            StatusBarSwipe.Edit.NO_FIELD -> say(context, note, action, R.string.handle_edit_no_field)
+            StatusBarSwipe.Edit.NO_SELECTION -> say(context, note, action, R.string.handle_edit_no_selection)
+        }
+    }
+
     private fun home(context: Context) {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -191,6 +212,7 @@ object HandleActions {
             HandleAction.PLAY_PAUSE -> playPause(context, note)
             HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
             HandleAction.QUICK_SETTINGS, HandleAction.LOCK_SCREEN, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
+            HandleAction.CUT, HandleAction.COPY, HandleAction.PASTE, HandleAction.SELECT_ALL -> edit(context, note, action)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext, note)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, note, action, R.string.handle_no_camera)
             HandleAction.CAMERA_VIDEO -> when (Camera.openVideo(context)) {
@@ -223,6 +245,10 @@ object HandleActions {
             HandleAction.LOCK_SCREEN -> UsageData.count(Usage.Count.HANDLE_LOCK_SCREEN)
             HandleAction.POWER_MENU -> UsageData.count(Usage.Count.HANDLE_POWER_MENU)
             HandleAction.SPLIT_SCREEN -> UsageData.count(Usage.Count.HANDLE_SPLIT_SCREEN)
+            HandleAction.CUT -> UsageData.count(Usage.Count.HANDLE_CUT)
+            HandleAction.COPY -> UsageData.count(Usage.Count.HANDLE_COPY)
+            HandleAction.PASTE -> UsageData.count(Usage.Count.HANDLE_PASTE)
+            HandleAction.SELECT_ALL -> UsageData.count(Usage.Count.HANDLE_SELECT_ALL)
             HandleAction.ACTION -> UsageData.count(Usage.Count.CUSTOM_ACTION_HANDLE)
             HandleAction.PANEL, HandleAction.SEARCH -> Unit
             else -> UsageData.count(Usage.Count.HANDLE_SHORTCUT)

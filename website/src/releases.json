@@ -1,4 +1,11 @@
 {
+  "next": {
+    "version": "0.4.2",
+    "headline": "The edge handle can now cut, copy and paste.",
+    "notes": [
+      "The edge handle can now cut, copy, paste and select all. It needs the status-bar swipe and Android 13 or later."
+    ]
+  },
   "stable": [
     {
       "version": "0.4.1",

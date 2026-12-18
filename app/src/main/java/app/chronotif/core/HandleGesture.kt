@@ -38,7 +38,7 @@ enum class HandleGesture(val key: String, val default: HandleAction, val before:
  * data sends, so it never changes; the shortcut actions share their [LockShortcut] keys. [system]
  * marks the System actions: only the accessibility service can do them, so they run while the
  * status-bar swipe's service is on, and the gesture picker shows them in a group of their own
- * (ADR 0050, ADR 0051, ADR 0073). The order here is the picker's.
+ * (ADR 0050, ADR 0051, ADR 0073, ADR 0077). The order here is the picker's.
  */
 enum class HandleAction(val key: String, val system: Boolean = false) {
     NONE("none"),
@@ -64,7 +64,15 @@ enum class HandleAction(val key: String, val system: Boolean = false) {
     /** Locks as the power button does; unlike [SLEEP], it has no other way when the service is off (ADR 0073). */
     LOCK_SCREEN("lock_screen", system = true),
     POWER_MENU("power_menu", system = true),
-    SPLIT_SCREEN("split_screen", system = true);
+    SPLIT_SCREEN("split_screen", system = true),
+    /** The Edit actions act on the text field being typed in, through the service (ADR 0077). */
+    CUT("cut", system = true),
+    COPY("copy", system = true),
+    PASTE("paste", system = true),
+    SELECT_ALL("select_all", system = true);
+
+    /** Cut, Copy, Paste or Select all: needs Android 13 as well as the service (ADR 0077). */
+    val edit: Boolean get() = this == CUT || this == COPY || this == PASTE || this == SELECT_ALL
 
     /** The Lock-screen shortcut that does the same, or null for the handle's own actions. */
     val shortcut: LockShortcut? get() = LockShortcut.entries.firstOrNull { it.key == key && it != LockShortcut.NONE }

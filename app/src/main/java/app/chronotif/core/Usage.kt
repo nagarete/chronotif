@@ -53,6 +53,11 @@ object Usage {
         HANDLE_LOCK_SCREEN("handle_lock_screen"),
         HANDLE_POWER_MENU("handle_power_menu"),
         HANDLE_SPLIT_SCREEN("handle_split_screen"),
+        /** The Edit actions (ADR 0077), counted even when no text field was in use. */
+        HANDLE_CUT("handle_cut"),
+        HANDLE_COPY("handle_copy"),
+        HANDLE_PASTE("handle_paste"),
+        HANDLE_SELECT_ALL("handle_select_all"),
         /** A Lock-screen shortcut's action from an edge-handle gesture; never which one or which app. */
         HANDLE_SHORTCUT("handle_shortcut"),
         /** Lock-screen shortcuts used, by what they're set to; never which app. */

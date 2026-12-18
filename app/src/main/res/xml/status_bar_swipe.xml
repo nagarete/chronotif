@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Status-bar swipe: places a touch area over the status bar, locks the phone for the edge
      handle's Sleep and Double-tap to sleep, and runs the handle's System actions (ADR 0039,
-     ADR 0050, ADR 0051, ADR 0073). Subscribes to no accessibility events and can't retrieve
+     ADR 0050, ADR 0051, ADR 0073). While a gesture is set to an Edit action it turns on its input
+     method at run time (ADR 0077). Subscribes to no accessibility events and can't retrieve
      window content. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"

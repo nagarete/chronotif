@@ -4,6 +4,7 @@ package app.chronotif.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HandleGestureTest {
@@ -57,9 +58,16 @@ class HandleGestureTest {
     @Test
     fun theSystemActionsAreTheServiceOnes() {
         assertEquals(
-            listOf("recents", "back", "screenshot", "quick_settings", "lock_screen", "power_menu", "split_screen"),
+            listOf("recents", "back", "screenshot", "quick_settings", "lock_screen", "power_menu", "split_screen", "cut", "copy", "paste", "select_all"),
             HandleAction.entries.filter { it.system }.map { it.key },
         )
         assertEquals(HandleAction.SCREENSHOT, HandleAction.of("screenshot", HandleAction.NONE))
+    }
+
+    @Test
+    fun theEditActionsAreSystemActions() {
+        val edit = HandleAction.entries.filter { it.edit }
+        assertEquals(listOf("cut", "copy", "paste", "select_all"), edit.map { it.key })
+        assertTrue(edit.all { it.system })
     }
 }
