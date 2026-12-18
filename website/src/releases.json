@@ -11,7 +11,8 @@
       "Fixed the blur behind the panel and Search coming in late, or going away under another app's floating button.",
       "The edge handle can now lock the phone at once with Lock screen. It needs the status-bar swipe.",
       "Turning Chronotif off now stops it in the background too, update checks included.",
-      "Shorter explanations in the app, the Tutorial and these notes."
+      "Shorter explanations in the app, the Tutorial and these notes.",
+      "Settings now open on a list of their sections, with no side menu to find."
     ]
   },
   "stable": [

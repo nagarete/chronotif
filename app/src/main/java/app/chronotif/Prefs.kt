@@ -445,7 +445,7 @@ object Prefs {
         get() = sp.getBoolean("support_tapped", false)
         set(v) = sp.edit().putBoolean("support_tapped", v).apply()
 
-    /** The name of the settings section last open, reopened next time unless a permission is missing. */
+    /** The name of the settings section last open, reopened next time on a wide screen unless a permission is missing. */
     var settingsSection: String?
         get() = sp.getString("settings_section_name", null)
         set(v) = sp.edit().putString("settings_section_name", v).apply()

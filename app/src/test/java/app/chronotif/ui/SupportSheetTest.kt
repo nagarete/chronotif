@@ -59,8 +59,9 @@ class SupportSheetTest {
     private fun SetupActivity.shown(text: Int) =
         all(window.decorView).any { it is TextView && it.isShown && it.text == getString(text) }
 
+    /** Taps the topmost [text]: the sheet's button over the section list's row of the same name. */
     private fun SetupActivity.tap(text: Int) {
-        all(window.decorView).first { it is TextView && it.isShown && it.text == getString(text) }.performClick()
+        all(window.decorView).last { it is TextView && it.isShown && it.text == getString(text) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 

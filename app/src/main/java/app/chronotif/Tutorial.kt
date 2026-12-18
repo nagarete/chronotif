@@ -359,9 +359,9 @@ object Tutorial {
 
     /** Opens Settings at [section], on its Tab [tab] (a Tab's string name) when it has Tabs. */
     private fun openSettings(ctx: Context, section: String, tab: String? = null) {
-        Prefs.settingsSection = section
         if (tab != null) Prefs.setSettingsTab(section, tab)
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
+            .putExtra(app.chronotif.ui.SETTINGS_SECTION, section)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -500,9 +500,9 @@ object Tutorial {
             ctx.getString(R.string.tutorial_more_body) + "\n\n" + lines
         }, triedNow = { ctx, _ -> SearchSetup.left(ctx) == 0 },
             extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
-                Prefs.settingsSection = "SEARCH"
                 Prefs.setSettingsTab("SEARCH", "settings_tab_general")
                 ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
+                    .putExtra(app.chronotif.ui.SETTINGS_SECTION, "SEARCH")
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             })),
     )
