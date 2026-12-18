@@ -1,21 +1,22 @@
 {
-  "next": {
-    "version": "0.4.1",
-    "headline": "Directions actions can now take a motorcycle.",
-    "notes": [
-      "Directions actions can now go by motorcycle, in countries where Google Maps supports it.",
-      "Fixed an open app stack closing when you cleared its newest card.",
-      "Pick your own edge-handle colours on a colour wheel or by hex code, in Settings → Edge handle → Colour.",
-      "Clearing a card no longer moves the others while the panel is open.",
-      "New Swipe actions: choose what swiping a card left or right does, in Settings → Panel → General.",
-      "Fixed the blur behind the panel and Search coming in late, or going away under another app's floating button.",
-      "The edge handle can now lock the phone at once with Lock screen. It needs the status-bar swipe.",
-      "Turning Chronotif off now stops it in the background too, update checks included.",
-      "Shorter explanations in the app, the Tutorial and these notes.",
-      "Settings now open on a list of their sections, with no side menu to find."
-    ]
-  },
   "stable": [
+    {
+      "version": "0.4.1",
+      "date": "2026-12-18",
+      "headline": "Choose what swiping a card does, pick any edge-handle colour, and find every setting on one plain list.",
+      "notes": [
+        "Directions actions can now go by motorcycle, in countries where Google Maps supports it.",
+        "Fixed an open app stack closing when you cleared its newest card.",
+        "Pick your own edge-handle colours on a colour wheel or by hex code, in Settings → Edge handle → Colour.",
+        "Clearing a card no longer moves the others while the panel is open.",
+        "New Swipe actions: choose what swiping a card left or right does, in Settings → Panel → General.",
+        "Fixed the blur behind the panel and Search coming in late, or going away under another app's floating button.",
+        "The edge handle can now lock the phone at once with Lock screen. It needs the status-bar swipe.",
+        "Turning Chronotif off now stops it in the background too, update checks included.",
+        "Shorter explanations in the app, the Tutorial and these notes.",
+        "Settings now open on a list of their sections, with no side menu to find."
+      ]
+    },
     {
       "version": "0.4.0",
       "date": "2026-12-13",
