@@ -2,7 +2,7 @@
 
 On a phone, Settings' sections sat in a drawer that slid in from a ☰ button at the start of the search bar. People didn't find the ☰, so they missed sections they never saw. A phone now has no drawer: Settings open on the section list, and a section's page takes its place.
 
-- **The list is the first screen.** It shows what the drawer did: the app's name and version, setup progress while it's unfinished, and the sections in their groups, with the count of steps left beside General and Search. The search bar stays above it.
+- **The list is the first screen.** It shows what the drawer did: the app's name and version, setup progress while it's unfinished, and the sections in their groups, with the count of steps left beside General and Search. Each group is a card of joined rows, as settings are on the pages, and each row ends in a › for the page it opens. The search bar stays above it.
 - **A row opens its section's page**, with the page unchanged: its Tabs, its settings shown directly. A row only opens a page. It has no switch of its own, so nobody has to guess which rows are tappable.
 - **Back from a page returns to the list**, and so does the arrow that takes the ☰'s place in the search bar. Back on the list is the first of the two Backs that leave Settings.
 - **Settings open on the list each time.** Missing permissions still open General. A page another screen sends the user to (the Tutorial, the Quick Settings tile while Off, *New setup* on the lock screen) opens directly, and Back from it goes to the list. A rotation or a recreate for new colours stays where it was.

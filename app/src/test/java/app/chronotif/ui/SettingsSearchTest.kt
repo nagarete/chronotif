@@ -161,7 +161,7 @@ class SettingsSearchTest {
     private fun tabChips(root: View) = all(root).filter { it.getTag(R.id.settings_tab) != null && it.isShown }
 
     /**
-     * Opens every page from the drawer, and each of its Tabs, and holds search's index to it: each
+     * Opens every page from the section list, and each of its Tabs, and holds search's index to it: each
      * titled row, in page order, with the value the row shows. Search's checklist steps for
      * contacts, calls, currency, definitions, calendar and files aren't in it, since their switches
      * on the Finds Tab are.
@@ -172,14 +172,15 @@ class SettingsSearchTest {
         val index = activity.searchIndex()
         val sections = index.map { it.section }.distinct()
         fun name(id: Int?) = id?.let { activity.resources.getResourceEntryName(it) }
-        val drawerHeight = (52 * activity.resources.displayMetrics.density).toInt()
-        fun drawerRows() = all(root).filter {
-            it is android.widget.LinearLayout && it.minimumHeight == drawerHeight && it.hasOnClickListeners() &&
+        // The section list's rows: 52 dp beside a page, 56 dp in a phone's cards.
+        val listHeights = listOf(52, 56).map { (it * activity.resources.displayMetrics.density).toInt() }
+        fun listRows() = all(root).filter {
+            it is android.widget.LinearLayout && it.minimumHeight in listHeights && it.hasOnClickListeners() &&
                 it.getChildAt(0) is android.widget.ImageView
         }
-        assertEquals("Every section has something to find", drawerRows().size, sections.size)
+        assertEquals("Every section has something to find", listRows().size, sections.size)
         sections.forEachIndexed { i, section ->
-            drawerRows()[i].performClick()
+            listRows()[i].performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val tabs = tabChips(root).map { it.getTag(R.id.settings_tab) as Int }.ifEmpty { listOf(0) }
             for (tab in tabs) {
@@ -221,7 +222,7 @@ class SettingsSearchTest {
         indexMatchesThePages()
     }
 
-    /** Settings, moved to [section]'s page from the drawer. */
+    /** Settings, moved to [section]'s page from the section list. */
     private fun openSection(section: Int): View {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(section)

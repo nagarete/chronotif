@@ -484,10 +484,15 @@ class SetupActivity : Activity() {
         for ((title, sections) in groups) {
             if (title != null) {
                 rows.addView(text(getString(title), 13f, weight = 600, secondary = true).apply {
-                    setPadding(dp(16), dp(14), dp(16), dp(6))
+                    setPadding(dp(if (wide) 16 else 8), dp(14), dp(16), dp(6))
                 }, Ui.lp())
             }
-            for (s in sections) rows.addView(sectionRow(s), Ui.lp())
+            // On a narrow screen each group is a card of joined rows, as on the pages; beside a
+            // page the rows stay plain so the open section's highlight reads.
+            val holder = if (wide) rows else SettingGroup(this, c).also {
+                rows.addView(it, Ui.lp().apply { if (title == null) topMargin = dp(4) })
+            }
+            for (s in sections) holder.addView(sectionRow(s), Ui.lp())
         }
     }
 
@@ -503,9 +508,10 @@ class SetupActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = c.pressable(if (on) c.primaryContainer else 0, dp(26).toFloat())
+            minimumHeight = dp(if (wide) 52 else 56)
+            setPadding(dp(16), 0, dp(if (wide) 16 else 12), 0)
+            // In a card, the card shapes the row's background.
+            if (wide) background = c.pressable(if (on) c.primaryContainer else 0, dp(26).toFloat())
             addView(ImageView(context).apply {
                 setImageResource(s.icon)
                 imageTintList = ColorStateList.valueOf(tint)
@@ -522,6 +528,13 @@ class SetupActivity : Activity() {
                 setPadding(dp(6), dp(2), dp(6), dp(2))
                 background = Ui.rounded(c.errorContainer, dp(10).toFloat())
             })
+            // A row in a card opens a page, as the arrow says.
+            if (!wide) addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_chevron)
+                imageTintList = ColorStateList.valueOf(c.textSecondary)
+                scaleType = ImageView.ScaleType.CENTER
+                rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) })
             isSelected = on
             setOnClickListener { select(s) }
         }
