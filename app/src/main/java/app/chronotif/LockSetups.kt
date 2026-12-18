@@ -132,9 +132,9 @@ object LockSetups {
 
     /** Opens *Settings → Lock screen → Setups*, where the setup in use is edited. */
     fun openSettings(ctx: android.content.Context) {
-        Prefs.settingsSection = "LOCK"
         Prefs.setSettingsTab("LOCK", "lock_setups")
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
+            .putExtra(app.chronotif.ui.SETTINGS_SECTION, "LOCK")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
 

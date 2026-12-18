@@ -24,7 +24,6 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -63,21 +62,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Setup and settings, not needed in daily use. Each section is its own page, and a drawer lists the
- * sections in groups. On a narrow screen the page has the full width and the drawer slides in over
- * it from the menu button; on a wide one the drawer stays open beside the page. A section with a
- * lot in it splits into Tabs, picked from a row of chips under the search bar, each showing only
- * its own settings. Settings reopen on the last section and its last Tab, or on General while a
- * permission is missing.
+ * Setup and settings, not needed in daily use. Each section is its own page, and the section list
+ * names them in groups. On a narrow screen Settings open on the list, a section's page replaces it,
+ * and Back returns to it; on a wide one the list stays beside the page and Settings reopen on the
+ * last section (ADR 0076). A section with a lot in it splits into Tabs, picked from a row of chips
+ * under the search bar, each showing only its own settings, the one last open first. While a
+ * permission is missing, Settings open on General.
  *
  * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
  * the Accent colour ([M3]). General starts with the setup checklist, and Search's General Tab with its own ([SearchSetup]).
  */
+/** An Intent extra naming the section Settings open on: a [SetupActivity] section, such as "LOCK". */
+internal const val SETTINGS_SECTION = "section"
+
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
     /**
-     * A drawer entry and its page. A section with a lot in it splits into [tabs], each a string
+     * A section list entry and its page. A section with a lot in it splits into [tabs], each a string
      * naming the Tab; the row under the search bar picks one, and only its settings show.
      */
     private enum class Section(val title: Int, val icon: Int, val tabs: List<Int> = emptyList()) {
@@ -113,14 +115,18 @@ class SetupActivity : Activity() {
     private lateinit var pageHolder: FrameLayout
     /** Where the setting helpers add their rows: a [SettingGroup], or [body] between groups. */
     private lateinit var target: LinearLayout
-    /** The sections, full height: over the page on a narrow screen, beside it on a wide one. */
-    private lateinit var drawer: View
+    /** The section list: in the page's place on a narrow screen, beside the page on a wide one. */
+    private lateinit var sectionList: View
     private lateinit var rows: LinearLayout
-    private var drawerWidth = 0
-    private var scrim: View? = null
-    /** Wide enough for the drawer to stay beside the page rather than over it. */
+    private var listWidth = 0
+    /** Wide enough for the section list to stay beside the page. */
     private var wide = false
-    private var expanded = false
+    /** On a narrow screen, the section list shows in place of a section's page. */
+    private var home = false
+    /** [current]'s page has been built; a narrow screen opening on the list builds none until one is picked. */
+    private var built = false
+    /** The bar's leading button: Back to the section list on a narrow screen's page, else the search icon. */
+    private lateinit var lead: ImageView
     private var current = Section.GENERAL
     /** The open Tab of [current], or 0 for a section without Tabs. */
     private var tab = 0
@@ -150,6 +156,8 @@ class SetupActivity : Activity() {
 
         /** The page's scroll, kept through a recreate. */
         private const val SCROLL = "scroll"
+        /** On the section list rather than a page, kept through a recreate. */
+        private const val HOME = "home"
     }
 
     private var settled = false
@@ -204,37 +212,24 @@ class SetupActivity : Activity() {
         }
         rows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(16), dp(12), dp(16))
+            setPadding(dp(12), dp(if (wide) 16 else 4), dp(12), dp(16))
         }
-        drawer = Swipes(this, onRight = {}, onLeft = { if (!wide) expand(false) }).apply {
-            background = if (wide) GradientDrawable().apply { setColor(c.drawer) }
-            else GradientDrawable().apply {
-                setColor(c.drawer)
-                val r = dp(28).toFloat()
-                cornerRadii = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-                else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-            }
-            addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(rows) })
-            elevation = if (wide) 0f else dp(16).toFloat()
+        sectionList = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(rows)
+            setBackgroundColor(if (wide) c.drawer else c.surface)
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        drawerWidth = if (wide) dp(300) else minOf(dp(340), (resources.displayMetrics.widthPixels * 0.82f).toInt())
-        if (wide) row.addView(drawer, LinearLayout.LayoutParams(drawerWidth, -1))
+        listWidth = if (wide) dp(300) else 0
+        if (wide) row.addView(sectionList, LinearLayout.LayoutParams(listWidth, -1))
+        // Over the page, under the search bar, so search works from the list too.
+        else pageHolder.addView(sectionList, FrameLayout.LayoutParams(-1, -1))
         row.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
         val root = FrameLayout(this)
         root.addView(row, FrameLayout.LayoutParams(-1, -1))
-        if (!wide) {
-            scrim = View(this).apply {
-                setBackgroundColor(0x52000000)
-                setOnClickListener { expand(false) }
-            }
-            root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
-            root.addView(drawer, FrameLayout.LayoutParams(drawerWidth, -1))
-        }
         root.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             row.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            if (!wide) drawer.setPadding(bars.left, bars.top, 0, bars.bottom)
             // Results, and a page's text fields (Send feedback), end above the keyboard.
             val ime = maxOf(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom)
             searchLayer.setPadding(0, 0, 0, ime)
@@ -244,21 +239,28 @@ class SetupActivity : Activity() {
             insets
         }
         setContentView(root)
+        // A page another screen sent the user to (the Tutorial, the Quick Settings tile), only on a fresh open.
+        val asked = intent.getStringExtra(SETTINGS_SECTION)?.takeIf { savedInstanceState == null }
+            ?.let { n -> Section.entries.firstOrNull { it.name == n } }
         current = when {
+            asked != null -> asked
             missingPermission() -> Section.GENERAL
             else -> Section.entries.firstOrNull { it.name == Prefs.settingsSection } ?: Section.GENERAL
         }
-        expanded = wide
+        Prefs.settingsSection = current.name
+        // A narrow screen opens on the list, unless a page was asked for or setup isn't done;
+        // a rotation or a recreate for new colours stays where it was.
+        home = !wide && (savedInstanceState?.getBoolean(HOME) ?: (asked == null && !missingPermission()))
         // The Actions page and the gesture and corner rows that name an action need the library,
         // read off the main thread; a page built before it's read is built again once it is.
         if (!app.chronotif.CustomActions.loaded) app.chronotif.CustomActions.load(this) {
-            if (!isDestroyed && it.isNotEmpty() && current in setOf(Section.ACTIONS, Section.HANDLE, Section.LOCK)) reshow()
+            if (!isDestroyed && built && it.isNotEmpty() && current in setOf(Section.ACTIONS, Section.HANDLE, Section.LOCK)) reshow()
         }
-        show(current)
+        if (!home) show(current)
         // Back where it was after a rotation, or a recreate for Settings' new colours.
         savedInstanceState?.getInt(SCROLL)?.let { y -> page.post { page.scrollTo(0, y) } }
-        renderDrawer()
-        applyExpanded(animate = false)
+        renderList()
+        applyHome(animate = false)
         // A fresh open only: not a rotation or a recreate for new colours, not mid-setup or mid-Tutorial.
         if (savedInstanceState == null && !missingPermission() && Tutorial.run == null &&
             SupportAsk.due(System.currentTimeMillis(), Prefs.supportSince, Prefs.supportShown, Prefs.supportTapped)
@@ -268,6 +270,7 @@ class SetupActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(SCROLL, page.scrollY)
+        outState.putBoolean(HOME, home)
     }
 
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
@@ -303,7 +306,8 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * Back closes search, then the drawer over the page. Leaving settings then takes a second
+     * Back closes search, then an app's page in App levels, then on a narrow screen a section's page
+     * for the section list. Leaving settings then takes a second
      * Back: the first only says so, since one stray edge swipe shouldn't drop the user out.
      */
     private val collapseOnBack = if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { back() } else null
@@ -316,7 +320,7 @@ class SetupActivity : Activity() {
         updateBack()
     }
 
-    private fun backCloses() = supportSheet != null || searching || (!wide && expanded) || appLevels?.onApp == true
+    private fun backCloses() = supportSheet != null || searching || appLevels?.onApp == true || (!wide && !home)
 
     /** Back stays in settings: it closes something, or it's the first of the two that leave. */
     private fun backStays() = backCloses() || !leaveArmed
@@ -325,8 +329,8 @@ class SetupActivity : Activity() {
         when {
             supportSheet != null -> closeSupportSheet()
             searching -> closeSearch()
-            !wide && expanded -> expand(false)
             appLevels?.onApp == true -> appLevels?.showList()
+            !wide && !home -> goHome()
             else -> armLeave()
         }
     }
@@ -373,7 +377,7 @@ class SetupActivity : Activity() {
 
     private fun refreshAll() {
         refreshers.forEach { it() }
-        renderDrawer()
+        renderList()
     }
 
     // --- Setup state ---
@@ -391,67 +395,67 @@ class SetupActivity : Activity() {
 
     private val setupSteps = 2
 
-    // --- Drawer ---
+    // --- Section list ---
 
-    private fun expand(open: Boolean) {
-        if (expanded == open) return
-        expanded = open
-        applyExpanded()
-    }
-
-    /** Slides the drawer in or out over the page; a wide screen keeps it in place. */
-    private fun applyExpanded(animate: Boolean = true) {
-        updateBack()
-        val scrim = scrim ?: return
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val away = (drawerWidth + dp(16)).toFloat() * if (rtl) 1 else -1
-        drawer.animate().cancel()
-        scrim.animate().cancel()
-        if (expanded) {
-            drawer.visibility = View.VISIBLE
-            scrim.visibility = View.VISIBLE
-            if (!animate) {
-                drawer.translationX = 0f
-                scrim.alpha = 1f
-                return
-            }
-            drawer.animate().translationX(0f).setDuration(Motion.ms(260))
-                .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
-            scrim.animate().alpha(1f).setDuration(Motion.ms(260)).start()
-        } else {
-            if (!animate) {
-                drawer.translationX = away
-                drawer.visibility = View.GONE
-                scrim.alpha = 0f
-                scrim.visibility = View.GONE
-                return
-            }
-            drawer.animate().translationX(away).setDuration(Motion.ms(200))
-                .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f))
-                .withEndAction { if (!expanded) drawer.visibility = View.GONE }.start()
-            scrim.animate().alpha(0f).setDuration(Motion.ms(200))
-                .withEndAction { if (!expanded) scrim.visibility = View.GONE }.start()
-        }
-    }
-
+    /** Opens [s]'s page; on a narrow screen it takes the section list's place. */
     private fun select(s: Section) {
-        if (s != current) {
+        if (s != current || !built) {
             current = s
             Prefs.settingsSection = s.name
             show(s)
-            renderDrawer()
+            renderList()
         }
-        // The new page is in place before the drawer slides off it.
-        if (!wide) expand(false)
+        if (!wide && home) {
+            home = false
+            applyHome()
+        }
+    }
+
+    /** Back on a narrow screen: the section list in place of the page. */
+    private fun goHome() {
+        if (wide || home) return
+        home = true
+        applyHome()
+    }
+
+    /**
+     * Shows the section list or the page under the search bar on a narrow screen, the page coming
+     * in from the side it's entered from (Material's shared axis). A wide screen shows both.
+     */
+    private fun applyHome(animate: Boolean = true) {
+        updateBack()
+        lead.setImageResource(if (wide || home) R.drawable.ic_search else R.drawable.ic_arrow_back)
+        lead.imageTintList = ColorStateList.valueOf(if (wide || home) c.textSecondary else c.text)
+        lead.contentDescription = if (wide || home) null else getString(R.string.settings_sections)
+        lead.isClickable = !wide && !home
+        lead.background = if (lead.isClickable) c.pressable(0, dp(24).toFloat()) else null
+        if (wide) return
+        tabScroll.visibility = if (home || current.tabs.isEmpty()) View.GONE else View.VISIBLE
+        val pageView: View = appLevels?.takeIf { it.parent != null && page.visibility == View.GONE } ?: page
+        val (coming, going) = if (home) sectionList to pageView else pageView to sectionList
+        coming.animate().cancel()
+        going.animate().cancel()
+        going.visibility = View.INVISIBLE
+        going.alpha = 1f
+        going.translationX = 0f
+        coming.visibility = View.VISIBLE
+        if (!animate) return
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        // A page comes in from the end, the list back from the start.
+        coming.translationX = dp(30).toFloat() * (if (home) -1 else 1) * (if (rtl) -1 else 1)
+        coming.alpha = 0f
+        coming.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(220))
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
     }
 
     /** The app's name, setup progress while it's unfinished, then the sections in groups. */
-    private fun renderDrawer() {
+    private fun renderList() {
         rows.removeAllViews()
         rows.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-            addView(text(getString(R.string.app_name), 22f, weight = 600))
+            setPadding(dp(if (wide) 16 else 4), dp(12), dp(16), dp(10))
+            // On a narrow screen the list is a page of its own, titled as the others are.
+            addView(if (wide) text(getString(R.string.app_name), 22f, weight = 600) else text(getString(R.string.app_name), 30f, weight = 500))
             addView(text(getString(R.string.version, AppVersion.name), 13f, secondary = true), gap(2))
         }, Ui.lp())
         val done = stepsDone()
@@ -480,15 +484,21 @@ class SetupActivity : Activity() {
         for ((title, sections) in groups) {
             if (title != null) {
                 rows.addView(text(getString(title), 13f, weight = 600, secondary = true).apply {
-                    setPadding(dp(16), dp(14), dp(16), dp(6))
+                    setPadding(dp(if (wide) 16 else 8), dp(14), dp(16), dp(6))
                 }, Ui.lp())
             }
-            for (s in sections) rows.addView(drawerRow(s), Ui.lp())
+            // On a narrow screen each group is a card of joined rows, as on the pages; beside a
+            // page the rows stay plain so the open section's highlight reads.
+            val holder = if (wide) rows else SettingGroup(this, c).also {
+                rows.addView(it, Ui.lp().apply { if (title == null) topMargin = dp(4) })
+            }
+            for (s in sections) holder.addView(sectionRow(s), Ui.lp())
         }
     }
 
-    private fun drawerRow(s: Section): View {
-        val on = s == current
+    private fun sectionRow(s: Section): View {
+        // Beside the page, the open section is marked; a narrow screen's list has no page beside it.
+        val on = wide && s == current
         val tint = if (on) c.onPrimaryContainer else c.textSecondary
         val missing = when (s) {
             Section.GENERAL -> setupSteps - stepsDone()
@@ -498,9 +508,10 @@ class SetupActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = c.pressable(if (on) c.primaryContainer else 0, dp(26).toFloat())
+            minimumHeight = dp(if (wide) 52 else 56)
+            setPadding(dp(16), 0, dp(if (wide) 16 else 12), 0)
+            // In a card, the card shapes the row's background.
+            if (wide) background = c.pressable(if (on) c.primaryContainer else 0, dp(26).toFloat())
             addView(ImageView(context).apply {
                 setImageResource(s.icon)
                 imageTintList = ColorStateList.valueOf(tint)
@@ -517,18 +528,16 @@ class SetupActivity : Activity() {
                 setPadding(dp(6), dp(2), dp(6), dp(2))
                 background = Ui.rounded(c.errorContainer, dp(10).toFloat())
             })
+            // A row in a card opens a page, as the arrow says.
+            if (!wide) addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_chevron)
+                imageTintList = ColorStateList.valueOf(c.textSecondary)
+                scaleType = ImageView.ScaleType.CENTER
+                rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) })
             isSelected = on
             setOnClickListener { select(s) }
         }
-    }
-
-    private fun menuButton() = ImageView(this).apply {
-        setImageResource(R.drawable.ic_menu)
-        imageTintList = ColorStateList.valueOf(c.text)
-        scaleType = ImageView.ScaleType.CENTER
-        background = c.pressable(0, dp(24).toFloat())
-        contentDescription = getString(R.string.settings_sections)
-        setOnClickListener { expand(!expanded) }
     }
 
     private val shapes = listOf(
@@ -639,6 +648,9 @@ class SetupActivity : Activity() {
         reshapeGroups()
         if (s == Section.PANEL && tab == R.string.app_levels) showAppLevels() else showPage()
         page.scrollTo(0, 0)
+        built = true
+        // Built behind the section list (a recreate, or a change while it shows), the page stays hidden.
+        if (!wide) applyHome(animate = false)
     }
 
     /** The App levels list in place of the page, with the page's title and notice above it. */
@@ -647,6 +659,7 @@ class SetupActivity : Activity() {
         val list = appLevels ?: AppLevelsView(this, c) { updateBack() }.also { appLevels = it }
         list.setBottomInset(imeInset)
         if (list.parent == null) pageHolder.addView(list, FrameLayout.LayoutParams(-1, -1))
+        list.visibility = View.VISIBLE
         // Its own rows have the page's side margins already.
         body.setPadding(0, 0, 0, 0)
         list.setTop(body)
@@ -751,7 +764,7 @@ class SetupActivity : Activity() {
         val y = page.scrollY
         show(current, tab)
         page.post { page.scrollTo(0, y) }
-        renderDrawer()
+        renderList()
     }
 
     private fun general() {
@@ -958,7 +971,7 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** The gestures nobody can see: a row each, always a tap away in the drawer. */
+    /** The gestures nobody can see: a row each, always a tap away in the section list. */
     private fun tips() {
         group {
             listOf(
@@ -1130,7 +1143,7 @@ class SetupActivity : Activity() {
         val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
         val count = fixed.size + 1
         val gapPx = dp(6)
-        val sideWidth = if (wide) drawerWidth else 0
+        val sideWidth = if (wide) listWidth else 0
         val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
         val size = minOf(dp(40), (room - gapPx * (count - 1)) / count)
         val views = fixed.map { (a, name) ->
@@ -2271,18 +2284,20 @@ class SetupActivity : Activity() {
         setOnClickListener { listen() }
     }
 
-    /** The bar over every page: the drawer's menu button, then a field that opens search. */
+    /** The bar over the list and every page: Back to the list on a narrow screen's page, then a field that opens search. */
     private fun searchBar() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), 0, dp(4), 0)
         background = c.pressable(c.high, dp(28).toFloat())
-        if (!wide) addView(menuButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
-        else addView(ImageView(context).apply {
+        lead = ImageView(context).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(c.textSecondary)
             scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            setOnClickListener { goHome() }
+            isClickable = false
+        }
+        addView(lead, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(text(getString(R.string.settings_search_hint), 16f, secondary = true).apply {
             setPadding(dp(4), 0, 0, 0)
             maxLines = 1
@@ -2363,7 +2378,6 @@ class SetupActivity : Activity() {
     }
 
     private fun openSearch(text: String? = null) {
-        if (!wide) expand(false)
         searching = true
         updateBack()
         searchLayer.visibility = View.VISIBLE
@@ -2638,7 +2652,7 @@ class SetupActivity : Activity() {
         resultsScroll.scrollTo(0, 0)
         var shown = 0
         if (typed.isBlank()) {
-            // Before typing: the pages, as in the drawer.
+            // Before typing: the pages, as in the section list.
             for (s in Section.entries) bind(shown++, s, getString(s.title), null, null, typed, null) { closeSearch(); select(s) }
         } else {
             val all = index ?: buildIndex().also { index = it }
@@ -2670,12 +2684,16 @@ class SetupActivity : Activity() {
     /** Opens a result's page and Tab, scrolled to its row, which flashes so the eye finds it. */
     private fun pick(e: Entry) {
         closeSearch()
-        if (e.section != current || (e.tab != 0 && e.tab != tab)) {
+        if (e.section != current || !built || (e.tab != 0 && e.tab != tab)) {
             current = e.section
             Prefs.settingsSection = e.section.name
             if (e.tab != 0) Prefs.setSettingsTab(e.section.name, resources.getResourceEntryName(e.tab))
             show(e.section)
-            renderDrawer()
+            renderList()
+        }
+        if (!wide && home) {
+            home = false
+            applyHome(animate = false)
         }
         val title = e.title ?: return
         page.post {
@@ -2809,7 +2827,7 @@ class SetupActivity : Activity() {
             sw.setChecked(!sw.isChecked, animate = true)
             onChange(sw.isChecked)
             changed()
-            renderDrawer()
+            renderList()
         }
         // Kept in step with the setting, which a checklist step above may change, or a permission taken away.
         refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
@@ -3016,7 +3034,7 @@ class SetupActivity : Activity() {
                 app.chronotif.Dictionary.turnOn(this)
                 changed()
                 refreshAll()
-                renderDrawer()
+                renderList()
                 return@setOnClickListener
             }
             android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -3026,7 +3044,7 @@ class SetupActivity : Activity() {
                     app.chronotif.Dictionary.turnOff(this)
                     changed()
                     refreshAll()
-                    renderDrawer()
+                    renderList()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
@@ -3154,7 +3172,7 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** A pick of one, picked by tapping it. Notifies [onPick] and updates the drawer. */
+    /** A pick of one, picked by tapping it. Notifies [onPick] and updates the section list. */
     private fun choose(views: List<View>, selected: Int, style: (View, Boolean) -> Unit, onPick: (Int) -> Unit) {
         views.forEachIndexed { i, v ->
             style(v, i == selected)
@@ -3162,7 +3180,7 @@ class SetupActivity : Activity() {
                 views.forEachIndexed { j, w -> style(w, j == i) }
                 onPick(i)
                 changed()
-                renderDrawer()
+                renderList()
             }
         }
     }
@@ -3235,7 +3253,7 @@ class SetupActivity : Activity() {
         custom: Int? = null, onCustom: (() -> Unit)? = null, onPick: (Int) -> Unit,
     ): View {
         val gapPx = dp(6)
-        val sideWidth = if (wide) drawerWidth else 0
+        val sideWidth = if (wide) listWidth else 0
         val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
         // One line where it fits at 32dp or more, as the Accent row does; wrapped below that.
         val count = colours.size + (if (onCustom != null) 1 else 0)
@@ -3387,41 +3405,6 @@ class SetupActivity : Activity() {
                 paint.color = accent
                 canvas.drawCircle(c, c, c - context.dp(2), paint)
             }
-        }
-    }
-
-    /**
-     * Holds the drawer and notices a sideways swipe across it ([onLeft] closes it) without getting
-     * in the way of taps and scrolling.
-     */
-    private class Swipes(context: Context, private val onRight: () -> Unit, private val onLeft: () -> Unit) : FrameLayout(context) {
-        private var downX = 0f
-        private var downY = 0f
-        private var done = false
-        private val reach = context.dp(48)
-
-        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX
-                    downY = e.rawY
-                    done = false
-                }
-                MotionEvent.ACTION_MOVE -> if (!done) {
-                    val dx = e.rawX - downX
-                    val dy = e.rawY - downY
-                    if (abs(dx) > reach && abs(dx) > abs(dy) * 2) {
-                        done = true
-                        val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
-                        super.dispatchTouchEvent(cancel)
-                        cancel.recycle()
-                        if (dx > 0) onRight() else onLeft()
-                        return true
-                    }
-                }
-            }
-            if (done) return true
-            return super.dispatchTouchEvent(e)
         }
     }
 }

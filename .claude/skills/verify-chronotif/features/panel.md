@@ -35,7 +35,7 @@ Preconditions:
 - Baseline from `README.md`; `DIR=$(emu.sh evidence panel)`.
 
 - **Post.** Run `emu.sh chat maya "Maya Chen" "Maya Chen:Are you still coming tonight?" "Maya Chen:I saved you a seat"`, then `emu.sh post parcel "Your parcel is out for delivery" "Parcel update"`. Each prints `posted …`.
-- **Reach Settings → Panel.** Run `$AD snapshot -i`. If it lists `"Open panel now"`, the Panel page is already showing. Otherwise press `"Sections"`, then the drawer row `[group] "Panel"` by its ref, and check the next snapshot lists `"Open panel now"` with the drawer closed (`$AD back --settle` closes a drawer left open).
+- **Reach Settings → Panel.** Run `$AD snapshot -i`. If it lists `"Open panel now"`, the Panel page is already showing. Otherwise press `"Sections"` if it's there (back to the section list), then the list row `[group] "Panel"` by its ref, and check the next snapshot lists `"Open panel now"`.
 - **Open from Settings.** Run `$AD press 'text="Open panel now"'`. The snapshot shows `"NEW 2"`, then `"Parcel update, now, …"` above `"Maya Chen, now, I saved you a seat"`, and a `"1 more"` chip. Save `01-new` (snapshot and screenshot).
 - **Earlier.** Run `$AD back --settle`, then `$AD press 'text="Open panel now"'`. The header reads `"EARLIER"` with a `"Clear"` chip, and the same two cards keep their order. Save `02-earlier`.
 - **New over Earlier.** With the Panel open, run `emu.sh post coffee "Your order is ready" "Coffee"`. The header group reads `"NEW 1, EARLIER"`, Coffee sits above Parcel and Maya. Save `03-arrival`.
@@ -51,7 +51,7 @@ Preconditions:
 
 ## Gotchas
 
-- Settings opens on the last section used. Pressing `text="Panel"` while the drawer is open can hit the page title behind it and leave the drawer open, and the next tap then lands on the drawer. Check the snapshot after each Settings step.
+- Settings opens on the section list, or on a page another screen sent it to. Check the snapshot after each Settings step.
 - The Panel is an overlay window, so agent-device reports "A system surface … covers the app"; the snapshot still lists the Panel's nodes. After Clear it can also report that the tap "escaped the app" to the launcher, because the launcher is the activity underneath. Trust the snapshot and screenshot.
 - New depends on when the Panel last closed. Post, then open; opening first marks everything already present as checked.
 - Every card `emu.sh` posts comes from the one app Shell, so any two of them in Earlier within 30 minutes form an App stack. To show several apps' cards side by side, use the demo apps in `website/video/poster/` (`website/video/README.md`).

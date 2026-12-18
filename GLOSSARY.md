@@ -316,7 +316,7 @@ The sheet that now and then slides up over Settings, never over the Panel or the
 _Avoid_: Donation popup, Nag, Toast
 
 **Section**:
-One of the entries in Settings' side drawer, such as Panel, Edge handle or Lock screen, each opening its own page.
+One of the entries in Settings' section list, such as Panel, Edge handle or Lock screen, each opening its own page. On a phone the list is what Settings open on, and Back from a Section returns to it; on a wide screen it stays beside the page.
 _Avoid_: Page, category, screen
 
 **Tab**:

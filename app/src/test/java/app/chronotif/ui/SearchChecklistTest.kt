@@ -48,7 +48,7 @@ class SearchChecklistTest {
 
     private fun SetupActivity.root() = window.decorView
 
-    /** Settings, moved to the Search page from the drawer, on its General Tab unless [tab] is given. */
+    /** Settings, moved to the Search page from the section list, on its General Tab unless [tab] is given. */
     private fun openSearch(tab: Int? = null): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(R.string.setup_search)

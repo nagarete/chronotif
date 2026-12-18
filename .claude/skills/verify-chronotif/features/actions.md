@@ -27,7 +27,7 @@ Preconditions:
 - Baseline from `README.md`; `DIR=$(emu.sh evidence actions)`.
 - A stand-in server on the host: `python3 server.py 8765` (any small HTTP server that answers JSON and checks `Authorization: Bearer demo-token`). The emulator reaches it at `http://10.0.2.2:8765/`.
 
-- **List, empty.** Settings drawer → Actions. The page shows "Add action". Save `01-empty`.
+- **List, empty.** Settings section list → Actions. The page shows "Add action". Save `01-empty`.
 - **Network check.** Add action → Network check → Public IP; name it `My IP`; turn on Show when Search opens; Save. The list shows `My IP`, "Network check", and a star. Save `02-list`.
 - **Web request.** Add action → Web request → POST, Address `http://10.0.2.2:8765/lights`, Headers `Authorization: Bearer demo-token`, Body `{"text": "{text}"}`, Name `Lights off`, Keyword `lights`, Show when Search opens. The http:// warning shows under the fields. Try it: the card reads `200 OK · {"lights": "off", …}`. Save `03-request`. Save.
 - **Link with text.** Add action → Open a link, Address `https://www.youtube.com/results?search_query={text}`, Name `YouTube`, Keyword `yt`. Save.

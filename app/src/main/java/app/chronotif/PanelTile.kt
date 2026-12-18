@@ -36,9 +36,9 @@ class PanelTile : TileService() {
     private fun launch() {
         // Off, the Panel has nothing to show: General has the switch to turn Chronotif on (ADR 0075).
         if (!Prefs.enabled) {
-            Prefs.settingsSection = "GENERAL"
             // Settings left open on another page starts again on General.
-            openActivity(Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            openActivity(Intent(this, SetupActivity::class.java).putExtra(app.chronotif.ui.SETTINGS_SECTION, "GENERAL")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
             return
         }
         // The panel window can only show once the shade is out of the way. Collapsing it needs
