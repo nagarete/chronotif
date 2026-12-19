@@ -245,15 +245,17 @@ It also needs **Display over other apps**: besides the touch area, Chronotif kee
 fully transparent, untouchable overlay that tells it when a fullscreen app hides the status bar.
 Without that permission the touch area isn't shown.
 
-To turn it on, tap **Grant** next to *Status-bar swipe* in setup, and turn on Chronotif's
-service in Android's Accessibility settings. Depending on the phone it's listed as
-**Status-bar swipe** or **Chronotif**, sometimes under *Downloaded apps*. Android 13+ may block this for sideloaded apps the same way as
+To turn it on, open **Settings → Superpowers**, tap **Grant** next to *Accessibility*, and turn on
+Chronotif's service in Android's Accessibility settings. Depending on the phone it's listed as
+**Chronotif Superpowers** or **Chronotif**, sometimes under *Downloaded apps*. Back in Settings,
+Chronotif offers to take you to the edge handle's gestures, where the actions Superpowers unlock
+(Recents, Back, Screenshot, Lock screen, Cut, Copy, Paste and more) are picked. Android 13+ may block this for sideloaded apps the same way as
 notification access; use **Allow restricted settings** as described in [Install](#install), then
 try again. Android shows a warning that the service can control your device; that's the
 standard warning for every accessibility service.
 
 The touch area is hidden while the phone is locked, in landscape, while Chronotif's own panel or
-lock-screen view is open, and when *Use status-bar swipe* or *Chronotif is on* is off. While a
+lock-screen view is open, and when *Superpowers → Status-bar swipe* or *Chronotif is on* is off. While a
 fullscreen app hides the status bar, touches pass through to the app. It covers the main display
 only.
 

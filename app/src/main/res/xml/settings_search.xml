@@ -42,6 +42,42 @@
         <setting title="@string/tip_lock_title" summary="@string/tip_lock_body" />
     </section>
 
+    <section name="HANDLE">
+        <setting title="@string/handle_use" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
+        <tab title="@string/handle_look">
+            <group heading="@string/handle_look">
+                <setting title="@string/handle_side" />
+                <setting title="@string/handle_shape" />
+                <setting title="@string/handle_fill" keywords="@string/settings_keywords_handle_fill" />
+                <setting title="@string/handle_count" summary="@string/handle_count_desc" keywords="@string/settings_keywords_handle_count" />
+                <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
+            </group>
+        </tab>
+        <tab title="@string/handle_gestures">
+            <group heading="@string/handle_gestures">
+                <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
+            </group>
+        </tab>
+        <tab title="@string/handle_colours">
+            <group heading="@string/handle_colours">
+                <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
+                <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
+                <setting title="@string/handle_pending_colour" summary="@string/handle_pending_desc" keywords="@string/settings_keywords_handle_pending_colour" />
+            </group>
+        </tab>
+        <tab title="@string/handle_placement">
+            <group heading="@string/handle_placement">
+                <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
+                <setting title="@string/handle_landscape" />
+            </group>
+        </tab>
+    </section>
+
     <section name="PANEL">
         <setting title="@string/sidebar_back_title" summary="@string/sidebar_back_body" keywords="@string/settings_keywords_sidebar_back" when="sidebar_blocks_back" />
         <tab title="@string/settings_tab_general">
@@ -97,45 +133,13 @@
         </tab>
     </section>
 
-    <section name="HANDLE">
-        <tab title="@string/handle_gestures">
-            <setting title="@string/handle_enabled" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
-            <group heading="@string/handle_gestures">
-                <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
-            </group>
-        </tab>
-        <tab title="@string/handle_look">
-            <group heading="@string/handle_look">
-                <setting title="@string/handle_side" />
-                <setting title="@string/handle_shape" />
-                <setting title="@string/handle_fill" keywords="@string/settings_keywords_handle_fill" />
-                <setting title="@string/handle_count" summary="@string/handle_count_desc" keywords="@string/settings_keywords_handle_count" />
-                <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
-            </group>
-        </tab>
-        <tab title="@string/handle_colours">
-            <group heading="@string/handle_colours">
-                <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
-                <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
-                <setting title="@string/handle_pending_colour" summary="@string/handle_pending_desc" keywords="@string/settings_keywords_handle_pending_colour" />
-            </group>
-        </tab>
-        <tab title="@string/handle_placement">
-            <group heading="@string/handle_placement">
-                <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
-                <setting title="@string/handle_landscape" />
-            </group>
-        </tab>
-    </section>
-
-    <section name="SWIPE">
-        <setting title="@string/status_swipe_title" summary="@string/status_swipe_desc" />
-        <setting title="@string/status_swipe_enabled" />
+    <section name="SUPERPOWERS" keywords="@string/settings_keywords_superpowers">
+        <setting title="@string/superpowers_access" summary="@string/superpowers_access_desc" />
+        <group heading="@string/superpowers_unlocks">
+            <setting title="@string/status_swipe_enabled" summary="@string/status_swipe_desc" />
+            <setting title="@string/superpowers_handle" summary="@string/superpowers_handle_desc" />
+            <setting title="@string/superpowers_sleep" summary="@string/superpowers_sleep_desc" />
+        </group>
     </section>
 
     <section name="LOCK">

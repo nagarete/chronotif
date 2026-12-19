@@ -295,7 +295,7 @@
     <string name="sample_stride_title">8,000 steps</string>
     <string name="sample_stride_text">You walked further than yesterday.</string>
     <string name="tip_open_title">Open the panel</string>
-    <string name="tip_open_body">Swipe down on the edge handle, tap the Quick Settings tile, or turn on the status-bar swipe.</string>
+    <string name="tip_open_body">Swipe down on the edge handle, tap the Quick Settings tile, or turn on Superpowers to open it from the status bar.</string>
     <string name="tip_check_title">New and Earlier</string>
     <string name="tip_check_body">Notifications move to Earlier once the panel is open for about a second and a half, or you touch it.</string>
     <string name="tip_search_title">Search</string>
@@ -313,7 +313,8 @@
     <string name="tip_close_title">Close the panel</string>
     <string name="tip_close_body">Tap an empty space, press Back, or flick up at the end of the list.</string>
     <string name="settings_sections">Sections</string>
-    <string name="settings_group_features">Features</string>
+    <string name="settings_group_notifications">Notifications</string>
+    <string name="settings_group_beyond">Beyond notifications</string>
     <string name="settings_group_app">App</string>
     <string name="setup_feedback">Send feedback</string>
     <string name="settings_keywords_feedback">feedback bug report problem idea suggestion contact email support help developer</string>
@@ -387,6 +388,7 @@
     <string name="settings_keywords_perm_listener">permission notification listener</string>
     <string name="settings_keywords_perm_overlay">permission overlay draw</string>
     <string name="settings_keywords_handle_enabled">handle tab button</string>
+    <string name="settings_keywords_superpowers">accessibility status bar pull down top shade recents back screenshot paste lock power</string>
     <string name="settings_keywords_accent">color hex custom picker</string>
     <string name="settings_keywords_handle_colour">color hex custom picker</string>
     <string name="settings_keywords_handle_new_colour">color light glow hex custom</string>
@@ -466,12 +468,24 @@
     <string name="setup_progress_count">%1$d/%2$d</string>
 
     <string name="setup_panel">Panel</string>
-    <string name="status_swipe_title">Status-bar swipe</string>
-    <string name="status_swipe_desc">Swipe the status bar\'s left half to open Chronotif. Needs Accessibility</string>
-    <string name="status_swipe_enabled">Use status-bar swipe</string>
-    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot, and to cut, copy and paste in the text field you\'re typing in. It doesn\'t read other apps\' screens. Turn the swipe off any time in Chronotif\'s setup.</string>
+    <string name="superpowers_title">Superpowers</string>
+    <string name="superpowers_access">Accessibility</string>
+    <string name="superpowers_access_desc">Turn on Chronotif Superpowers there. It doesn\'t read your screen</string>
+    <string name="superpowers_service_label">Chronotif Superpowers</string>
+    <string name="superpowers_unlocks">What they unlock</string>
+    <string name="status_swipe_enabled">Status-bar swipe</string>
+    <string name="status_swipe_desc">Tap or swipe down on the status bar\'s left half to open Chronotif</string>
+    <string name="superpowers_handle">Edge-handle actions</string>
+    <string name="superpowers_handle_desc">Recents, Back, Screenshot, Lock screen, Cut, Paste and more</string>
+    <string name="superpowers_sleep">Sleep locks the phone</string>
+    <string name="superpowers_sleep_desc">Sleep and double-tap to sleep lock it as the power button does</string>
+    <string name="superpowers_on_title">Superpowers are on</string>
+    <string name="superpowers_on_body">Your edge handle can now open Recents, go Back, take a screenshot, lock the screen and paste.</string>
+    <string name="superpowers_pick_gestures">Pick gestures</string>
+    <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot, and to cut, copy and paste in the text field you\'re typing in. It doesn\'t read other apps\' screens. Turn it off any time in Chronotif\'s Settings, under Superpowers.</string>
     <string name="handle_enabled">Edge handle</string>
     <string name="handle_enabled_desc">Lights up when something is new. Hold it to move it</string>
+    <string name="handle_use">Use edge handle</string>
     <string name="handle_gestures">Gestures</string>
     <string name="handle_gesture_tap">Tap</string>
     <string name="handle_gesture_double_tap">Double-tap</string>
@@ -496,11 +510,11 @@
     <string name="handle_action_select_all">Select all</string>
     <string name="handle_action_home">Home</string>
     <string name="handle_action_play_pause">Play/pause</string>
-    <string name="handle_system_actions">With the status-bar swipe</string>
-    <string name="handle_system_actions_desc">Run through the status-bar swipe\'s accessibility service</string>
-    <string name="handle_system_actions_off">Need the status-bar swipe, which is off</string>
+    <string name="handle_system_actions">Superpowers</string>
+    <string name="handle_system_actions_desc">On, so these work</string>
+    <string name="handle_system_actions_off">Turn on Superpowers in Settings to use these</string>
     <!-- Handle notes (ADR 0056): a short line beside the edge handle, so no full stop; two lines at most at the default font. -->
-    <string name="handle_needs_swipe">%1$s needs the status-bar swipe</string>
+    <string name="handle_needs_swipe">%1$s needs Superpowers</string>
     <string name="handle_split_in_recents">This phone splits the screen from Recents</string>
     <string name="handle_system_refused">Android didn\'t allow that just now</string>
     <string name="handle_edit_needs_13">%1$s needs Android 13 or later</string>
