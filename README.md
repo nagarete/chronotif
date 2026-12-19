@@ -7,9 +7,8 @@ Android. It shows notifications newest first, keeps what arrived since your last
 under New, and folds what you've already checked into Earlier. Those notifications
 stay accessible without competing for the same attention.
 
-Around that panel it has grown a Search that works offline, a lock-screen view with its own clock,
-shortcuts and music artwork, an edge handle you can map to the actions you reach for, and an
-Appearance page with nine looks. See [What else it does](#what-else-it-does).
+It also has an offline Search, an edge handle and ten styles. See
+[What else it does](#what-else-it-does).
 
 **Android 11 or newer.** No accounts or ads. Your notifications stay on your phone. From 0.2.7,
 Chronotif sends anonymous [Usage data](docs/usage-data.md), never anything from your notifications,
@@ -79,148 +78,58 @@ prominent, and keep them available for later.
 
 | Section | What you see |
 | --- | --- |
-| Calls and media | Ongoing calls, then music and video players with artwork, controls and a seek bar (playing or paused), at the top. These never count as new. |
-| Priority | Notifications from apps or channels you mark Priority, and cards you pin, newest first. They stay up through checks until you open or clear them, or the Priority time limit passes (24 hours by default). |
+| Calls and media | Ongoing calls, then music and video players, at the top. These never count as new. |
+| Priority | Apps or channels you mark Priority, and cards you pin. They stay up through checks until you open or clear them. |
 | New | Notifications that arrived since your last check, newest first. |
-| Earlier | Notifications you've already checked, dimmed and smaller, still newest first. Neighbouring cards from one app that arrived within half an hour of each other fold into a stack, so an old one never sits above a newer one from another app. |
-| Running | Always-running services, connected devices, downloads and navigation, collapsed behind an "N running" pill at the bottom. These never count as new and stay off the lock-screen view. |
+| Earlier | Notifications you've already checked, dimmed and smaller, still newest first. A burst from one app folds into a stack. |
+| Running | Services, connected devices, downloads and navigation, behind an "N running" pill at the bottom. |
 
-For example, open the panel to catch up on your messages, then close it. Those
-notifications move to Earlier. The next message appears under New, so you can see
-what needs your attention without clearing everything else.
+Open the panel to catch up, then close it: what you saw moves to Earlier, and the next message
+appears under New. New means "since your last check", so after two hours away everything from
+those two hours is still New. The [guide](docs/guide.md#how-it-works) explains what counts as a
+check.
 
-New means "since your last check," not "in the last few minutes." If you've been away
-for two hours, notifications from that time stay under New until you check them.
-Earlier keeps notifications that are still active; it isn't an archive of dismissed
-notifications.
-
-A check counts when you keep the panel open for at least 1.5 seconds or interact with
-it. On the lock screen, notifications move to Earlier after you unlock. A new incoming
-message makes its conversation new again, even if the app updates its notification silently.
-A timestamp refresh or progress update doesn't.
-
-Swipe down on the edge handle or tap the Quick Settings tile to open the panel, or turn on the optional
-status-bar swipe to open it from the top of the screen. Tapping the edge handle opens Search;
-installs from before 0.3.3 keep the gestures they had, and each one can be changed
-under the edge handle's *Gestures*. Tap a notification
-to open its app, swipe sideways to dismiss it, or expand it for details and actions.
-Reply inline when the app supports it.
-
-Chronotif works alongside Android's notification shade and lock screen. Swiping down
-from the top still opens the system shade, unless you turn on the status-bar swipe for the
-left half of the status bar. The optional lock-screen view appears over
-the system lock screen, which stays locked until you unlock it.
+Chronotif works alongside Android's notification shade and lock screen; it doesn't replace them.
 
 ## What else it does
 
-**Search.** Pull down at the top of the panel or the lock-screen view, tap the edge handle, or use
-the Search tile or home-screen widget. It finds and opens apps, files, contacts, calendar events
-and Settings pages; does math and unit conversions; converts currencies; shows the time in another
-city; sets timers and alarms; calls or texts a typed number; and gives word definitions from a
-dictionary downloaded once. Anything else goes to your web search engine, a private tab in your
-browser, or straight into an app's own search, such as Maps or YouTube. It works offline apart
-from currency rates and that one dictionary download, and suggests the apps that notified most
-recently before you type.
-
-**The lock-screen view.** It wakes with a big clock and what's new resting at the bottom as a
-pile; scroll up to unfold it. A playing track's artwork rests large over a blur of itself, and
-calls and players sit on the pile. *Settings → Lock screen* moves and resizes the clock, hides the
-time or date, and sets two corner shortcuts to press and hold: flashlight, camera, Do Not Disturb,
-a QR scanner, or an app. Double-tap empty space to turn the screen off.
-
-**The edge handle.** A small handle on the side of the screen. Its tap, double tap, hold and
-swipes each do what you pick: Panel, Search, Sleep, Home or Play/pause, and with the
-status-bar swipe on, Back, Recents, Screenshot, Quick Settings, Lock screen, the power menu,
-split screen, or Cut, Copy, Paste and Select all in the text field you're typing in. Hold and drag it to move it; its colour and opacity are adjustable, and it lights
-up when something is new.
-
-**Appearance.** Nine styles to start from: Classic, Stock (your phone's own notification look),
-Glass, Frosted, Solid, Clear, Soft, Deep and Smoked. Then tune the blur, dim, card opacity, card
-colour and accent colour, which can follow your wallpaper. Settings follow the accent too, and
-*Animation speed* sets how fast the panel moves.
-
-**App levels.** Give an app, or one of its notification channels, a level: *Priority* keeps it
-above New, *Quiet* sends it straight to Earlier without waking the lock-screen view, and
-*Excluded* keeps it out of Chronotif. Hold any card and tap *Pin* to keep that one on top.
-
-**Getting around.** *Settings → Tutorial* walks through the panel, Search and the lock screen with
-made-up notifications, Settings has its own search, and *Settings → Chronotif is on* turns
-everything off without uninstalling.
+- **Offline Search.** Apps, files, contacts, calendar events and Settings pages, plus math, units,
+  currencies, world time, timers, alarms and word definitions.
+- **Lock-screen view.** A big clock, what's new in a pile, music artwork, and two corner shortcuts.
+- **Edge handle.** A small handle on the screen's side; each gesture does the action you pick.
+- **Ten styles.** Classic, Stock, Glass, Frosted, Solid, Clear, Soft, Deep, Smoked and Bright,
+  then your own blur, opacity and colours.
+- **App levels.** Priority keeps an app on top, Quiet sends it straight to Earlier, Excluded hides it.
+- **Pins.** Hold any card and tap *Pin* to keep it on top.
+- **Swipe actions.** Swipe left or right to clear, snooze, mark as read or archive.
+- **Reply and act** from the card, without opening the app.
+- **Tutorial.** Walks through the panel, Search and the lock screen with made-up notifications.
 
 ## Get started
 
 1. Download the APK from [GitHub Releases](https://github.com/nagarete/chronotif/releases)
    and open it. Allow your browser or file manager to install unknown apps if asked.
-   If you use [Obtainium](https://github.com/ImranR98/Obtainium), the badge above adds
-   Chronotif to it, set to follow stable releases only.
-2. Open Chronotif and grant **Notification access** so it can show and act on your notifications.
+   [Obtainium](https://github.com/ImranR98/Obtainium) users can use the badge above.
+2. Open Chronotif and grant **Notification access**.
 3. Allow **Display over other apps** for the edge handle and lock-screen view.
 4. Optionally add the **Chronotif** Quick Settings tile, or turn on the
    [status-bar swipe](docs/guide.md#status-bar-swipe).
 
-On Android 13 or newer, if notification access is blocked, try enabling it once, then
-open Android's **Settings → Apps → Chronotif → ⋮ → Allow restricted settings**.
-Return to Chronotif and grant access again. On HyperOS, the switch is under
-**App info → Advanced settings**.
-
-On Android 15 or newer, one-time codes show as *Sensitive notification content hidden*, because
-Android hides them from notification listeners it doesn't trust. You can allow Chronotif to see
-them once over adb; the [guide](docs/guide.md#one-time-codes-android-15) has the command.
-
-See the [installation guide](docs/guide.md#install) for screenshots, Xiaomi permissions,
-and help with installation problems. Chronotif checks Releases once a day and installs
-updates by itself unless you turn that off under **Updates**; then a notification asks first. You can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**
-for published stable releases or **Nightly** for changes still being tested. Both use the same
-app and keep your settings. Switching back to Stable waits for a newer stable release.
-If your installed version has no channel setting, install a nightly APK once to opt in.
+If Android blocks notification access, or one-time codes show as *Sensitive notification content
+hidden*, the [installation guide](docs/guide.md#install) has the fix. Chronotif updates itself
+from GitHub Releases unless you turn that off under *Settings → Updates*, where you can also pick
+Stable or Nightly.
 
 ## Privacy and battery use
 
-**What leaves your phone.** Anonymous Usage data, from 0.2.7, on unless you turn it off
-under *Settings → Privacy and about*: counts of what you use, Panel speeds, your settings, the
-phone's model, Android version and country, and crash reports, sent to PostHog's servers in the EU
-with a random install ID. Never your notifications or which apps sent them, your contacts,
-calendar or Search, your phone's identifiers or your IP address. Turning it off sends one last
-note that it was turned off, deletes the install ID and sends nothing more. [What Chronotif
-sends](docs/usage-data.md) lists every field, and ADR 0016 explains why. Apart from that, only
-Feedback you write and send yourself.
+Your notifications stay in memory on your phone and are never sent anywhere. Chronotif sends
+anonymous [Usage data](docs/usage-data.md) (counts, speeds, settings, phone model, crashes) unless
+you turn it off under *Settings → Privacy and about*. No third-party libraries,
+and no polling, foreground service or wakelocks. The [guide](docs/guide.md#privacy-and-network)
+lists everything it stores and everything that goes online.
 
-**Feedback without GitHub.** *Settings → Send feedback* in the app, or
-[chronotif.com/feedback](https://chronotif.com/feedback), sends a problem or an idea straight to the
-developer, with your phone's details if you leave them in. It's emailed privately and never posted;
-a way to reach you is optional and only used to reply.
-
-Notifications stay in memory on your device. Chronotif saves your settings, the time
-of your last check, and when each of the last few apps notified (for Search's
-suggestions, never what they said), and Usage data waiting to be sent, with backups disabled. The lock-screen view follows Android's
-notification privacy settings. Replies and buttons that work in the background run while locked,
-unless the app asks for an unlock; opening an app always asks to unlock first. If you turn them on
-for Search, contacts and calendar events are read on the device when you search and never stored,
-and files are looked up by name in Android's own index, using All files access (in the Play build,
-the photo, video and music permissions). They show while locked unless the lock screen hides
-sensitive content. Calling
-from Search, also off by default, uses the phone-call permission only when you tap a call button.
-
-The optional status-bar swipe uses an accessibility service to place a touch area over the left
-half of the status bar, and to close the system shade when you open Chronotif from its Quick
-Settings tile. While it's on, the same service also locks the phone for Sleep and Double-tap to
-sleep, and runs the edge handle's system actions (Back, Recents, Screenshot, Quick Settings,
-Lock screen, the power menu and split screen), which Android allows no other way. On Android 13 and
-later, while an edge-handle gesture is set to Cut, Copy, Paste or Select all, the service also acts
-as a second input method beside your keyboard, so it can edit the text field you're typing in. The
-service subscribes to no accessibility events and can't retrieve other apps' screen content;
-notification content comes separately through notification access.
-
-The app has no third-party dependencies and responds to system events without polling,
-a foreground service, or wakelocks. It goes online for five things. Three are download-only: the
-GitHub updater, once a day; Search's currency rates from the
-European Central Bank, or for currencies it doesn't publish from currency-api through jsDelivr or
-Cloudflare, and live prices for ten cryptocurrencies from Binance, on by default and switched off under *Settings → Search*,
-which download only when you type a currency; and Search's dictionary for Definitions, off until you turn it on under
-*Settings → Search*, which downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub
-Releases and looks words up on the phone. The fourth is Usage data, described above. The fifth is
-Feedback, sent only when you write a message
-under *Settings → Send feedback* and tap Send; see below.
+*Settings → Send feedback*, or [chronotif.com/feedback](https://chronotif.com/feedback), sends a
+problem or an idea privately to the developer.
 
 ## Build from source
 
