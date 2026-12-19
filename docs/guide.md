@@ -28,8 +28,8 @@ check, on any network, and an install that waits for the battery not to be low.
   message in an existing chat. Incoming messages count even when the app marks the update
   "alert only once". Timestamp refreshes and progress updates don't.
 
-The only persisted state is that last-check timestamp plus your settings, stored in app-private
-storage and excluded from backups.
+The last-check time is saved with your settings; see [Privacy and network](#privacy-and-network)
+for everything Chronotif stores.
 
 ### Lock-screen privacy
 
@@ -46,6 +46,54 @@ storage and excluded from backups.
   button but a reply asks to unlock. Swiping a notification away doesn't. Redacted cards show no
   reply or buttons.
 - It never covers a ringing call or an alarm/call screen.
+
+## Privacy and network
+
+### What's stored
+
+Notifications stay in memory on the phone. Chronotif saves your settings, the time of your last
+check, when each of the last few apps notified (for Search's suggestions, never what they said),
+which cards you pinned or opened, the names of apps' notification channels (for App levels), and
+Usage data waiting to be sent, all in app-private storage. Android's backup carries your settings
+and nothing else (ADR 0030).
+
+If you turn them on for Search, contacts and calendar events are read on the phone when you search
+and never stored, and files are looked up by name in Android's own index, using All files access
+(in the Play build, the photo, video and music permissions). They show while locked unless the lock
+screen hides sensitive content. Calling from Search, also off by default, uses the phone-call
+permission only when you tap a call button.
+
+### What goes online
+
+1. **The updater**, once a day, reading GitHub Releases. It sends nothing about you.
+2. **Currency rates** for Search, only when you type a currency: the European Central Bank, or
+   currency-api through jsDelivr or Cloudflare for currencies it doesn't publish, and Binance for
+   ten cryptocurrencies. On by default; turn it off under *Settings → Search*.
+3. **The dictionary** for Definitions, off until you turn it on under *Settings → Search*. It
+   downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub Releases and looks
+   words up on the phone.
+4. **Usage data**, on unless you turn it off under *Settings → Privacy and about*: counts of what
+   you use, Panel speeds, your settings, the phone's model, Android version and country, and crash
+   reports, sent to PostHog's servers in the EU with a random install ID. Never your notifications
+   or which apps sent them, your contacts, calendar or Search, your phone's identifiers or your IP
+   address. Turning it off sends one last note that it was turned off, deletes the install ID and
+   sends nothing more. [What Chronotif sends](usage-data.md) lists every field, and ADR 0016
+   explains why.
+5. **Feedback**, only when you write a message under *Settings → Send feedback* (or at
+   [chronotif.com/feedback](https://chronotif.com/feedback)) and tap Send. It's emailed privately
+   to the developer and never posted. A way to reach you is optional and only used to reply.
+
+### The accessibility service
+
+The optional status-bar swipe uses an accessibility service to place a touch area over the left
+half of the status bar, and to close the system shade when you open Chronotif from its Quick
+Settings tile. While it's on, the same service also locks the phone for Sleep and Double-tap to
+sleep, and runs the edge handle's system actions (Back, Recents, Screenshot, Quick Settings, Lock
+screen, the power menu and split screen), which Android allows no other way. On Android 13 and
+later, while an edge-handle gesture is set to Cut, Copy, Paste or Select all, the service also acts
+as a second input method beside your keyboard, so it can edit the text field you're typing in. The
+service subscribes to no accessibility events and can't retrieve other apps' screen content;
+notification content comes separately through notification access.
 
 ## Install
 
