@@ -236,15 +236,18 @@ class SettingsSearchTest {
     @Test fun `a long section shows one Tab at a time and remembers it`() {
         val root = openSection(R.string.handle_enabled)
         val chips = tabChips(root)
-        assertEquals(listOf(R.string.handle_gestures, R.string.handle_look, R.string.handle_colours, R.string.handle_placement),
+        assertEquals(listOf(R.string.handle_look, R.string.handle_gestures, R.string.handle_colours, R.string.handle_placement),
             chips.map { it.getTag(R.id.settings_tab) })
         assertTrue(chips[0].isSelected)
-        assertTrue(all(root).any { it.tag == R.string.handle_gesture_tap && it.isShown })
+        // Look opens first, its shapes under the handle's own switch, which every Tab shows.
+        assertTrue(all(root).any { it.tag == R.string.handle_use && it.isShown })
+        assertTrue(all(root).any { it.tag == R.string.handle_shape && it.isShown })
         assertTrue(all(root).none { it.tag == R.string.handle_position })
         chips[3].performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(all(root).any { it.tag == R.string.handle_position && it.isShown })
-        assertTrue(all(root).none { it.tag == R.string.handle_gesture_tap })
+        assertTrue(all(root).any { it.tag == R.string.handle_use && it.isShown })
+        assertTrue(all(root).none { it.tag == R.string.handle_shape })
         assertTrue(tabChips(root)[3].isSelected)
         // Opened again, Settings come back to the same Tab.
         val again = openSection(R.string.handle_enabled)
@@ -302,8 +305,6 @@ class SettingsSearchTest {
 
     @Test fun `Count is its own row beside Style, set aside on the thin line`() {
         val root = openSection(R.string.handle_enabled)
-        tabChips(root)[1].performClick()
-        shadowOf(android.os.Looper.getMainLooper()).idle()
         val count = all(root).first { it.tag == R.string.handle_count && it.isShown }
         assertTrue(count.isEnabled)
         all(count).filterIsInstance<android.widget.TextView>()
@@ -322,5 +323,35 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.handle_count)))
         o.field.setText("uncleared")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.handle_pending_colour)))
+    }
+
+    @Test fun `the section list leads with the edge handle and keeps Search and Actions apart`() {
+        val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+        // The list is built whether or not it's in front, which a phone that isn't set up yet decides.
+        val shown = all(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        fun at(id: Int) = shown.indexOf(activity.getString(id))
+        val notifications = listOf(R.string.settings_group_notifications, R.string.handle_enabled, R.string.setup_panel,
+            R.string.setup_appearance, R.string.superpowers_title, R.string.setup_lock,
+            R.string.settings_group_beyond, R.string.setup_search, R.string.setup_actions).map(::at)
+        assertTrue("In order: $notifications", notifications.all { it >= 0 } && notifications == notifications.sorted())
+    }
+
+    @Test fun `Superpowers lead to the handle's gestures`() {
+        val root = openSection(R.string.superpowers_title)
+        all(root).first { it.tag == R.string.superpowers_handle && it.isShown }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("HANDLE", Prefs.settingsSection)
+        assertTrue(tabChips(root).single { it.isSelected }.getTag(R.id.settings_tab) == R.string.handle_gestures)
+        assertTrue(all(root).any { it.tag == R.string.handle_gesture_tap && it.isShown })
+    }
+
+    @Test fun `the Panel's clock size shows on a preview of its header`() {
+        Prefs.headerClockSize = 64
+        val root = openSection(R.string.setup_panel)
+        tabChips(root).first { it.getTag(R.id.settings_tab) == R.string.header_title }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val preview = all(root).filterIsInstance<PanelHeaderPreview>().single()
+        assertTrue(preview.isShown)
+        assertTrue(all(preview).any { it is android.widget.TextClock })
     }
 }

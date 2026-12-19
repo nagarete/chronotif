@@ -86,13 +86,13 @@ class SetupActivity : Activity() {
         GENERAL(R.string.setup_general, R.drawable.ic_section_general),
         TUTORIAL(R.string.setup_tutorial, R.drawable.ic_section_tutorial),
         TIPS(R.string.setup_tips, R.drawable.ic_section_tips),
+        HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle,
+            listOf(R.string.handle_look, R.string.handle_gestures, R.string.handle_colours, R.string.handle_placement)),
         PANEL(R.string.setup_panel, R.drawable.ic_section_panel,
             listOf(R.string.settings_tab_general, R.string.header_title, R.string.app_levels)),
         APPEARANCE(R.string.setup_appearance, R.drawable.ic_section_appearance,
             listOf(R.string.appearance_style, R.string.appearance_backdrop, R.string.appearance_cards)),
-        HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle,
-            listOf(R.string.handle_gestures, R.string.handle_look, R.string.handle_colours, R.string.handle_placement)),
-        SWIPE(R.string.status_swipe_title, R.drawable.ic_section_swipe),
+        SUPERPOWERS(R.string.superpowers_title, R.drawable.ic_section_swipe),
         LOCK(R.string.setup_lock, R.drawable.ic_lock,
             listOf(R.string.settings_tab_general, R.string.lock_setups, R.string.lock_clock, R.string.lock_shortcuts)),
         SEARCH(R.string.setup_search, R.drawable.ic_search,
@@ -128,6 +128,8 @@ class SetupActivity : Activity() {
     /** The bar's leading button: Back to the section list on a narrow screen's page, else the search icon. */
     private lateinit var lead: ImageView
     private var current = Section.GENERAL
+    /** Superpowers' Accessibility row sent the user to Android's settings with them off. */
+    private var superpowersAsked = false
     /** The open Tab of [current], or 0 for a section without Tabs. */
     private var tab = 0
     private var imeInset = 0
@@ -158,6 +160,7 @@ class SetupActivity : Activity() {
         private const val SCROLL = "scroll"
         /** On the section list rather than a page, kept through a recreate. */
         private const val HOME = "home"
+        private const val SUPERPOWERS_ASKED = "superpowers_asked"
     }
 
     private var settled = false
@@ -251,6 +254,7 @@ class SetupActivity : Activity() {
         // A narrow screen opens on the list, unless a page was asked for or setup isn't done;
         // a rotation or a recreate for new colours stays where it was.
         home = !wide && (savedInstanceState?.getBoolean(HOME) ?: (asked == null && !missingPermission()))
+        superpowersAsked = savedInstanceState?.getBoolean(SUPERPOWERS_ASKED) ?: false
         // The Actions page and the gesture and corner rows that name an action need the library,
         // read off the main thread; a page built before it's read is built again once it is.
         if (!app.chronotif.CustomActions.loaded) app.chronotif.CustomActions.load(this) {
@@ -271,6 +275,7 @@ class SetupActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt(SCROLL, page.scrollY)
         outState.putBoolean(HOME, home)
+        outState.putBoolean(SUPERPOWERS_ASKED, superpowersAsked)
     }
 
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
@@ -285,6 +290,7 @@ class SetupActivity : Activity() {
         refreshAll()
         // Back from granting a permission (e.g. display over other apps): let the strip re-check.
         StatusBarSwipe.instance?.refresh()
+        superpowersTurnedOn()
         Updater.foreground = true
         Updater.watch(onUpdater)
         app.chronotif.Dictionary.watch(onDictionary)
@@ -478,7 +484,8 @@ class SetupActivity : Activity() {
         }, Ui.lp().apply { bottomMargin = dp(6) })
         val groups = listOf(
             null to listOf(Section.GENERAL, Section.TUTORIAL, Section.TIPS),
-            R.string.settings_group_features to listOf(Section.PANEL, Section.APPEARANCE, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH, Section.ACTIONS),
+            R.string.settings_group_notifications to listOf(Section.HANDLE, Section.PANEL, Section.APPEARANCE, Section.SUPERPOWERS, Section.LOCK),
+            R.string.settings_group_beyond to listOf(Section.SEARCH, Section.ACTIONS),
             R.string.settings_group_app to listOf(Section.UPDATES, Section.ABOUT, Section.FEEDBACK, Section.SUPPORT),
         )
         for ((title, sections) in groups) {
@@ -529,12 +536,7 @@ class SetupActivity : Activity() {
                 background = Ui.rounded(c.errorContainer, dp(10).toFloat())
             })
             // A row in a card opens a page, as the arrow says.
-            if (!wide) addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_chevron)
-                imageTintList = ColorStateList.valueOf(c.textSecondary)
-                scaleType = ImageView.ScaleType.CENTER
-                rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
-            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) })
+            if (!wide) addView(chevron(), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) })
             isSelected = on
             setOnClickListener { select(s) }
         }
@@ -689,7 +691,7 @@ class SetupActivity : Activity() {
             Section.PANEL -> panel()
             Section.APPEARANCE -> appearance()
             Section.HANDLE -> handle()
-            Section.SWIPE -> swipe()
+            Section.SUPERPOWERS -> superpowers()
             Section.LOCK -> lock()
             Section.SEARCH -> search()
             Section.ACTIONS -> actions()
@@ -1260,6 +1262,10 @@ class SetupActivity : Activity() {
     private fun styleName() = getString(styles.firstOrNull { it.first == Prefs.style }?.second ?: R.string.style_custom)
 
     private fun handle() {
+        mainSwitch(R.string.handle_use, R.string.handle_enabled_desc, { Prefs.handleEnabled }) {
+            Prefs.handleEnabled = it
+            applyHandle()
+        }
         when (tab) {
             R.string.handle_gestures -> handleGestures()
             R.string.handle_look -> handleLook()
@@ -1268,14 +1274,8 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** The handle's switch, then what each Handle gesture does (ADR 0022). */
+    /** What each Handle gesture does (ADR 0022). */
     private fun handleGestures() {
-        group {
-            toggle(R.string.handle_enabled, R.string.handle_enabled_desc, { Prefs.handleEnabled }) {
-                Prefs.handleEnabled = it
-                applyHandle()
-            }
-        }
         group(R.string.handle_gestures) {
             app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
         }
@@ -1391,26 +1391,61 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun swipe() {
-        // The feature is optional, so the restricted-settings hint waits until someone tries it.
-        var swipeAsked = false
+    /**
+     * Superpowers: the accessibility service (ADR 0001, ADR 0051) and what it unlocks, with a way
+     * to the handle's gestures, since most of what it unlocks is picked there (ADR 0078).
+     */
+    private fun superpowers() {
         group {
-            permission(R.string.status_swipe_title, R.string.status_swipe_desc,
+            permission(R.string.superpowers_access, R.string.superpowers_access_desc,
                 granted = { StatusBarSwipe.isEnabled(this) },
                 broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
-                swipeAsked = true
+                superpowersAsked = !StatusBarSwipe.isEnabled(this)
                 open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            val swipeRestricted = item(null, getString(R.string.perm_restricted_hint))
+            // The feature is optional, so the restricted-settings hint waits until someone tries it.
+            val restricted = item(null, getString(R.string.perm_restricted_hint))
             refreshers += {
-                swipeRestricted.visibility =
-                    if (Build.VERSION.SDK_INT >= 33 && swipeAsked && !StatusBarSwipe.isEnabled(this)) View.VISIBLE else View.GONE
+                restricted.visibility =
+                    if (Build.VERSION.SDK_INT >= 33 && superpowersAsked && !StatusBarSwipe.isEnabled(this)) View.VISIBLE else View.GONE
             }
-            toggle(R.string.status_swipe_enabled, null, { Prefs.statusSwipeEnabled }) {
+        }
+        group(R.string.superpowers_unlocks) {
+            toggle(R.string.status_swipe_enabled, R.string.status_swipe_desc, { Prefs.statusSwipeEnabled }) {
                 Prefs.statusSwipeEnabled = it
                 StatusBarSwipe.instance?.refresh()
             }
+            item(R.string.superpowers_handle, getString(R.string.superpowers_handle_desc), trailing = chevron()) { openHandleGestures() }
+            item(R.string.superpowers_sleep, getString(R.string.superpowers_sleep_desc))
         }
+    }
+
+    /** The Edge handle page on its Gestures Tab, where the System actions are picked. */
+    private fun openHandleGestures() {
+        Prefs.setSettingsTab(Section.HANDLE.name, resources.getResourceEntryName(R.string.handle_gestures))
+        if (current == Section.HANDLE) show(Section.HANDLE) else select(Section.HANDLE)
+    }
+
+    /**
+     * Back from Android's Accessibility settings with Superpowers newly on: most of what they unlock
+     * is a Handle action nobody has picked yet, so say so and offer the gestures.
+     */
+    private fun superpowersTurnedOn() {
+        if (!superpowersAsked || !StatusBarSwipe.isEnabled(this)) return
+        superpowersAsked = false
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(R.string.superpowers_on_title)
+            .setMessage(R.string.superpowers_on_body)
+            .setPositiveButton(R.string.superpowers_pick_gestures) { _, _ -> openHandleGestures() }
+            .setNegativeButton(R.string.not_now, null)
+            .show()
+    }
+
+    private fun chevron() = ImageView(this).apply {
+        setImageResource(R.drawable.ic_chevron)
+        imageTintList = ColorStateList.valueOf(c.textSecondary)
+        scaleType = ImageView.ScaleType.CENTER
+        rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
     }
 
     private fun lock() {
@@ -2108,10 +2143,11 @@ class SetupActivity : Activity() {
         }.start()
     }
 
-    /** The panel header's clock and date. Changes show the next time the panel opens. */
+    /** The panel header's clock and date, over a preview that follows each change. */
     private fun header() {
+        val preview = PanelHeaderPreview(this)
         group(R.string.header_title) {
-            item(null, getString(R.string.header_desc))
+            item(null, getString(R.string.header_desc), content = preview)
             // Hidden with the clock or the date they set up; the line-up only matters beside the clock.
             val clockOptions = ArrayList<View>()
             val dateOptions = ArrayList<View>()
@@ -2123,6 +2159,7 @@ class SetupActivity : Activity() {
                 show(dateOptions, Prefs.headerDate)
                 show(positionOptions, Prefs.headerClock && Prefs.headerDate)
                 show(besideOptions, Prefs.headerClock && Prefs.headerDate && Prefs.headerDateBeside)
+                preview.refresh()
             }
             // A switch's row is its parent's parent: see item().
             fun M3Switch.row() = parent.parent as View
@@ -2133,10 +2170,14 @@ class SetupActivity : Activity() {
             clockOptions += slider(R.string.header_clock_size, Prefs.CLOCK_SIZE_MAX - Prefs.CLOCK_SIZE_MIN,
                 Prefs.headerClockSize - Prefs.CLOCK_SIZE_MIN, label = { clockSizeLabel(Prefs.CLOCK_SIZE_MIN + it) }) {
                 Prefs.headerClockSize = Prefs.CLOCK_SIZE_MIN + it
+                preview.refresh()
             }
             // Not one of the clock's options: it also sets the lock-screen clock and the times in Search (ADR 0057).
             segmented(R.string.time_format, timeFormats.map { getString(it) }, Prefs.timeFormat.ordinal,
-                note = getString(R.string.time_format_note)) { Prefs.timeFormat = TimeFormat.of(it) }
+                note = getString(R.string.time_format_note)) {
+                Prefs.timeFormat = TimeFormat.of(it)
+                preview.refresh()
+            }
             toggle(R.string.header_date, null, { Prefs.headerDate }) {
                 Prefs.headerDate = it
                 refresh()
@@ -2148,12 +2189,30 @@ class SetupActivity : Activity() {
                 refresh()
             }
             besideOptions += segmented(R.string.header_date_align, dateAligns.map { getString(it) },
-                Prefs.headerDateAlign) { Prefs.headerDateAlign = it }
-            dateOptions += toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) { Prefs.headerWeekday = it }.row()
-            dateOptions += toggle(R.string.header_year, null, { Prefs.headerYear }) { Prefs.headerYear = it }.row()
-            dateOptions += toggle(R.string.header_short_weekday, null, { Prefs.headerShortWeekday }) { Prefs.headerShortWeekday = it }.row()
-            dateOptions += toggle(R.string.header_short_month, null, { Prefs.headerShortMonth }) { Prefs.headerShortMonth = it }.row()
-            toggle(R.string.header_settings, null, { Prefs.headerSettings }) { Prefs.headerSettings = it }
+                Prefs.headerDateAlign) {
+                Prefs.headerDateAlign = it
+                preview.refresh()
+            }
+            dateOptions += toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) {
+                Prefs.headerWeekday = it
+                preview.refresh()
+            }.row()
+            dateOptions += toggle(R.string.header_year, null, { Prefs.headerYear }) {
+                Prefs.headerYear = it
+                preview.refresh()
+            }.row()
+            dateOptions += toggle(R.string.header_short_weekday, null, { Prefs.headerShortWeekday }) {
+                Prefs.headerShortWeekday = it
+                preview.refresh()
+            }.row()
+            dateOptions += toggle(R.string.header_short_month, null, { Prefs.headerShortMonth }) {
+                Prefs.headerShortMonth = it
+                preview.refresh()
+            }.row()
+            toggle(R.string.header_settings, null, { Prefs.headerSettings }) {
+                Prefs.headerSettings = it
+                preview.refresh()
+            }
             refresh()
         }
     }
@@ -2500,7 +2559,7 @@ class SetupActivity : Activity() {
                             heading = null
                             groupShown = true
                         }
-                        // The page itself, unless a row already has its name (Edge handle's switch).
+                        // The page itself, unless a row already has its name.
                         "section" -> {
                             val name = getString(section.title)
                             if (out.subList(sectionStart, out.size).none { it.label == name }) {
@@ -2555,7 +2614,7 @@ class SetupActivity : Activity() {
                 Prefs.ANIMATION_RELAXED -> R.string.animation_relaxed
                 else -> R.string.animation_quick
             })
-            R.string.handle_enabled -> onOff(Prefs.handleEnabled)
+            R.string.handle_use -> onOff(Prefs.handleEnabled)
             R.string.handle_side -> getString(if (Prefs.handleRight) R.string.side_right else R.string.side_left)
             R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
             R.string.handle_fill -> picked(looks, Prefs.handleLook)
@@ -2819,6 +2878,39 @@ class SetupActivity : Activity() {
         setTextColor(if (filled) c.onPrimary else c.text)
         background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
         setOnClickListener { onClick() }
+    }
+
+    /**
+     * A section's own on/off, as Android's Settings show one: a filled bar at the top of the page,
+     * above every Tab, so it never hides behind one.
+     */
+    private fun mainSwitch(title: Int, desc: Int, value: () -> Boolean, onChange: (Boolean) -> Unit) {
+        val sw = M3Switch(this, c)
+        sw.setChecked(value(), animate = false)
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(getString(title), 18f, weight = 500).apply { setTextColor(c.onPrimaryContainer) })
+            addView(text(getString(desc), 13.5f).apply { setTextColor(c.onPrimaryContainer) }, gap(3))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(72)
+            setPadding(dp(22), dp(16), dp(18), dp(16))
+            background = c.pressable(c.primaryContainer, dp(28).toFloat())
+            tag = title
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(sw, Ui.lp(-2).apply { marginStart = dp(16) })
+            accessibilityDelegate = M3Switch.RowAccessibility(sw)
+            setOnClickListener {
+                sw.setChecked(!sw.isChecked, animate = true)
+                onChange(sw.isChecked)
+                changed()
+                renderList()
+            }
+        }
+        body.addView(row, gap(16))
+        refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
     }
 
     private fun toggle(title: Int, desc: Int?, value: () -> Boolean, onChange: (Boolean) -> Unit): M3Switch {

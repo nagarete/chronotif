@@ -12,7 +12,7 @@ A tap or downward swipe on the left half of the status bar opens the Panel, thro
 
 ## How to get to it (user POV)
 
-- Setup → *Status-bar swipe* → Grant, then turn on Chronotif's service in Android's Accessibility settings. *Use status-bar swipe* is on by default.
+- Settings → *Superpowers* → *Accessibility* → Grant, then turn on *Chronotif Superpowers* in Android's Accessibility settings. Back in Settings, a sheet *Superpowers are on* offers *Pick gestures*, which opens Edge handle → Gestures. *Status-bar swipe* on that page is on by default.
 
 ## Driving it with agent-device
 

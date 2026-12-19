@@ -54,9 +54,9 @@ class HandleActionsTest {
     }
 
     @Test
-    fun lockScreenWithoutTheServiceOnlySaysItNeedsTheSwipe() {
+    fun lockScreenWithoutTheServiceOnlySaysItNeedsSuperpowers() {
         run(HandleAction.LOCK_SCREEN)
-        assertEquals(listOf("Lock screen needs the status-bar swipe"), notes)
+        assertEquals(listOf("Lock screen needs Superpowers"), notes)
         assertNull("No black page", shadowOf(context).nextStartedActivity)
     }
 
@@ -81,9 +81,9 @@ class HandleActionsTest {
     }
 
     @Test
-    fun editActionsWithoutTheServiceSayTheyNeedTheSwipe() {
+    fun editActionsWithoutTheServiceSayTheyNeedSuperpowers() {
         run(HandleAction.COPY)
-        assertEquals(listOf("Copy needs the status-bar swipe"), notes)
+        assertEquals(listOf("Copy needs Superpowers"), notes)
     }
 
     @Test

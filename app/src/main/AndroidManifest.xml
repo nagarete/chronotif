@@ -304,12 +304,13 @@
             </intent-filter>
         </service>
 
-        <!-- Optional status-bar swipe. Needs an accessibility service because only
-             accessibility overlays can sit above the status bar. Reads no window content. -->
+        <!-- Superpowers: the optional status-bar swipe and the handle's System actions. Needs an
+             accessibility service because only accessibility overlays can sit above the status
+             bar. Reads no window content. -->
         <service
             android:name=".StatusBarSwipe"
             android:exported="true"
-            android:label="@string/status_swipe_title"
+            android:label="@string/superpowers_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

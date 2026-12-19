@@ -3,7 +3,9 @@
     "version": "0.4.2",
     "headline": "The edge handle can now cut, copy and paste.",
     "notes": [
-      "The edge handle can now cut, copy, paste and select all. It needs the status-bar swipe and Android 13 or later."
+      "The edge handle can now cut, copy, paste and select all. It needs Superpowers and Android 13 or later.",
+      "Settings now start with the edge handle, and the status-bar swipe lives in Superpowers.",
+      "The Panel's clock settings show a live preview."
     ]
   },
   "stable": [

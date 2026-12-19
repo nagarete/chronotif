@@ -6,7 +6,8 @@ Settings is the launcher activity. On a phone it opens on the section list; a se
 
 - `settings-open` opens on General when a permission is missing, otherwise on the section list (a tablet: the last section used).
 - `settings-list` opens a section from the list and goes back to the list with Back or the bar's "Sections" arrow.
-- `settings-tabs` *(no step yet)* switches Tabs inside Panel, Appearance, Edge handle, Lock screen and Search.
+- `settings-tabs` *(no step yet)* switches Tabs inside Panel, Appearance, Edge handle, Lock screen and Search. Edge handle opens on Look, with its *Use edge handle* switch bar above every Tab.
+- `settings-header-preview` *(no step yet)*: Panel → Header shows the Panel's header over a backdrop, and it follows Clock size as the slider moves.
 - `settings-search` filters settings by the text in "Search settings".
 - `settings-switch` turns Chronotif off and on with the "Chronotif is on" switch; off, nothing runs in the background (ADR 0075).
 - `settings-theme` switches the Settings theme between System, Light and Dark.
@@ -23,7 +24,7 @@ Preconditions:
 
 - Baseline from `README.md`; `DIR=$(emu.sh evidence settings)`.
 
-- **Open.** Run `$AD open app.chronotif.debug --relaunch`. The snapshot shows `"Search settings"` and the section list: General, Tutorial, Tips, Panel, Appearance, Edge handle, Status-bar swipe, Lock screen, Search, Actions, then (scrolled) Updates, Privacy and about, Send feedback, Support. Save `01-list`.
+- **Open.** Run `$AD open app.chronotif.debug --relaunch`. The snapshot shows `"Search settings"` and the section list: General, Tutorial, Tips; under *Notifications* Edge handle, Panel, Appearance, Superpowers, Lock screen; under *Beyond notifications* Search, Actions; then (scrolled) Updates, Privacy and about, Send feedback, Support. Save `01-list`.
 - **List.** Press `"Appearance"`; its page and Tabs show, with a `"Sections"` arrow at the start of the search bar. Run `$AD back --settle`: the list is back. Press `"Appearance"` again, then `"Sections"`: the list again. Save `02-page`.
 - **Search.** Press `"Search settings"`, `fill` it with `opacity`. Rows from Appearance and Edge handle list; pressing one opens its section with the row in view. Save `03-search`.
 - **Accent hex.** In Appearance, press the last swatch of the Accent colour row, `"Your own colour"`. Fill `"Hex code"` with `FFFF00`: a line `"Shown as #…, the nearest shade that reads on cards."` appears. Fill it with `3A7BD5`: the line goes. Press `"Use colour"`: after a moment Settings redraw in that blue. Save `NN-accent-moved`, `NN-accent-exact`.

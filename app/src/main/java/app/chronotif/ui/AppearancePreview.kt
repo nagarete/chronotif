@@ -114,7 +114,7 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
     }
 
     /** A made-up app behind the Panel: bright shapes and lines of text, so blur and dim show. */
-    private class Scene(context: Context) : View(context) {
+    internal class Scene(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val sky = Paint()
 

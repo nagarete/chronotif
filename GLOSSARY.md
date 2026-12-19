@@ -176,8 +176,12 @@ An app the user has left out of Chronotif: its notifications, calls and Media pl
 _Avoid_: Hidden (a message swiped away is hidden), Blocked, Off (sounds like Android's setting), Muted
 
 **Status-bar swipe**:
-Opening the panel by swiping down on, or tapping, the notification side of the status bar, in place of the system shade.
+Opening the panel by swiping down on, or tapping, the notification side of the status bar, in place of the system shade. One of the things Superpowers unlock.
 _Avoid_: Top swipe, top-edge gesture
+
+**Superpowers**:
+Chronotif's accessibility service, by the name Settings and Android's Accessibility list give it, and what it unlocks: the Status-bar swipe, the System actions, and Sleep and Double-tap to sleep locking the phone (ADR 0078). Off until the user turns it on in Android's Accessibility settings.
+_Avoid_: SuperDev (sounds like Developer options), Accessibility mode, the status-bar swipe's service (older name)
 
 **Open panel**:
 The entry gesture apps and launchers bind to: a shortcut on a long press of the app icon, listed to other apps' shortcut pickers as *Chronotif panel*, and an exported activity behind it. It opens the Panel, or closes it if open (ADR 0028).
@@ -212,7 +216,7 @@ What a Handle gesture does: open the Panel or Search, Sleep, Home, Play/pause, a
 _Avoid_: Shortcut, command, binding
 
 **System action**:
-A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu, Split screen and the Edit actions. Each runs while the status-bar swipe's service is on and says in a Handle note that it needs the swipe otherwise.
+A Handle action only the accessibility service can do: Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu, Split screen and the Edit actions. Each runs while Superpowers are on and says in a Handle note that it needs Superpowers otherwise.
 _Avoid_: Global action (Android's name for the call), accessibility action
 
 **Edit action**:
