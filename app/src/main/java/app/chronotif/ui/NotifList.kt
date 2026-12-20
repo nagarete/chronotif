@@ -763,8 +763,11 @@ class NotifList(
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
-        if (!wasOpen) expanded += id
-        else if (replying?.first == id || replying?.first == e.key) replying = null
+        if (!wasOpen) {
+            expanded += id
+            // Its buttons are about to show: a press tells Gmail's Delete apart by title (ADR 0080).
+            AppButtons.warm(ctx, listOf(e), shown = true)
+        } else if (replying?.first == id || replying?.first == e.key) replying = null
         render()
     }
 
@@ -834,6 +837,7 @@ class NotifList(
     }
 
     override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {
+        AppButtons.warm(ctx, listOf(e), shown = true)
         // A message's Preview lasts while that message does (new ones may arrive meanwhile);
         // any other notification's, while what it shows is unchanged.
         val message = c.messages.singleOrNull()?.id

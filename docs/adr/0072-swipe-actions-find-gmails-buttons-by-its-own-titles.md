@@ -1,5 +1,7 @@
 # Swipe actions find Gmail's buttons by Gmail's own titles
 
+Superseded in part by [ADR 0080](0080-an-apps-confirmation-of-a-pressed-button-stays-hidden.md): the titles are also read when a Gmail card is opened or held up in the Preview, and Delete's titles are read too.
+
 Supersedes [ADR 0069](0069-swipe-actions-give-each-direction-its-own-action.md) in part: Android's tag is no longer the only way Mark as read and Archive find the app's button.
 
 A tester set swipes to Mark as read and Archive. Both worked on WhatsApp and Google Messages. On Gmail, both cleared the card. Gmail (2026.11.30) builds its mail buttons without a semantic action, on the phone and in the copies it makes for watches, so ADR 0069's tag finds nothing.

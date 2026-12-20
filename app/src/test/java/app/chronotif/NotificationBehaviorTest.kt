@@ -1250,6 +1250,138 @@ class NotificationBehaviorTest {
 
     private fun mailAsGmail() = untaggedMail("Trip photos", "Archive", "Mark as read", "Reply")
 
+    /** What Gmail posts in place of a mail once its Mark as read, Archive or Delete is pressed (ADR 0080). */
+    private fun confirmation(title: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .addAction(Notification.Action.Builder(null, "Undo", android.app.PendingIntent.getBroadcast(
+            context, 0, android.content.Intent("example.undo"), android.app.PendingIntent.FLAG_IMMUTABLE)).build())
+        .build()
+
+    @Test
+    fun theAppsRepostAfterASwipePressedItsButtonStaysHiddenUntilItGoes() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        Prefs.lockMode = Prefs.LOCK_WHEN_NEW
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        withLockList { list, container ->
+            list.render()
+            cardShowing(container, "Trip photos").swipePlan(1).run()
+            post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            list.render()
+            assertFalse("Marked as read" in shownTexts(container))
+            assertTrue(NotifStore.visible().isEmpty())
+            val counts = NotifStore.handleCounts(withPending = true)
+            assertEquals("Nothing for the edge handle to count", 0 to 0, counts.new to counts.pending)
+            assertFalse("Nothing wakes the lock-screen view", LockPolicy.shouldShow(context))
+            assertFalse("Not an app Search suggests for it", Prefs.lastNotified.getValue(mail.appId) >= 2000)
+        }
+    }
+
+    @Test
+    fun aRepostStillThereAfterTenSecondsShowsAgain() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        var told = 0
+        val listener = { told++; Unit }
+        NotifStore.addListener(listener)
+        try {
+            withLockList { list, container ->
+                list.render()
+                cardShowing(container, "Trip photos").swipePlan(1).run()
+                post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+                assertTrue(NotifStore.visible().isEmpty())
+                val before = told
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+                assertTrue("The list is told to draw it", told > before)
+                assertEquals(listOf("Marked as read"), NotifStore.visible().map { it.n.extras.getCharSequence(Notification.EXTRA_TITLE).toString() })
+                assertEquals("Shown, it counts as the app notifying", 2000L, Prefs.lastNotified.getValue(mail.appId))
+            }
+        } finally {
+            NotifStore.removeListener(listener)
+        }
+    }
+
+    @Test
+    fun aConfirmationPostedAfterTheAppCancelledTheCardIsHiddenToo() {
+        val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        NotifStore.pressed(mail.key)
+        NotifStore.remove(mail.key, null)
+        post(confirmation("Archived"), time = 2000, pkg = "example.mail")
+        assertTrue(NotifStore.visible().isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+        assertEquals(1, NotifStore.visible().size)
+    }
+
+    @Test
+    fun aSecondPressStartsTheTenSecondsAgain() {
+        val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        NotifStore.pressed(mail.key)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        NotifStore.pressed(mail.key)
+        post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        assertTrue("The first press's time is up, the second's isn't", NotifStore.visible().isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(1, NotifStore.visible().size)
+    }
+
+    @Test
+    fun aNewMessageAfterMarkAsReadIsNoConfirmation() {
+        // A chat app that leaves the notification up after Mark as read, then a reply arrives.
+        fun chat(vararg messages: Pair<String, Long>) = Notification.Builder(context, "messages")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setStyle(Notification.MessagingStyle(me).also { style -> messages.forEach { (t, at) -> style.addMessage(t, at, sender) } })
+            .addAction(Notification.Action.Builder(null, "Mark as read", android.app.PendingIntent.getBroadcast(
+                context, 1, android.content.Intent("example.read"), android.app.PendingIntent.FLAG_IMMUTABLE))
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
+            .build()
+        val e = post(chat("Lunch at 1?" to 1000L), time = 1000, pkg = "example.chat")
+        withLockList { list, _ ->
+            list.render()
+            list.onAction(e, e.key, 0)
+            post(chat("Lunch at 1?" to 1000L), time = 1500, pkg = "example.chat")
+            assertTrue("The same message again is the app's repost", NotifStore.visible().isEmpty())
+            post(chat("Lunch at 1?" to 1000L, "Or 2?" to 3000L), time = 3000, pkg = "example.chat")
+            assertEquals(listOf(e.key), NotifStore.visible().map { it.key })
+            assertEquals(1, NotifStore.newCount())
+        }
+    }
+
+    @Test
+    fun aRepostWithoutAPressShowsAsBefore() {
+        post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+        assertEquals(1, NotifStore.visible().size)
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
+    fun gmailsOwnDeleteButtonOnTheCardHidesItsConfirmationToo() {
+        withButtonTitles({ app.chronotif.core.ButtonTitles(gmailTitles.markRead, gmailTitles.archive, null, setOf("Delete")) }) {
+            val mail = post(untaggedMail("Lunch on Friday", "Delete", "Mark as read", "Reply"), time = 1000, pkg = gmail)
+            withLockList { list, container ->
+                list.render()
+                // Opening the card shows its buttons, and reads Gmail's titles for them.
+                list.onToggleExpand(mail, mail.key)
+                settleButtons()
+                list.onAction(mail, mail.key, 0)
+                post(confirmation("Deleted"), time = 2000, pkg = gmail)
+                assertTrue(NotifStore.visible().isEmpty())
+                // Reply isn't a button that takes the card away.
+                val other = post(untaggedMail("Trip photos", "Delete", "Mark as read", "Reply"), time = 3000, id = 2, pkg = gmail)
+                list.onAction(other, other.key, 2)
+                post(untaggedMail("Trip photos, again", "Delete", "Mark as read", "Reply"), time = 4000, id = 2, pkg = gmail)
+                assertEquals(listOf(other.key), NotifStore.visible().map { it.key })
+            }
+        }
+    }
+
     @Test
     fun anUnlistedAppsUntaggedButtonIsNotGuessedAt() {
         Prefs.swipeActions = true
@@ -3245,8 +3377,6 @@ class NotificationBehaviorTest {
 
     @Test
     fun aCardThatArrivesWhileTheLockScreenViewIsUpIsCheckedByAnyUnlock() {
-        // An update another test left queued on its own looper would hold back every later one.
-        ReflectionHelpers.setStaticField(NotifStore::class.java, "pending", false)
         plain("Parcel", 2000, 1, "example.shop")
         val km = shadowOf(context.getSystemService(KeyguardManager::class.java))
         km.setKeyguardLocked(true)

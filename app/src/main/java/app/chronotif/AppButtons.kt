@@ -17,7 +17,7 @@ import app.chronotif.core.SwipeAction
 import java.util.Locale
 
 /**
- * Finds an app's own Mark as read or Archive button for a Swipe action (ADR 0069, ADR 0072): by
+ * Finds an app's own Mark as read, Archive or Delete button (ADR 0069, ADR 0072, ADR 0080): by
  * Android's tag, else, for an app listed in [known], by the title the app itself gives that button.
  *
  * The titles come from the app's own text resources, read once per app on a background thread:
@@ -28,6 +28,7 @@ object AppButtons {
     enum class Button(val tag: Int) {
         MARK_READ(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ),
         ARCHIVE(Notification.Action.SEMANTIC_ACTION_ARCHIVE),
+        DELETE(Notification.Action.SEMANTIC_ACTION_DELETE),
     }
 
     /** Apps that leave these buttons untagged. An app is added once its own button titles are known by resource name. */
@@ -36,7 +37,8 @@ object AppButtons {
         "com.google.android.gm" to ButtonTitles.Names(
             markRead = listOf("bt_action_mark_as_read"),
             archive = listOf("bt_action_archive", "notification_action_archive"),
-            others = listOf("bt_action_delete", "notification_action_delete", "bt_action_remove_label", "notification_action_remove_label",
+            delete = listOf("bt_action_delete", "notification_action_delete"),
+            others = listOf("bt_action_remove_label", "notification_action_remove_label",
                 "bt_action_reply", "bt_action_reply_all", "notification_action_reply", "notification_action_reply_all",
                 "bt_action_copy_code", "bt_action_track", "bt_rsvp_action_yes", "bt_rsvp_action_no", "bt_rsvp_action_maybe"),
         ),
@@ -68,7 +70,11 @@ object AppButtons {
         val actions = e.n.actions ?: return null
         actions.firstOrNull { it.semanticAction == button.tag }?.let { return it }
         val own = titles[e.appId] ?: return null
-        val wanted = if (button == Button.MARK_READ) own.markRead else own.archive
+        val wanted = when (button) {
+            Button.MARK_READ -> own.markRead
+            Button.ARCHIVE -> own.archive
+            Button.DELETE -> own.delete
+        }
         // A button tagged as something else is what its tag says, whatever its title.
         val untagged = actions.filter { it.semanticAction == Notification.Action.SEMANTIC_ACTION_NONE }
         if (!own.covers(untagged.map { it.title?.toString().orEmpty() })) return null
@@ -81,9 +87,22 @@ object AppButtons {
             (it.semanticAction != Notification.Action.SEMANTIC_ACTION_NONE || it.title?.toString() == button.title?.toString())
     }
 
-    /** Starts reading the button titles of [entries]' apps that need it, when a swipe is set to press a button. */
-    fun warm(context: Context, entries: Collection<Entry>) {
-        if (!Prefs.swipeActions || listOf(Prefs.swipeLeft, Prefs.swipeRight).none { it == SwipeAction.MARK_READ || it == SwipeAction.ARCHIVE }) return
+    /**
+     * Whether [a] is [e]'s own Mark as read, Archive or Delete button: the app takes the card away
+     * once it's pressed, and may first post it again as a short confirmation (ADR 0080).
+     */
+    fun takesAway(e: Entry, a: Notification.Action): Boolean =
+        Button.entries.any { button ->
+            find(e, button)?.let { it === a || it.semanticAction == a.semanticAction && it.title?.toString() == a.title?.toString() } == true
+        }
+
+    /**
+     * Starts reading the button titles of [entries]' apps that need it: when a swipe is set to press
+     * a button, or, with [shown], because their buttons are on screen and may be pressed.
+     */
+    fun warm(context: Context, entries: Collection<Entry>, shown: Boolean = false) {
+        if (!shown && (!Prefs.swipeActions ||
+                listOf(Prefs.swipeLeft, Prefs.swipeRight).none { it == SwipeAction.MARK_READ || it == SwipeAction.ARCHIVE })) return
         for (e in entries) known[e.pkg]?.let { load(context.applicationContext, e, it) }
     }
 
