@@ -3,13 +3,16 @@
 package app.chronotif
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.provider.Settings
+import android.service.quicksettings.Tile
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -48,4 +51,18 @@ class SuperpowersTileTest {
 
     @Test fun `opens the Accessibility list where Settings has no such page`() =
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, SuperpowersTile.page(app).action)
+
+    // Switched on in Android's settings but not bound (after boot, or dropped by the phone): the
+    // service can do nothing, so the tile reads Off and a tap leads to the page.
+    @Test fun `reads Off while the service is switched on but not bound`() {
+        Settings.Secure.putString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ComponentName(app, StatusBarSwipe::class.java).flattenToString())
+        assertEquals(true, StatusBarSwipe.isEnabled(app))
+        assertEquals(null, StatusBarSwipe.instance)
+        Prefs.init(app)
+        val tile = Robolectric.setupService(SuperpowersTile::class.java)
+        tile.onStartListening()
+        assertEquals(Tile.STATE_INACTIVE, tile.qsTile.state)
+        assertEquals("Off", tile.qsTile.subtitle)
+    }
 }

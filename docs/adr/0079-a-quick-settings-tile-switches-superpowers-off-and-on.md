@@ -8,7 +8,9 @@ The **Chronotif Superpowers** tile is a Quick Settings switch, lit while Superpo
 
 That page is the service's own details page where the phone's Settings lets any app open it, and the Accessibility list otherwise. Stock Android 16 guards the details page with a permission only system apps hold, so there it is the list. The Superpowers page's Grant button opens the same page.
 
-The Superpowers page offers to add the tile on Android 13 and later, under the Accessibility row, saying why someone would want it, until the tile is in Quick Settings.
+The Superpowers page offers to add the tile on Android 13 and later, under the Accessibility row, saying why someone would want it, until the tile is in Quick Settings. Android 11 and 12 have no call to offer a tile, so there it is added by editing Quick Settings.
+
+The tile shows On only while the service is bound and working. A service switched on in Android's settings but not bound, just after boot or dropped by the phone, can do nothing, so the tile shows Off and a tap opens the page, where turning it off and on again fixes it.
 
 Sleep without Superpowers stays as ADR 0014 has it. An ordinary app has no call that turns the display off. Sleep already asks for a 1 ms screen timeout, and asking through *Modify system settings* for a shorter system timeout is raised to the same minimum.
 
@@ -23,4 +25,5 @@ Sleep without Superpowers stays as ADR 0014 has it. An ordinary app has no call 
 
 - *Chronotif Superpowers* is cut short in a two-column Quick Settings grid on some phones; the sparkles icon and the On/Off state still say what it is.
 - Turning Superpowers off from the tile also stops the Status-bar swipe, the System actions and Sleep's instant lock until they're back on. The Status-bar swipe switch keeps its setting.
+- If Settings refuses the page it claimed to have, the tile opens the Accessibility list instead.
 - Usage data sends `set_superpowers_tile` and counts taps that turned Superpowers off as `n_superpowers_tile_off`, and taps that opened the page to turn them on as `n_superpowers_tile_on`.

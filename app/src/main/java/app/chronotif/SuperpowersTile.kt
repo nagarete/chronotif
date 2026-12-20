@@ -4,6 +4,7 @@ package app.chronotif
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -19,6 +20,10 @@ import app.chronotif.core.Usage
  * off, for apps such as some banking apps that won't run beside an accessibility service. Android
  * lets an app's service turn itself off but not on, so while they're off a tap opens Android's
  * page for the service, where the user turns them back on.
+ *
+ * On and Off mean the service is bound and working, not only switched on in Android's settings:
+ * one switched on but not bound (just after boot, or dropped by the phone) can do nothing, so the
+ * tile shows Off and a tap leads to the page where turning it off and on again fixes it.
  */
 class SuperpowersTile : TileService() {
     override fun onTileAdded() {
@@ -31,7 +36,12 @@ class SuperpowersTile : TileService() {
 
     override fun onStartListening() {
         Prefs.superpowersTileAdded = true
-        show(StatusBarSwipe.isEnabled(this))
+        listening = this
+        show(StatusBarSwipe.instance != null)
+    }
+
+    override fun onStopListening() {
+        if (listening === this) listening = null
     }
 
     private fun show(on: Boolean) {
@@ -54,18 +64,39 @@ class SuperpowersTile : TileService() {
         if (isLocked) unlockAndRun(::openPage) else openPage()
     }
 
+    private fun openPage() {
+        // A Settings app may refuse the page it said it has; the Accessibility list is always there.
+        if (!tryOpen(page(this))) tryOpen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
-    private fun openPage() {
-        val intent = page(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun tryOpen(intent: Intent): Boolean = try {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         } else {
             startActivityAndCollapse(intent)
         }
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     companion object {
+        /** The tile while Quick Settings show it; null otherwise. Used on the main thread only. */
+        private var listening: SuperpowersTile? = null
+
+        /**
+         * Called on the main thread when the service connects or goes away, so a tile on screen
+         * follows it: after boot or a crash, Android binds the service a few seconds after the tile.
+         */
+        fun serviceChanged() {
+            listening?.show(StatusBarSwipe.instance != null)
+        }
+
         /** Settings' page for one accessibility service. Hidden from the SDK, so the action is spelled out. */
         private const val DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
 

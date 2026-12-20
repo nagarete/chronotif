@@ -49,6 +49,13 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <queries>
+        <!-- The Superpowers tile's page for the service (ADR 0079), found without QUERY_ALL_PACKAGES too. -->
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_DETAILS_SETTINGS" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"
