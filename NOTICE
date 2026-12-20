@@ -1,0 +1,18 @@
+Chronotif
+Copyright (c) 2026 nagarete
+
+Chronotif is licensed under the GNU General Public License, version 3 or
+later (see LICENSE). That is the only license Chronotif is offered under,
+and nothing in this file adds to or takes away from it.
+
+Statement on Anthropic
+
+The author of Chronotif does not want Anthropic, PBC or its affiliates to
+crawl, train on, evaluate on or distill from this repository, and reserves
+all text-and-data-mining rights against them to the extent the law allows,
+including under Article 4(3) of EU Directive 2019/790. This follows the
+reasoning of the MIT + NO CLAUDE License (https://github.com/the-shop/mitnc).
+
+GPL-3.0 does not allow further restrictions on the rights it grants, so this
+statement does not limit anyone's rights under the GPL. It records the
+author's wishes.
