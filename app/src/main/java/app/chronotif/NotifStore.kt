@@ -61,7 +61,7 @@ object NotifStore {
     private val clock = AlertClock()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
-    private var pending = false
+    private val notify = Runnable { listeners.toList().forEach { it() } }
 
     var connected = false
         private set
@@ -222,14 +222,13 @@ object NotifStore {
         listeners -= l
     }
 
-    /** Coalesces bursts (apps often post several notifications at once) into one UI update. */
+    /**
+     * Coalesces bursts (apps often post several notifications at once) into one UI update. The queued
+     * update itself is the only record that one is pending, so a dropped queue can't leave updates stuck.
+     */
     fun changed() {
-        if (pending) return
-        pending = true
-        main.post {
-            pending = false
-            listeners.toList().forEach { it() }
-        }
+        if (main.hasCallbacks(notify)) return
+        main.post(notify)
     }
 
     /** Demo mode: forgets everything it hides, so nothing can draw a real notification. */

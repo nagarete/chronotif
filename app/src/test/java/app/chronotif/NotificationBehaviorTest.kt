@@ -3377,8 +3377,6 @@ class NotificationBehaviorTest {
 
     @Test
     fun aCardThatArrivesWhileTheLockScreenViewIsUpIsCheckedByAnyUnlock() {
-        // An update another test left queued on its own looper would hold back every later one.
-        ReflectionHelpers.setStaticField(NotifStore::class.java, "pending", false)
         plain("Parcel", 2000, 1, "example.shop")
         val km = shadowOf(context.getSystemService(KeyguardManager::class.java))
         km.setKeyguardLocked(true)
