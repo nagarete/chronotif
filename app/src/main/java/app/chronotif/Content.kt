@@ -79,6 +79,15 @@ class Content(
         /** Where MessagingStyle keeps a conversation icon; the key is hidden and rarely sent by apps. */
         private const val EXTRA_CONVERSATION_ICON = "android.conversationIcon"
 
+        /**
+         * Apps whose sub text is the account a notification belongs to (ADR 0081). Their cards show it
+         * collapsed too, so mail from two accounts can be told apart. Other apps put counts or progress there.
+         */
+        private val ACCOUNT_APPS = setOf("com.google.android.gm")
+
+        /** Whether [pkg]'s sub text names the account, so a collapsed card shows it. */
+        fun namesAccount(pkg: String) = pkg in ACCOUNT_APPS
+
         fun of(context: Context, e: Entry, redact: Boolean): Content {
             val appName = Apps.label(context, e.pkg)
             if (redact) {

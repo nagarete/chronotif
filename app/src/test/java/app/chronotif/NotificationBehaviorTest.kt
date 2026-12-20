@@ -2698,6 +2698,30 @@ class NotificationBehaviorTest {
         else -> emptyList()
     }
 
+    private fun mailFor(account: String, from: String, subject: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(from).setContentText(subject).setSubText(account)
+        .build()
+
+    @Test
+    fun aCollapsedGmailCardShowsItsAccount() {
+        // ADR 0081: Gmail puts the account in the sub text; other apps put counts or progress there.
+        post(mailFor("maya.chen@example.com", "Leo Martin", "Lunch on Friday"), time = 1000, id = 1, pkg = "com.google.android.gm")
+        post(mailFor("maya@work.example", "Ana Ruiz", "Budget review"), time = 2000, id = 2, pkg = "com.google.android.gm")
+        post(mailFor("3 new messages", "Team chat", "See you soon"), time = 3000, id = 3, pkg = "example.chat")
+        withPanelList { list, container ->
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue(shown.toString(), shown.any { it.endsWith(" · maya.chen@example.com") })
+            assertTrue(shown.toString(), shown.any { it.endsWith(" · maya@work.example") })
+            assertFalse("Another app's sub text stays for the expanded card", shown.any { "3 new messages" in it })
+            // Checked, the mail sits in an Earlier App stack: its top card shows the newest mail's account.
+            Prefs.markChecked(5000)
+            list.render()
+            assertTrue(shownTexts(container).toString(), shownTexts(container).any { it.endsWith(" · maya@work.example") })
+        }
+    }
+
     @Test
     fun anAppsNameLoadsInTheBackgroundSoTheListNeverWaitsForIt() {
         val n = Notification.Builder(context, "updates")

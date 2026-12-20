@@ -69,6 +69,10 @@ A conversation shown as one card per message, collapsed to its latest message wi
 One app's cards that sit next to each other in Earlier or Priority and arrived within 30 minutes of the newest of them, collapsed to that newest card, with a count of its cards, until opened. Opening it shows its cards in the same place, so it never puts an old card above a newer one from another app. A Conversation stack with several messages never joins one. With *Stack chats from different people* off, a chat's card joins only cards from the same chat.
 _Avoid_: Group, per-app stack (the old design that gathered all of an app's cards)
 
+**Account row**:
+The line above a card's title naming the app and its sub text, such as "Gmail · maya.chen@example.com". An expanded card always shows it; a Gmail card shows it collapsed too, so mail to different accounts can be told apart (ADR 0081).
+_Avoid_: Header (the Panel's clock and date), subtitle
+
 **Conversation history**:
 The messages Android currently supplies for a conversation, including messages already checked. It is distinct from the Earlier section.
 
