@@ -5,6 +5,7 @@ package app.chronotif
 import android.app.Notification
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
@@ -52,6 +53,10 @@ object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
     /** Message cards swiped away, by notification key. Android can't remove one message, so only we hide it. */
     private val hidden = HashMap<String, MutableSet<String>>()
+    /** When Chronotif pressed each notification's Mark as read, Archive or Delete button, by key ([pressed]). */
+    private val pressedAt = HashMap<String, Long>()
+    /** Notifications the app posted again after such a press: its confirmation, hidden until it goes (ADR 0080). */
+    private val confirming = HashSet<String>()
     private val clock = AlertClock()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -62,6 +67,25 @@ object NotifStore {
 
     fun get(key: String): Entry? = entries[key]
 
+    /** How long after a press the app's repost of that notification counts as its confirmation. */
+    const val CONFIRMATION_MS = 10_000L
+
+    /**
+     * Chronotif pressed [key]'s Mark as read, Archive or Delete button. Gmail answers by posting the
+     * same notification again as "Marked as read" with Undo, then removes it a few seconds later. A
+     * repost within [CONFIRMATION_MS] of the press is hidden everywhere until then (ADR 0080); one
+     * still there after it shows again.
+     */
+    fun pressed(key: String) {
+        val at = SystemClock.uptimeMillis()
+        pressedAt[key] = at
+        main.postAtTime({
+            if (pressedAt[key] != at) return@postAtTime
+            pressedAt -= key
+            if (confirming.remove(key)) changed()
+        }, at + CONFIRMATION_MS)
+    }
+
     fun hiddenMessages(key: String): Set<String> = hidden[key].orEmpty()
 
     fun hideMessage(key: String, messageId: String) {
@@ -69,8 +93,8 @@ object NotifStore {
     }
 
     /**
-     * What the UI shows: group summaries with children, suspended apps, DND-hidden ones and Excluded
-     * apps and channels drop out (ADR 0032). [includeExcluded] is only for safety checks, such as not
+     * What the UI shows: group summaries with children, suspended apps, DND-hidden ones, Excluded
+     * apps and channels (ADR 0032) and an app's confirmation of a pressed button ([pressed]) drop out. [includeExcluded] is only for safety checks, such as not
      * covering an Excluded app's alarm.
      */
     fun visible(includeExcluded: Boolean = false): List<Entry> {
@@ -82,6 +106,7 @@ object NotifStore {
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
                 !(e.isSummary && e.groupId in groupsWithChildren) &&
+                e.key !in confirming &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
     }
@@ -140,6 +165,7 @@ object NotifStore {
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
         entries.clear()
+        forgetPresses()
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
         clock.clear()
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
@@ -151,6 +177,7 @@ object NotifStore {
     fun disconnect() {
         connected = false
         entries.clear()
+        forgetPresses()
         hidden.clear()
         clock.clear()
         changed()
@@ -164,6 +191,8 @@ object NotifStore {
     fun remove(key: String, map: RankingMap?) {
         entries.remove(key)
         hidden.remove(key)
+        pressedAt.remove(key)
+        confirming.remove(key)
         clock.onRemoved(key)
         if (Prefs.openedAt(key) != 0L) Prefs.forgetOpened(entries.keys)
         // A snoozed card keeps its pin for when it comes back.
@@ -201,8 +230,14 @@ object NotifStore {
         changed()
     }
 
+    private fun forgetPresses() {
+        pressedAt.clear()
+        confirming.clear()
+    }
+
     private fun put(sbn: StatusBarNotification, map: RankingMap) {
         if (DemoMode.hides(sbn.packageName)) return
+        if (sbn.key in pressedAt) confirming += sbn.key
         val n = sbn.notification
         val live = Content.kind(sbn) != Kind.NOTIFICATION
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
@@ -218,7 +253,7 @@ object NotifStore {
         SeenChannels.note(e)
         // Search suggests the apps that notified most recently; calls, players, Running and
         // Chronotif itself aren't suggestions.
-        if (e.kind == Kind.NOTIFICATION && e.pkg != BuildConfig.APPLICATION_ID) Prefs.notified(e.appId, alertTime)
+        if (e.kind == Kind.NOTIFICATION && e.pkg != BuildConfig.APPLICATION_ID && e.key !in confirming) Prefs.notified(e.appId, alertTime)
     }
 
     private fun rerank(map: RankingMap) {

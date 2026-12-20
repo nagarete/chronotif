@@ -51,4 +51,15 @@ class ButtonTitlesTest {
         assertEquals(emptySet<String>(), some.archive)
         assertEquals(setOf("Mark as read"), some.markRead)
     }
+
+    @Test
+    fun deleteHasItsOwnTitlesAndNeverAnotherButtons() {
+        val names = ButtonTitles.Names(markRead = listOf("read"), archive = listOf("archive"), others = listOf("reply"), delete = listOf("delete"))
+        val t = ButtonTitles.Reader(names).apply {
+            add(mapOf("read" to "Mark as read", "archive" to "Archive", "delete" to "Delete", "reply" to "Reply")::get)
+            add(mapOf("read" to "Gelesen", "archive" to "Archivieren", "delete" to "Archivieren", "reply" to "Antworten")::get)
+        }.titles(all = true)
+        assertEquals(setOf("Delete"), t.delete)
+        assertFalse("A title that is also Archive is neither", "Archivieren" in t.delete || "Archivieren" in t.archive)
+    }
 }

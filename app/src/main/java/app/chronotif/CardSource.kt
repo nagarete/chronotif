@@ -144,6 +144,7 @@ interface CardSource {
             if (e.isSample) return false
             val sent = Act.action(context, a)
             if (sent != Act.Sent.FAILED) {
+                if (AppButtons.takesAway(e, a)) NotifStore.pressed(e.key)
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
             }

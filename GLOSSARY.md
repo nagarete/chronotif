@@ -139,6 +139,10 @@ _Avoid_: Frozen order, sticky order, paused sorting
 What swiping a card left or right does, one for each direction: Clear, Snooze, Mark as read, Archive or None. Mark as read and Archive press the app's own button; a card without one is cleared. Snooze is for the one length picked with them. Off unless turned on, and then a swipe either way clears, as it always did (ADR 0069).
 _Avoid_: Swipe gesture (the finger's movement), quick action, Handle action (the edge handle's)
 
+**Confirmation**:
+What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden for up to 10 seconds (ADR 0080).
+_Avoid_: Undo card, toast
+
 **Media player**:
 A playback control for an app that is playing or paused, shown above everything else and never counted as New. On the lock-screen view at rest, the newest one shows its artwork large above it (ADR 0012). A paused or stopped Media player may be swiped away using Android's normal cancellation for clearable notifications, or the sending app's deleteIntent for protected media. The player stays visible if no real dismissal occurs. Active playback cannot be dismissed.
 _Avoid_: Now playing card

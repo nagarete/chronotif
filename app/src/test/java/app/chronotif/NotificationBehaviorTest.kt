@@ -1250,6 +1250,80 @@ class NotificationBehaviorTest {
 
     private fun mailAsGmail() = untaggedMail("Trip photos", "Archive", "Mark as read", "Reply")
 
+    /** What Gmail posts in place of a mail once its Mark as read, Archive or Delete is pressed (ADR 0080). */
+    private fun confirmation(title: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .addAction(Notification.Action.Builder(null, "Undo", android.app.PendingIntent.getBroadcast(
+            context, 0, android.content.Intent("example.undo"), android.app.PendingIntent.FLAG_IMMUTABLE)).build())
+        .build()
+
+    @Test
+    fun theAppsRepostAfterASwipePressedItsButtonStaysHiddenUntilItGoes() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        withLockList { list, container ->
+            list.render()
+            cardShowing(container, "Trip photos").swipePlan(1).run()
+            post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            list.render()
+            assertFalse("Marked as read" in shownTexts(container))
+            assertTrue(NotifStore.visible().isEmpty())
+            assertEquals("Nothing New for the edge handle or the lock view", 0, NotifStore.newCount())
+            assertFalse("Not an app Search suggests for it", Prefs.lastNotified.getValue(mail.appId) >= 2000)
+            NotifStore.remove(mail.key, null)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+            assertNull(NotifStore.get(mail.key))
+        }
+    }
+
+    @Test
+    fun aRepostStillThereAfterTenSecondsShowsAgain() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        withLockList { list, container ->
+            list.render()
+            cardShowing(container, "Trip photos").swipePlan(1).run()
+            post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+            assertTrue(NotifStore.visible().isEmpty())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            assertEquals(listOf("Marked as read"), NotifStore.visible().map { it.n.extras.getCharSequence(Notification.EXTRA_TITLE).toString() })
+        }
+    }
+
+    @Test
+    fun aRepostWithoutAPressShowsAsBefore() {
+        post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
+        post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+        assertEquals(1, NotifStore.visible().size)
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
+    fun gmailsOwnDeleteButtonOnTheCardHidesItsConfirmationToo() {
+        withButtonTitles({ app.chronotif.core.ButtonTitles(gmailTitles.markRead, gmailTitles.archive, null, setOf("Delete")) }) {
+            val mail = post(untaggedMail("Lunch on Friday", "Delete", "Mark as read", "Reply"), time = 1000, pkg = gmail)
+            withLockList { list, container ->
+                list.render()
+                // Opening the card shows its buttons, and reads Gmail's titles for them.
+                list.onToggleExpand(mail, mail.key)
+                settleButtons()
+                list.onAction(mail, mail.key, 0)
+                post(confirmation("Deleted"), time = 2000, pkg = gmail)
+                assertTrue(NotifStore.visible().isEmpty())
+                // Reply isn't a button that takes the card away.
+                val other = post(untaggedMail("Trip photos", "Delete", "Mark as read", "Reply"), time = 3000, id = 2, pkg = gmail)
+                list.onAction(other, other.key, 2)
+                post(untaggedMail("Trip photos, again", "Delete", "Mark as read", "Reply"), time = 4000, id = 2, pkg = gmail)
+                assertEquals(listOf(other.key), NotifStore.visible().map { it.key })
+            }
+        }
+    }
+
     @Test
     fun anUnlistedAppsUntaggedButtonIsNotGuessedAt() {
         Prefs.swipeActions = true
