@@ -230,6 +230,14 @@ class UsageDataTest {
     }
 
     @Test
+    fun aListenerThatJustConnectedCountsAsGrantedBeforeTheSettingSaysSo() {
+        // Android can bind the listener before enabled_notification_listeners lists it.
+        UsageData.setupChecked(connected = true)
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].contains("\"listener_granted\""))
+    }
+
+    @Test
     fun backFromNotificationAccessWithoutItIsRestrictedBlocked() {
         UsageData.listenerPageClosed()
         assertEquals(2, sent.size)

@@ -190,10 +190,14 @@ object UsageData {
         setupStep(Usage.SetupStep.FIRST_PANEL_OPEN, mapOf("from" to where.key))
     }
 
-    /** Notification access and Display over other apps may have changed: Settings came back, or the listener connected. */
-    fun setupChecked() {
+    /**
+     * Notification access and Display over other apps may have changed: Settings or First run came
+     * back, or the listener connected. A listener that just connected has access even though
+     * Android can bind it before enabled_notification_listeners says so, hence [connected].
+     */
+    fun setupChecked(connected: Boolean = false) {
         if (!active || Prefs.usageSetupSince == 0L) return
-        worker.execute { if (queueGranted()) sendDue() }
+        worker.execute { if (queueGranted(connected)) sendDue() }
     }
 
     /**
@@ -224,9 +228,9 @@ object UsageData {
     }
 
     // On the worker. True if anything new was queued.
-    private fun queueGranted(): Boolean {
+    private fun queueGranted(connected: Boolean = false): Boolean {
         if (!active || Prefs.usageSetupSince == 0L) return false
-        val listener = ListenerService.isEnabled(app)
+        val listener = connected || ListenerService.isEnabled(app)
         val overlay = Settings.canDrawOverlays(app)
         var queued = false
         if (listener) queued = queueStep(Usage.SetupStep.LISTENER_GRANTED) or queued

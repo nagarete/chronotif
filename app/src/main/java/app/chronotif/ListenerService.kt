@@ -72,7 +72,7 @@ class ListenerService : NotificationListenerService() {
         }
         instance = this
         // Notification access may just have been granted (ADR 0082).
-        UsageData.setupChecked()
+        UsageData.setupChecked(connected = true)
         val active = try {
             activeNotifications
         } catch (_: SecurityException) {

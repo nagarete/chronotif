@@ -138,6 +138,14 @@ object Usage {
         /** Once per Tutorial part. */
         TUTORIAL_DONE("tutorial_done"),
         FIRST_PANEL_OPEN("first_panel_open"),
+        /** First run's pages (ADR 0083). */
+        WELCOME("welcome"),
+        SEE_IT("see_it"),
+        /** First run's Notification access page showed the restricted-settings guide. */
+        RESTRICTED_GUIDE_SHOWN("restricted_guide_shown"),
+        XIAOMI("xiaomi"),
+        DONE("done"),
+        SKIPPED("skipped"),
     }
 
     /** Where a Panel open started. */

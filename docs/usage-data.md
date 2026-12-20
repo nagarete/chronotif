@@ -91,7 +91,7 @@ Sent as each setup step happens, rather than with the next `daily`, once per ins
 
 | Field | Example | Meaning |
 |---|---|---|
-| `step` | `listener_granted` | Which step: `listener_granted` (Notification access), `overlay_granted` (Display over other apps), `restricted_blocked` (Android 13+: back from Notification access still without it, on an install no store made), `all_set` (both), `handle_shown` (the edge handle first appeared), `tutorial_done` (a Tutorial part finished) or `first_panel_open` |
+| `step` | `listener_granted` | Which step: `listener_granted` (Notification access), `overlay_granted` (Display over other apps), `restricted_blocked` (Android 13+: back from Notification access still without it, on an install no store made), `all_set` (both), `handle_shown` (the edge handle first appeared), `tutorial_done` (a Tutorial part finished), `first_panel_open`, or a First run page reached: `welcome`, `see_it`, `restricted_guide_shown`, `xiaomi`, `done` or `skipped` |
 | `secs` | `95` | Seconds since Chronotif was first opened |
 | `part` | `handle` | For `tutorial_done`: which part (`notifications`, `handle`, `search`, `actions` or `lock_screen`) |
 | `from` | `tile` | For `first_panel_open`: where it was opened from: `handle`, `tile`, `status_bar`, `settings` (the Open panel button), `shortcut` (the Open panel launcher entry), `tutorial`, `lock` or `other` |
