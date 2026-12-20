@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.view.WindowManager
+import app.chronotif.ui.FirstRunActivity
 import app.chronotif.ui.SetupActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,7 +23,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
 
-/** Notification access first, "Display over other apps" second: the edge handle still appears. */
+/** Notification access first, "Display over other apps" second: the edge handle still appears, from Settings or First run. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class HandleAfterOverlayTest {
@@ -74,5 +75,18 @@ class HandleAfterOverlayTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(0, handles())
+    }
+
+    @Test fun `granting display over other apps from first run shows the handle`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        Robolectric.buildService(ListenerService::class.java).create().get().onListenerConnected()
+        assertEquals(0, handles())
+
+        val firstRun = Robolectric.buildActivity(FirstRunActivity::class.java).setup()
+        ShadowSettings.setCanDrawOverlays(true)
+        firstRun.pause().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, handles())
     }
 }

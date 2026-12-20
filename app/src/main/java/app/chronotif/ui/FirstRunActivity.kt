@@ -127,6 +127,8 @@ class FirstRunActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // The listener draws the handle only when it connects, so Display over other apps allowed after Notification access needs this.
+        ListenerService.instance?.refreshHandle()
         // Back from Android's settings, a permission may have changed (ADR 0082).
         UsageData.setupChecked()
         if (asked == Page.LISTENER) UsageData.listenerPageClosed()
