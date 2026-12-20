@@ -1048,6 +1048,18 @@ object Prefs {
         get() = sp.getBoolean("nightly_updates", BuildConfig.NIGHTLY)
         set(v) = sp.edit().putBoolean("nightly_updates", v).apply()
 
+    // --- First run (ADR 0083) ---
+
+    /** First run was finished or skipped; it isn't shown again unless replayed from Settings. */
+    var firstRunDone: Boolean
+        get() = sp.getBoolean("first_run_done", false)
+        set(v) = sp.edit().putBoolean("first_run_done", v).apply()
+
+    /** First run has begun, so it carries on even once Notification access is allowed. */
+    var firstRunStarted: Boolean
+        get() = sp.getBoolean("first_run_started", false)
+        set(v) = sp.edit().putBoolean("first_run_started", v).apply()
+
     // --- Usage data (ADR 0016) ---
 
     /** Usage data is sent; on unless turned off. */
@@ -1055,7 +1067,7 @@ object Prefs {
         get() = sp.getBoolean("usage_data", true)
         set(v) = sp.edit().putBoolean("usage_data", v).apply()
 
-    /** The notice that Usage data is on has been answered in settings. */
+    /** The notice that Usage data is on was shown on First run's done page or answered in Settings (ADR 0083). */
     var usageNoticed: Boolean
         get() = sp.getBoolean("usage_noticed", false)
         set(v) = sp.edit().putBoolean("usage_noticed", v).apply()

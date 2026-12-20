@@ -39,6 +39,8 @@ class SupportSheetTest {
     @Before fun setup() {
         sp.edit().clear().commit()
         Prefs.init(context)
+        // Settings as an install past First run sees them (ADR 0083).
+        Prefs.firstRunDone = true
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
             ComponentName(context, ListenerService::class.java).flattenToString())
         ShadowSettings.setCanDrawOverlays(true)

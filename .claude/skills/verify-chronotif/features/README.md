@@ -30,6 +30,7 @@ Each feature file has an H1 and a one-paragraph description, then exactly four H
 
 Proven end to end on chronotif36 on 2026-12-10: every Panel step, and every Status-bar swipe step. Also checked by hand that day: Search's handle tap and `= 36` answer, and the lock-screen view appearing on wake. The other recipes are written from the source and haven't been run yet; the first run that drives one fixes what it gets wrong. A sub-feature marked *(no step yet)* has no recipe step: write and run one before reporting it verified.
 
+- [First run](./first-run.md): what a new install opens on, from a Files install through the restricted-settings steps to Done.
 - [Panel](./panel.md): cards newest first, New and Earlier, Conversation stacks, Clear, reopening.
 - [Search](./search.md): opening from the handle, answers, the web row, app rows.
 - [Lock-screen view](./lock-screen.md): what shows when the screen wakes on the keyguard.

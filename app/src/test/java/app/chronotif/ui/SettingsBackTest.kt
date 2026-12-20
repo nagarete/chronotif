@@ -38,6 +38,8 @@ class SettingsBackTest {
     @Before fun setup() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
+        // Settings as an install past First run sees them (ADR 0083).
+        Prefs.firstRunDone = true
         ShadowToast.reset()
         // Setup done, so Settings open on the list rather than on General.
         android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",

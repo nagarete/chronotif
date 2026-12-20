@@ -150,8 +150,6 @@ class SetupActivity : Activity() {
         const val SETUP_TILE_DP = 100
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
-        /** Every field Usage data sends, for people using the app. */
-        const val USAGE_DATA_DOC = "https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md"
         const val NEW_ISSUE = "https://github.com/nagarete/chronotif/issues/new/choose"
         // The Play build leaves this link and the Support sheet out (ADR 0021).
         const val KOFI = "https://ko-fi.com/nagarete"
@@ -186,6 +184,14 @@ class SetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A new install, or one still without Notification access, lands on First run (ADR 0083),
+        // unless another screen sent the user to a page here.
+        if (savedInstanceState == null && intent.getStringExtra(SETTINGS_SECTION) == null && app.chronotif.FirstRun.due(this)) {
+            startActivity(FirstRunActivity.intent(this))
+            redirected = true
+            finish()
+            return
+        }
         Ui.edgeToEdge(window)
         window.decorView.setBackgroundColor(c.surface)
         val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -271,8 +277,12 @@ class SetupActivity : Activity() {
         ) askSupport(root)
     }
 
+    /** Sent on to First run from onCreate, so nothing here was built. */
+    private var redirected = false
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (redirected) return
         outState.putInt(SCROLL, page.scrollY)
         outState.putBoolean(HOME, home)
         outState.putBoolean(SUPERPOWERS_ASKED, superpowersAsked)
@@ -286,6 +296,7 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (redirected) return
         // Back from Android's settings, a permission may have changed.
         refreshAll()
         // Back from granting a permission (e.g. display over other apps): let the strip re-check.
@@ -299,6 +310,7 @@ class SetupActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (redirected) return
         body.removeCallbacks(settle)
         settled = false
         // Coming back to settings starts over: one Back doesn't leave.
@@ -822,6 +834,9 @@ class SetupActivity : Activity() {
         }
         autoUpdateNotice()
         usageNotice()
+        group {
+            item(R.string.first_run, getString(R.string.first_run_desc)) { open(FirstRunActivity.intent(this, replay = true)) }
+        }
     }
 
     /**
@@ -882,7 +897,7 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun openWhatsSent() = open(Intent(Intent.ACTION_VIEW, Uri.parse(USAGE_DATA_DOC)))
+    private fun openWhatsSent() = open(Intent(Intent.ACTION_VIEW, Uri.parse(UsageData.DOC)))
 
     /** How much of setup is left, in words, with a ring; "All set" once nothing is. */
     private fun progressCard() = progressCard({ stepsDone() }, setupSteps) {

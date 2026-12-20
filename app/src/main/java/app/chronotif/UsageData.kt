@@ -38,6 +38,9 @@ import java.util.concurrent.TimeUnit
 // Its one context is the application's, never an activity's.
 @SuppressLint("StaticFieldLeak")
 object UsageData {
+    /** Every field Usage data sends, for people using the app. */
+    const val DOC = "https://github.com/nagarete/chronotif/blob/main/docs/usage-data.md"
+
     private const val TAG = "UsageData"
     private const val ENDPOINT = "https://eu.i.posthog.com/batch/"
     /** After a failed send, wait this long before trying again. */
