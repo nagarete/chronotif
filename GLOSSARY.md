@@ -235,6 +235,10 @@ _Avoid_: Global action (Android's name for the call), accessibility action
 A System action that acts on the text field being typed in, as the field's own menu would: Cut, Copy, Paste or Select all. It works through the accessibility service's input method, which Android has from 13 on (ADR 0077).
 _Avoid_: Clipboard action, text action
 
+**Launch hop**:
+A blank, see-through page of Chronotif's that opens for a moment when a Handle action opens another app or the home screen, and opens it from there, so Android counts Chronotif as the app in use and lets it (ADR 0082). It never shows in Recents.
+_Avoid_: Trampoline, bounce, proxy activity
+
 **Handle note**:
 A small card that slides out of the edge handle with an icon and a short line, saying why a Handle action couldn't run or did nothing, then slides back (ADR 0056). One that offers something, such as *Get Google Lens*, does it on a tap.
 _Avoid_: Toast, popup, snackbar, error

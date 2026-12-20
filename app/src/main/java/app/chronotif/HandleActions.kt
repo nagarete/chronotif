@@ -5,7 +5,6 @@ package app.chronotif
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -17,6 +16,7 @@ import android.view.KeyEvent
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
+import app.chronotif.ui.HopActivity
 import app.chronotif.ui.Panel
 import app.chronotif.ui.SearchActivity
 import app.chronotif.ui.ShortcutPicker
@@ -118,11 +118,49 @@ object HandleActions {
         }
     }
 
-    private fun home(context: Context) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+    /**
+     * With Superpowers on, Home is the service's global action, as Lock screen is: the system
+     * presses Home itself, so no app of Chronotif's has to start the launcher (ADR 0082).
+     * Otherwise, or if the service refuses, the Launch hop opens the launcher.
+     */
+    private fun home(context: Context, note: Note) {
+        if (StatusBarSwipe.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) == true) return
+        hop(context, note, HandleAction.HOME, null)
     }
+
+    /**
+     * Opens the home screen ([app] null) or [app] through the Launch hop (ADR 0082). Android
+     * doesn't tell an app that it blocked one of its starts, so a hop that hasn't answered within
+     * [HOP_WAIT] counts as blocked, and a Handle note says so (ADR 0056).
+     */
+    private fun hop(context: Context, note: Note, action: HandleAction, app: Launchable?) {
+        main.removeCallbacks(hopSilent)
+        val press = ++hopPress
+        val refused = { say(context, note, action, R.string.handle_open_refused) }
+        hopSilent = Runnable { if (press == hopPress) refused() }
+        val started = runCatching {
+            HopActivity.open(context, app?.component, app?.user) { result ->
+                if (press != hopPress) return@open
+                main.removeCallbacks(hopSilent)
+                when {
+                    result == HopActivity.OPENED -> Unit
+                    app != null -> say(context, note, action, R.string.handle_app_gone)
+                    else -> refused()
+                }
+            }
+        }.isSuccess
+        if (started) main.postDelayed(hopSilent, HOP_WAIT) else refused()
+    }
+
+    /** Counts hops, so only the latest one's answer or silence can show a note. */
+    private var hopPress = 0
+    private var hopSilent = Runnable {}
+
+    /**
+     * How long the Launch hop gets to say it ran, in ms. It answers within a frame or two once
+     * Android starts it, even on a slow phone; a blocked start never answers.
+     */
+    private const val HOP_WAIT = 1500L
 
     /**
      * A media key, as a headset's button sends: Android hands it to the app playing now, or to
@@ -167,6 +205,9 @@ object HandleActions {
         playPress++
         main.removeCallbacks(playRecheck)
         playRecheck = Runnable {}
+        hopPress++
+        main.removeCallbacks(hopSilent)
+        hopSilent = Runnable {}
         torchNote = null
     }
 
@@ -208,7 +249,7 @@ object HandleActions {
             HandleAction.PANEL -> runCatching { Panel.open(context, from = Usage.PanelFrom.HANDLE) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
-            HandleAction.HOME -> home(context)
+            HandleAction.HOME -> home(context, note)
             HandleAction.PLAY_PAUSE -> playPause(context, note)
             HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
             HandleAction.QUICK_SETTINGS, HandleAction.LOCK_SCREEN, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
@@ -228,7 +269,7 @@ object HandleActions {
             }
             HandleAction.APP -> {
                 val app = Launchables.find(context, Prefs.handleActionApp(gesture))
-                if (app == null || !Launchables.launch(context, app)) say(context, note, action, R.string.handle_app_gone)
+                if (app == null) say(context, note, action, R.string.handle_app_gone) else hop(context, note, action, app)
             }
             HandleAction.ACTION -> CustomActions.startAlone(context, Prefs.handleActionId(gesture)) { icon, text ->
                 note.show(icon, text, null)

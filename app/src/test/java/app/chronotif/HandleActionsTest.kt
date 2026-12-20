@@ -6,7 +6,10 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
+import android.content.Intent
+import app.chronotif.ui.HopActivity
 import app.chronotif.ui.SleepActivity
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,7 +26,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073).
- * The Edit actions say why they did nothing (ADR 0077).
+ * The Edit actions say why they did nothing (ADR 0077). Home is the service's global action, and
+ * otherwise opens through the Launch hop, which says so when Android never starts it (ADR 0082).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -100,5 +104,45 @@ class HandleActionsTest {
         connectService()
         run(HandleAction.SELECT_ALL)
         assertEquals(listOf("Select all needs Android 13 or later"), notes)
+    }
+
+    @Test
+    fun homeWithTheServicePressesHome() {
+        val swipe = connectService()
+        run(HandleAction.HOME)
+        assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), shadowOf(swipe).globalActionsPerformed)
+        assertNull("No activity of Chronotif's starts the launcher", shadowOf(context).nextStartedActivity)
+        assertTrue(notes.isEmpty())
+    }
+
+    @Test
+    fun homeWithoutTheServiceOpensTheLauncherFromTheHop() {
+        run(HandleAction.HOME)
+        val hop = shadowOf(context).nextStartedActivity
+        assertEquals(HopActivity::class.java.name, hop.component?.className)
+        val activity = Robolectric.buildActivity(HopActivity::class.java, hop).setup().get()
+        val home = shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_MAIN, home.action)
+        assertTrue(home.hasCategory(Intent.CATEGORY_HOME))
+        assertTrue("The hop leaves", activity.isFinishing)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertTrue("It opened, so nothing to say", notes.isEmpty())
+    }
+
+    @Test
+    fun aHopAndroidNeverStartsSaysSo() {
+        run(HandleAction.HOME)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
+        assertTrue(notes.isEmpty())
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals(listOf("The phone didn't let Chronotif open that"), notes)
+    }
+
+    @Test
+    fun anAppNoLongerInstalledSaysSo() {
+        Prefs.setHandleAction(HandleGesture.SWIPE_UP, HandleAction.APP, "com.example.gone/.Main#0")
+        HandleActions.run(context, HandleGesture.SWIPE_UP, { _, text, _ -> notes += text })
+        assertEquals(listOf("That app isn't installed any more"), notes)
+        assertNull("No hop", shadowOf(context).nextStartedActivity)
     }
 }

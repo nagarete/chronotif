@@ -563,6 +563,7 @@
     <string name="handle_no_dnd">Do Not Disturb needs notification access</string>
     <string name="handle_dnd_not_ours">Another mode keeps Do Not Disturb on. Tap for Settings</string>
     <string name="handle_app_gone">That app isn\'t installed any more</string>
+    <string name="handle_open_refused">The phone didn\'t let Chronotif open that</string>
     <string name="settings_keywords_handle_gesture">gesture action shortcut sleep lock screen off recents recent apps multitasking home play pause music back screenshot screen capture quick settings toggles lock phone power button power menu restart split screen multi-window cut copy paste select all clipboard text flashlight camera photo video record</string>
     <string name="handle_side">Side</string>
     <string name="side_left">Left</string>
