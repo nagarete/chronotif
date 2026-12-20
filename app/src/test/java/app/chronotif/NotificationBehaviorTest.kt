@@ -2718,7 +2718,42 @@ class NotificationBehaviorTest {
             // Checked, the mail sits in an Earlier App stack: its top card shows the newest mail's account.
             Prefs.markChecked(5000)
             list.render()
-            assertTrue(shownTexts(container).toString(), shownTexts(container).any { it.endsWith(" · maya@work.example") })
+            val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
+            assertTrue(texts(stack).toString(), texts(stack).any { it.endsWith(" · maya@work.example") })
+            val after = shownTexts(container)
+            assertTrue(after.toString(), after.any { it.endsWith(" · maya@work.example") })
+            assertFalse("The older mail is folded under it", after.any { "maya.chen@example.com" in it })
+        }
+    }
+
+    @Test
+    fun aGmailSummaryTextIsNoAccount() {
+        // Gmail's count of new mail sits in the summary text, which the expanded card still shows.
+        val n = Notification.Builder(context, "mail").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Leo Martin").setContentText("Lunch on Friday")
+            .setStyle(Notification.BigTextStyle().bigText("Lunch on Friday at 1?").setSummaryText("3 new messages"))
+            .build()
+        val e = post(n, time = 1000, id = 1, pkg = "com.google.android.gm")
+        withPanelList { list, container ->
+            list.render()
+            assertFalse(shownTexts(container).toString(), shownTexts(container).any { "3 new messages" in it })
+            list.onToggleExpand(e, e.key)
+            assertTrue(shownTexts(container).toString(), shownTexts(container).any { it.endsWith(" · 3 new messages") })
+        }
+    }
+
+    @Test
+    fun aHiddenGmailCardOnTheLockScreenHidesItsAccount() {
+        Prefs.lockHideContent = true
+        val public = Notification.Builder(context, "mail").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Gmail").setContentText("1 new message").setSubText("maya.chen@example.com").build()
+        val n = mailFor("maya.chen@example.com", "Leo Martin", "Lunch on Friday").apply { publicVersion = public }
+        post(n, time = 1000, id = 1, pkg = "com.google.android.gm")
+        withLockList { list, container ->
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue("The card is there, its content hidden", shown.any { "1 new message" in it })
+            assertFalse(shown.toString(), shown.any { "maya.chen@example.com" in it })
         }
     }
 

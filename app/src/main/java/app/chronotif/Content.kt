@@ -48,6 +48,11 @@ class Content(
     val messages: List<Msg> = emptyList(),
     /** Every attachment in the conversation, for the viewer to page through. */
     val gallery: List<Attachment> = attachments.filterNotNull(),
+    /**
+     * The account the notification belongs to, for an app that names it in its sub text alone
+     * ([namesAccount]); never the summary text, which holds counts such as "3 new messages".
+     */
+    val account: CharSequence? = null,
 ) {
     class Progress(val value: Int, val max: Int, val indeterminate: Boolean)
 
@@ -59,6 +64,7 @@ class Content(
         appName = appName, title = title, text = m.line, bigText = null,
         lines = listOf(m.line), lineTimes = listOf(m.time), subText = subText, progress = null,
         redacted = redacted, attachments = listOf(m.attachment), messages = listOf(m), gallery = gallery,
+        account = account,
     )
 
     /** An image, or a video's still frame, sent inside a message. */
@@ -159,6 +165,7 @@ class Content(
                 redacted = false,
                 attachments = attachments,
                 messages = msgs,
+                account = x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.takeIf { namesAccount(e.pkg) && it.isNotBlank() }?.let(::uncolored),
             )
         }
 
