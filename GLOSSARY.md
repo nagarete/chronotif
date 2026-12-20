@@ -236,7 +236,7 @@ A System action that acts on the text field being typed in, as the field's own m
 _Avoid_: Clipboard action, text action
 
 **Launch hop**:
-A blank, see-through page of Chronotif's that opens for a moment when a Handle action opens another app or the home screen, and opens it from there, so Android counts Chronotif as the app in use and lets it (ADR 0082). It never shows in Recents.
+A blank, see-through page of Chronotif's that opens for a moment when a Handle action opens another app or the home screen, and opens it from there, so Android counts Chronotif as the app in use and lets it (ADR 0085). It never shows in Recents.
 _Avoid_: Trampoline, bounce, proxy activity
 
 **Handle note**:

@@ -120,7 +120,7 @@ object HandleActions {
 
     /**
      * With Superpowers on, Home is the service's global action, as Lock screen is: the system
-     * presses Home itself, so no app of Chronotif's has to start the launcher (ADR 0082).
+     * presses Home itself, so no app of Chronotif's has to start the launcher (ADR 0085).
      * Otherwise, or if the service refuses, the Launch hop opens the launcher.
      */
     private fun home(context: Context, note: Note) {
@@ -129,7 +129,7 @@ object HandleActions {
     }
 
     /**
-     * Opens the home screen ([app] null) or [app] through the Launch hop (ADR 0082). Android
+     * Opens the home screen ([app] null) or [app] through the Launch hop (ADR 0085). Android
      * doesn't tell an app that it blocked one of its starts, so if the hop itself hasn't answered
      * within [HOP_WAIT], Android blocked or held up the hop, and a Handle note says the phone
      * didn't let Chronotif open it (ADR 0056). Whether Android then opened the target is something

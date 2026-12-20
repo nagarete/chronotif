@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 /**
  * Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073).
  * The Edit actions say why they did nothing (ADR 0077). Home is the service's global action, and
- * otherwise opens through the Launch hop, which says so when Android never starts it (ADR 0082).
+ * otherwise opens through the Launch hop, which says so when Android never starts it (ADR 0085).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)

@@ -17,7 +17,7 @@ import android.os.UserHandle
 import android.util.Log
 
 /**
- * The Launch hop (ADR 0082): a blank, see-through page of Chronotif's that opens for a moment
+ * The Launch hop (ADR 0085): a blank, see-through page of Chronotif's that opens for a moment
  * and opens another app from there. Chronotif is then the app in use when it asks, which stock
  * Android allows. The expectation, unproven on the phone that showed the bug, is that phones with
  * their own rules for apps opening others from the background allow it too.
@@ -46,7 +46,7 @@ class HopActivity : Activity() {
         /**
          * How old a hop may be when it reaches onResume, in ms, before it opens nothing: one this
          * late was held up, behind the keyguard or by a restore, and opening the app then would
-         * surprise the user. Measured hops take well under half a second (ADR 0082).
+         * surprise the user. Measured hops take well under half a second (ADR 0085).
          */
         const val MAX_AGE = 2000L
 

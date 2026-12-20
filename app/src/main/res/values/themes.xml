@@ -32,7 +32,7 @@
         <item name="android:enforceStatusBarContrast">false</item>
     </style>
 
-    <!-- The Launch hop (ADR 0082): it must count as visible to Android yet draw nothing, so it is
+    <!-- The Launch hop (ADR 0085): it must count as visible to Android yet draw nothing, so it is
          see-through rather than a no-display theme, with no window animation of its own. -->
     <style name="Theme.Chronotif.Hop" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

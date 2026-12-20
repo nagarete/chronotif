@@ -9,7 +9,7 @@ The edge handle is a small tab on the screen edge that opens Chronotif from any 
 - `handle-swipe-down` runs Swipe down's action (Panel).
 - `handle-swipe-in` runs Swipe inward's action (Search).
 - `handle-hold` runs Hold's action (Sleep: a black page that lets the screen time out).
-- `handle-home-play` runs Home and Play/pause, which don't need Superpowers. Home presses Home through Superpowers while they're on, and otherwise opens the launcher through the Launch hop, as a gesture set to an app always does (ADR 0082).
+- `handle-home-play` runs Home and Play/pause, which don't need Superpowers. Home presses Home through Superpowers while they're on, and otherwise opens the launcher through the Launch hop, as a gesture set to an app always does (ADR 0085).
 - `handle-system` runs the System actions (Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu, Split screen, Cut, Copy, Paste, Select all) with the status-bar swipe's service on, and a Handle note without it. The gesture picker shows them in their own group, *Superpowers*, dimmed while the service is off.
 - `handle-edit` runs the Edit actions (Cut, Copy, Paste, Select all) on the text field in use, through the service's input method, which is on only while a gesture is set to one (ADR 0077).
 - `handle-note` slides a Handle note out of the handle when an action can't run (ADR 0056): no Superpowers, Split screen refused, Play/pause with nothing to play, QR scanner without Lens.
