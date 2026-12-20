@@ -71,6 +71,7 @@ object Prefs {
         keepOldDefaults(old)
         keepOldGestures(old)
         keepOldOpacity(old)
+        keepOldLook(old)
         splitCountFromLook()
         countFromSwitch()
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
@@ -135,6 +136,23 @@ object Prefs {
     }
 
     private const val OPACITY_SETTLED = "defaults_handle_opacity"
+
+    /**
+     * A new install starts with the Blue accent and the Button handle (ADR 0084). An install from
+     * before keeps the wallpaper's accent and the small half circle it had, written into each it
+     * never set, so nobody's look changes on an update. Runs once.
+     */
+    private fun keepOldLook(old: Boolean) {
+        if (sp.getBoolean(LOOK_SETTLED, false)) return
+        val edit = sp.edit()
+        if (old) {
+            if (!sp.contains("appearance_accent")) edit.putString("appearance_accent", Appearance.Accent.WALLPAPER.key)
+            if (!sp.contains("handle_shape")) edit.putInt("handle_shape", SHAPE_HALF_SMALL)
+        }
+        edit.putBoolean(LOOK_SETTLED, true).apply()
+    }
+
+    private const val LOOK_SETTLED = "defaults_blue_button"
 
     /**
      * Before 0.3.5 the count was a third handle style, Subtle with count, saved as 2 in
@@ -572,7 +590,7 @@ object Prefs {
         }
 
     var accent: Appearance.Accent
-        get() = Appearance.Accent.of(sp.getString("appearance_accent", null))
+        get() = sp.getString("appearance_accent", null)?.let(Appearance.Accent::of) ?: Appearance.Accent.BLUE
         set(v) = sp.edit().putString("appearance_accent", v.key).apply()
 
     /** The colour made with the picker; kept while another Accent colour is picked. */
@@ -627,7 +645,7 @@ object Prefs {
 
     /** The edge handle's shape: one of the SHAPE_ constants. */
     var handleShape: Int
-        get() = sp.getInt("handle_shape", SHAPE_HALF_SMALL)
+        get() = sp.getInt("handle_shape", SHAPE_BUTTON)
         set(v) = sp.edit().putInt("handle_shape", v).apply()
 
     /** The edge handle's usual colour: one of the COLOUR_ constants. */

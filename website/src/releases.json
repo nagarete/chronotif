@@ -10,7 +10,8 @@
       "Settings now start with the edge handle, and the status-bar swipe lives in Superpowers.",
       "The Panel's clock settings show a live preview.",
       "A Chronotif Superpowers tile in Quick Settings turns Superpowers off for banking apps and leads back to turning them on.",
-      "Fixed the edge handle missing when you allowed Display over other apps after Notification access."
+      "Fixed the edge handle missing when you allowed Display over other apps after Notification access.",
+      "New installs start with a blue accent and the Button edge handle. Existing installs keep their look."
     ]
   },
   "stable": [
