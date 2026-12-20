@@ -3,10 +3,13 @@
 package app.chronotif
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.provider.Settings
 import app.chronotif.core.Usage
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -15,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
 import java.time.LocalDate
 import java.util.concurrent.Executor
 
@@ -150,5 +154,105 @@ class UsageDataTest {
         assertTrue(sent[1].contains("\"update_outcome_manual\":false"))
         assertTrue(sent[1].contains("\"perm_notifications\":"))
         assertTrue(sent[1].contains("\"perm_install\":"))
+    }
+
+    // --- Setup steps (ADR 0082) ---
+
+    private fun steps() = sent.count { it.contains("\"setup_step\"") }
+
+    @Test
+    fun aSetupStepIsSentAtOnceAndOnlyOnce() {
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].contains("\"step\":\"handle_shown\""))
+        assertTrue(sent[1].contains("\"secs\":"))
+        assertTrue(sent[1].contains("\"install_source\":"))
+        assertTrue(sent[1].contains("\"\$device_model\":"))
+        assertTrue(sent[1].contains("\"emulator\":false"))
+
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun everyEventSaysWhetherItIsAnEmulator() {
+        assertTrue(sent[0].contains("\"emulator\":false"))
+        UsageData.set(false)
+        assertTrue(sent.last().contains("\"usage_data_off\""))
+        assertTrue(sent.last().contains("\"emulator\":false"))
+    }
+
+    @Test
+    fun eachTutorialPartAndTheFirstPanelOpenAreSteps() {
+        UsageData.setupStep(Usage.SetupStep.TUTORIAL_DONE, mapOf("part" to "handle"), once = "tutorial_done_handle")
+        UsageData.setupStep(Usage.SetupStep.TUTORIAL_DONE, mapOf("part" to "search"), once = "tutorial_done_search")
+        UsageData.panelOpened(Usage.PanelFrom.TILE)
+        UsageData.panelOpened(Usage.PanelFrom.HANDLE)
+        assertEquals(3, steps())
+        assertTrue(sent[1].contains("\"part\":\"handle\""))
+        assertTrue(sent[2].contains("\"part\":\"search\""))
+        assertTrue(sent[3].contains("\"step\":\"first_panel_open\""))
+        assertTrue(sent[3].contains("\"from\":\"tile\""))
+    }
+
+    @Test
+    fun aFailedStepIsSentAgainBeforeTheNext() {
+        answer = 503
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        assertEquals(2, sent.size)
+
+        later()
+        answer = 200
+        UsageData.setupStep(Usage.SetupStep.FIRST_PANEL_OPEN, mapOf("from" to "tile"))
+        assertEquals(4, sent.size)
+        assertEquals(sent[1], sent[2])
+        assertTrue(sent[3].contains("\"first_panel_open\""))
+        assertFalse(sent[3].contains("\"handle_shown\""))
+        assertNull(Prefs.usageBatch)
+        assertEquals("", Prefs.usageSteps)
+    }
+
+    @Test
+    fun permissionsGrantedAreStepsAndBothAreAllSet() {
+        ShadowSettings.setCanDrawOverlays(true)
+        UsageData.setupChecked()
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].contains("\"overlay_granted\""))
+
+        Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
+            ComponentName(context, ListenerService::class.java).flattenToString())
+        UsageData.setupChecked()
+        assertEquals(3, sent.size)
+        assertTrue(sent[2].contains("\"listener_granted\""))
+        assertTrue(sent[2].contains("\"all_set\""))
+        assertFalse(sent[2].contains("\"overlay_granted\""))
+        ShadowSettings.setCanDrawOverlays(false)
+    }
+
+    @Test
+    fun backFromNotificationAccessWithoutItIsRestrictedBlocked() {
+        UsageData.listenerPageClosed()
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].contains("\"restricted_blocked\""))
+        assertTrue(sent[1].contains("\"install_source\":"))
+    }
+
+    @Test
+    fun installsFromBeforeSetupStepsSendNone() {
+        saved.edit().remove("usage_setup_since").commit()
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        UsageData.panelOpened(Usage.PanelFrom.TILE)
+        UsageData.listenerPageClosed()
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun turningOffForgetsWaitingSteps() {
+        answer = 503
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        UsageData.set(false)
+        assertNull(Prefs.usageSteps)
+        assertTrue(Prefs.usageStepsSent.isEmpty())
+        assertEquals(0L, Prefs.usageSetupSince)
     }
 }

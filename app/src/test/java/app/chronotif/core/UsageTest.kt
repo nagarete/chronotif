@@ -89,4 +89,35 @@ class UsageTest {
     fun quotesControlCharacters() {
         assertEquals("\"a\\u0001b\\\\c\\t\"", Usage.quote("a\u0001b\\c\t"))
     }
+
+    @Test
+    fun setupStepsSurviveBeingKept() {
+        val steps = listOf(
+            Usage.Step(1L, "handle_shown", mapOf("secs" to "40")),
+            Usage.Step(2L, "first_panel_open", mapOf("from" to "tile", "secs" to "95")),
+        )
+        assertEquals(steps, Usage.decodeSteps(Usage.encodeSteps(steps)))
+        assertEquals(emptyList<Usage.Step>(), Usage.decodeSteps(null))
+        assertEquals(emptyList<Usage.Step>(), Usage.decodeSteps("x\u001Fy"))
+        assertEquals(40L, Usage.stepValue("40"))
+        assertEquals("tile", Usage.stepValue("tile"))
+    }
+
+    @Test
+    fun installSourcesHaveNames() {
+        assertEquals("store", Usage.installSource(2))
+        assertEquals("downloaded_file", Usage.installSource(4))
+        assertEquals(null, Usage.installSource(null))
+    }
+
+    @Test
+    fun emulatorsAndScannersAreTold() {
+        // The emulator in the analytics today, and this project's own AVD.
+        assertTrue(Usage.emulator("google/sdk_gphone64_x86_64/emu64xa:16/BP22.250221.010/13193326:user/release-keys", "ranchu", "sdk_gphone64_x86_64", "sdk_gphone64_x86_64"))
+        assertTrue(Usage.emulator("generic/sdk/generic:11/RSR1/1:userdebug/test-keys", "goldfish", "Android SDK built for x86", "sdk"))
+        // Android-x86, which store scanners run as "Generic Android-x86_64".
+        assertTrue(Usage.emulator("Android-x86/android_x86_64/x86_64:9/PI/1:userdebug/test-keys", "android_x86_64", "Generic Android-x86_64", "android_x86_64"))
+        assertFalse(Usage.emulator("google/husky/husky:16/BP2A.250605.031/1:user/release-keys", "husky", "Pixel 8 Pro", "husky"))
+        assertFalse(Usage.emulator("Xiaomi/zircon/zircon:15/AQ3A/OS2.0:user/release-keys", "qcom", "24117RN76O", "zircon_global"))
+    }
 }

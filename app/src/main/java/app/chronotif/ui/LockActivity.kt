@@ -45,6 +45,7 @@ import app.chronotif.Tutorial
 import app.chronotif.TutorialSource
 import app.chronotif.R
 import app.chronotif.core.FingerprintSpot
+import app.chronotif.core.Usage
 import kotlin.math.abs
 
 /**
@@ -451,7 +452,7 @@ class LockActivity : Activity(), NotifList.Host {
     }
 
     override fun replyElsewhere(e: Entry, actionIndex: Int) {
-        Panel.open(this, e.key, actionIndex)
+        Panel.open(this, e.key, actionIndex, Usage.PanelFrom.LOCK)
     }
 
     /**

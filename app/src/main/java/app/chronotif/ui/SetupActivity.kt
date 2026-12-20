@@ -58,6 +58,7 @@ import app.chronotif.core.LockClock
 import app.chronotif.core.SettingMatch
 import app.chronotif.core.TimeFormat
 import app.chronotif.core.SupportAsk
+import app.chronotif.core.Usage
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -130,6 +131,8 @@ class SetupActivity : Activity() {
     private var current = Section.GENERAL
     /** Superpowers' Accessibility row sent the user to Android's settings with them off. */
     private var superpowersAsked = false
+    /** Notification access was opened from here; coming back still without it is a setup step (ADR 0082). */
+    private var listenerAsked = false
     /** The open Tab of [current], or 0 for a section without Tabs. */
     private var tab = 0
     private var imeInset = 0
@@ -159,6 +162,7 @@ class SetupActivity : Activity() {
         /** On the section list rather than a page, kept through a recreate. */
         private const val HOME = "home"
         private const val SUPERPOWERS_ASKED = "superpowers_asked"
+        private const val LISTENER_ASKED = "listener_asked"
     }
 
     private var settled = false
@@ -261,6 +265,7 @@ class SetupActivity : Activity() {
         // a rotation or a recreate for new colours stays where it was.
         home = !wide && (savedInstanceState?.getBoolean(HOME) ?: (asked == null && !missingPermission()))
         superpowersAsked = savedInstanceState?.getBoolean(SUPERPOWERS_ASKED) ?: false
+        listenerAsked = savedInstanceState?.getBoolean(LISTENER_ASKED) ?: false
         // The Actions page and the gesture and corner rows that name an action need the library,
         // read off the main thread; a page built before it's read is built again once it is.
         if (!app.chronotif.CustomActions.loaded) app.chronotif.CustomActions.load(this) {
@@ -286,6 +291,7 @@ class SetupActivity : Activity() {
         outState.putInt(SCROLL, page.scrollY)
         outState.putBoolean(HOME, home)
         outState.putBoolean(SUPERPOWERS_ASKED, superpowersAsked)
+        outState.putBoolean(LISTENER_ASKED, listenerAsked)
     }
 
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
@@ -304,6 +310,11 @@ class SetupActivity : Activity() {
         // The listener draws the handle when it connects or a handle setting changes, so overlay access granted afterwards needs this refresh.
         applyHandle()
         superpowersTurnedOn()
+        UsageData.setupChecked()
+        if (listenerAsked) {
+            listenerAsked = false
+            UsageData.listenerPageClosed()
+        }
         Updater.foreground = true
         Updater.watch(onUpdater)
         app.chronotif.Dictionary.watch(onDictionary)
@@ -1023,7 +1034,7 @@ class SetupActivity : Activity() {
         group {
             item(null, getString(R.string.tile_hint), content = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(button(getString(R.string.open_panel), filled = true) { Panel.open(context) })
+                addView(button(getString(R.string.open_panel), filled = true) { Panel.open(context, from = Usage.PanelFrom.SETTINGS) })
                 if (Build.VERSION.SDK_INT >= 33) addView(button("+ " + getString(R.string.tile_label), filled = false) {
                     getSystemService(StatusBarManager::class.java).requestAddTileService(
                         ComponentName(context, PanelTile::class.java),
@@ -1088,7 +1099,7 @@ class SetupActivity : Activity() {
             preview.layoutParams.height = dp(236)
             item(null, getString(R.string.appearance_try_desc), content = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(button(getString(R.string.open_panel), filled = false) { Panel.open(context) })
+                addView(button(getString(R.string.open_panel), filled = false) { Panel.open(context, from = Usage.PanelFrom.SETTINGS) })
             })
         }
         if (tab == R.string.appearance_style) group {
@@ -2276,6 +2287,7 @@ class SetupActivity : Activity() {
             } catch (_: RuntimeException) {
             }
         }
+        listenerAsked = !ListenerService.isEnabled(this)
         val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
             Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
             ComponentName(this, ListenerService::class.java).flattenToString(),

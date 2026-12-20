@@ -205,7 +205,7 @@ object HandleActions {
         val action = Prefs.handleAction(gesture)
         when (action) {
             HandleAction.NONE -> return
-            HandleAction.PANEL -> runCatching { Panel.open(context) }
+            HandleAction.PANEL -> runCatching { Panel.open(context, from = Usage.PanelFrom.HANDLE) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
             HandleAction.HOME -> home(context)

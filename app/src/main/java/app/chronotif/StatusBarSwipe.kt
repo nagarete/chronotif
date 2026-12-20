@@ -36,6 +36,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
+import app.chronotif.core.Usage
 import app.chronotif.ui.Panel
 import kotlin.math.abs
 
@@ -384,7 +385,7 @@ class StatusBarSwipe : AccessibilityService() {
         }
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         try {
-            Panel.open(this)
+            Panel.open(this, from = Usage.PanelFrom.STATUS_BAR)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't open the panel", e)
         }
@@ -422,7 +423,7 @@ class StatusBarSwipe : AccessibilityService() {
             if ((shadeSeen && !shadeOpen) || SystemClock.uptimeMillis() >= dismissUntil) {
                 if (!allowed()) return
                 try {
-                    Panel.open(this@StatusBarSwipe)
+                    Panel.open(this@StatusBarSwipe, from = Usage.PanelFrom.STATUS_BAR)
                 } catch (e: RuntimeException) {
                     Log.w(TAG, "Couldn't open the panel", e)
                 }
@@ -538,6 +539,7 @@ class StatusBarSwipe : AccessibilityService() {
             val vy = maxOf(tracked, sinceLast)
             if (p.release(if (cancelled) 0f else e.rawY - downY, if (cancelled) 0f else vy)) {
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                UsageData.panelOpened(Usage.PanelFrom.STATUS_BAR)
             }
             // Once the panel has settled: stepping aside lays windows out, which would stutter it.
             postDelayed(onPullEnd, SETTLE_MS)

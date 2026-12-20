@@ -125,6 +125,93 @@ object Usage {
 
     fun encodeSpeeds(speeds: List<Speed>) = speeds.joinToString(";") { it.encode() }
 
+    // --- Setup steps (ADR 0082) ---
+
+    /** How far a new install got through setup; each is sent once per install, as it happens. */
+    enum class SetupStep(val key: String) {
+        LISTENER_GRANTED("listener_granted"),
+        OVERLAY_GRANTED("overlay_granted"),
+        /** Back from Notification access on Android 13+, still without it, on an install no store made. */
+        RESTRICTED_BLOCKED("restricted_blocked"),
+        ALL_SET("all_set"),
+        HANDLE_SHOWN("handle_shown"),
+        /** Once per Tutorial part. */
+        TUTORIAL_DONE("tutorial_done"),
+        FIRST_PANEL_OPEN("first_panel_open"),
+    }
+
+    /** Where a Panel open started. */
+    enum class PanelFrom(val key: String) {
+        HANDLE("handle"),
+        TILE("tile"),
+        /** A pull or swipe down from the status bar. */
+        STATUS_BAR("status_bar"),
+        /** The Open panel button in Settings. */
+        SETTINGS("settings"),
+        /** The Open panel launcher entry. */
+        SHORTCUT("shortcut"),
+        TUTORIAL("tutorial"),
+        LOCK("lock"),
+        OTHER("other"),
+    }
+
+    /** A setup step waiting to be sent: when, which, and its few fields (`from`, `part`, `secs`, …). */
+    data class Step(val at: Long, val step: String, val props: Map<String, String>)
+
+    // Kept as "at\u001Fstep\u001Fk=v\u001Fk=v\u001E…"; no field holds either separator.
+    private const val STEP_FIELD = '\u001F'
+    private const val STEP_RECORD = '\u001E'
+
+    fun encodeSteps(steps: List<Step>): String = steps.joinToString(STEP_RECORD.toString()) { s ->
+        (listOf(s.at.toString(), s.step) + s.props.map { "${it.key}=${it.value}" }).joinToString(STEP_FIELD.toString())
+    }
+
+    fun decodeSteps(s: String?): List<Step> = s.orEmpty().split(STEP_RECORD).mapNotNull { one ->
+        val f = one.split(STEP_FIELD)
+        if (f.size < 2) return@mapNotNull null
+        val at = f[0].toLongOrNull() ?: return@mapNotNull null
+        val props = f.drop(2).mapNotNull { p ->
+            val i = p.indexOf('=')
+            if (i <= 0) null else p.substring(0, i) to p.substring(i + 1)
+        }.toMap()
+        Step(at, f[1], props)
+    }
+
+    /**
+     * The field values a step carries are sent as numbers or true/false when they are one, so
+     * PostHog can chart `secs`.
+     */
+    fun stepValue(v: String): Any = v.toLongOrNull() ?: v.toBooleanStrictOrNull() ?: v
+
+    /**
+     * Android's word for who installed the app, from `PackageInstaller.PACKAGE_SOURCE_*`
+     * (Android 13+); null before Android 13, which doesn't say.
+     */
+    fun installSource(code: Int?): String? = when (code) {
+        null -> null
+        0 -> "unspecified"
+        1 -> "other"
+        2 -> "store"
+        3 -> "local_file"
+        4 -> "downloaded_file"
+        else -> "unknown_$code"
+    }
+
+    /**
+     * Whether the phone is an emulator, from `Build` fields alone so it's safe anywhere: Google's
+     * emulators (`ranchu`, `goldfish`, `sdk_gphone…`), generic builds, and the x86 machines store
+     * scanners run (Android-x86, Genymotion's `vbox86`). No phone sold today has x86 hardware.
+     */
+    fun emulator(fingerprint: String, hardware: String, model: String, product: String): Boolean {
+        val hw = hardware.lowercase()
+        val m = model.lowercase()
+        val p = product.lowercase()
+        return hw == "ranchu" || hw == "goldfish" || hw.contains("x86") || hw.contains("vbox") ||
+            fingerprint.startsWith("generic") || fingerprint.contains("emulator") ||
+            m.contains("sdk_gphone") || m.contains("emulator") || m.contains("android sdk built for") ||
+            p.contains("sdk_gphone") || p.startsWith("sdk_") || p.contains("emulator") || p.contains("vbox86")
+    }
+
     // --- Crashes ---
 
     /** The most stack frames sent for a crash. */

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import app.chronotif.AppShortcuts
+import app.chronotif.core.Usage
 
 /**
  * The Open panel entry (ADR 0028): an exported activity with no window of its own, so gesture
@@ -36,7 +37,7 @@ class OpenPanelActivity : Activity() {
         if (!km.isKeyguardLocked) {
             // Finished first, so its (empty) window is on its way out when the panel's takes focus.
             finishQuietly()
-            Panel.toggle(app)
+            Panel.toggle(app, Usage.PanelFrom.SHORTCUT)
             return
         }
         // Asking to unlock needs a window over the lock screen; the ask waits for it to have focus.
@@ -53,7 +54,7 @@ class OpenPanelActivity : Activity() {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 finishQuietly()
-                Panel.open(applicationContext)
+                Panel.open(applicationContext, from = Usage.PanelFrom.SHORTCUT)
             }
 
             override fun onDismissCancelled() {

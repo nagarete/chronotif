@@ -11,6 +11,7 @@ import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.LockShortcut
+import app.chronotif.core.Usage
 import app.chronotif.ui.Panel
 import app.chronotif.ui.ShortcutPicker
 
@@ -266,6 +267,8 @@ object Tutorial {
             r.finished = true
             Prefs.tutorialDone = Prefs.tutorialDone + r.part.name
             UsageData.count(app.chronotif.core.Usage.Count.TUTORIAL_PART_DONE)
+            val part = r.part.name.lowercase()
+            UsageData.setupStep(Usage.SetupStep.TUTORIAL_DONE, mapOf("part" to part), once = "tutorial_done_$part")
             Prefs.tutorialPlace = null
         } else {
             r.step++
