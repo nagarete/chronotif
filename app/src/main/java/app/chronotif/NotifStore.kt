@@ -175,7 +175,7 @@ object NotifStore {
         entries.clear()
         forgetPresses()
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
-        clock.clear()
+        clock.clear(System.currentTimeMillis())
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
         Prefs.forgetOpened(entries.keys)
         Prefs.forgetPins(entries.keys)

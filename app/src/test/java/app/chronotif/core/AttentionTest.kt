@@ -128,17 +128,41 @@ class AttentionTest {
     }
 
     @Test
-    fun aChatFirstSeenArrivedWithItsLatestMessageNotWhenItWasReposted() {
-        val c = AlertClock()
-        // Yesterday's chat, reposted just now (Chronotif restarted, WhatsApp re-alerted it).
-        assertEquals(1_000, c.onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
+    fun aChatFromBeforeTheListenerConnectedArrivedWithItsLatestMessage() {
+        fun clock() = AlertClock().apply { clear(connectedAt = 50_000) }
+        // Yesterday's chat, found on connecting or reposted by its app after a reboot.
+        assertEquals(1_000, clock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
             message = MessageStamp(1_000, 1)))
-        // A message from a clock running slightly ahead still can't arrive later than its post.
-        assertEquals(90_000, AlertClock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
-            message = MessageStamp(95_000, 1)))
-        // Plain-text chats have no message time: they arrive when posted, as before.
-        assertEquals(90_000, AlertClock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
+        // A message sent since the listener connected arrives when posted.
+        assertEquals(90_000, clock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
+            message = MessageStamp(60_000, 1)))
+        // Plain-text chats have no message time: they arrive when posted.
+        assertEquals(90_000, clock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
             message = MessageStamp(0, 1)))
+    }
+
+    @Test
+    fun aChatPostedLateArrivesWhenItReachesThePhone() {
+        // Sent at 1:00, delivered at 1:30 (the phone was dozing): it arrived at 1:30, so a check at
+        // 1:10 leaves it New.
+        val t = AlertClock().apply { clear(connectedAt = 10_000) }.onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
+            message = MessageStamp(60_000, 1))
+        assertEquals(90_000, t)
+        assertTrue(Attention.isNew(N("chat", "wa", t), lastCheck = 70_000))
+    }
+
+    @Test
+    fun aChatRemovedAndPostedAgainWithNothingNewKeepsItsArrival() {
+        val c = AlertClock().apply { clear(connectedAt = 10) }
+        fun post(time: Long, message: Long) =
+            c.onPosted("chat", time, signature = 1, quiet = false, conversation = true, message = MessageStamp(message, 1))
+        assertEquals(100, post(100, 90))
+        c.onRemoved("chat")
+        // The app re-alerts the same chat: nothing arrived.
+        assertEquals(100, post(500, 90))
+        c.onRemoved("chat")
+        // A new message after it was read and cancelled arrives when posted.
+        assertEquals(900, post(900, 800))
     }
 
     @Test
@@ -300,9 +324,8 @@ class AttentionTest {
         val c = AlertClock()
         fun post(time: Long, message: MessageStamp?) =
             c.onPosted("chat", time, signature = 1, quiet = true, conversation = true, message = message)
-        // First seen: it arrived with its message.
-        assertEquals(10, post(100, MessageStamp(10, 1)))
-        assertEquals(10, post(200, MessageStamp(10, 1)))
+        assertEquals(100, post(100, MessageStamp(10, 1)))
+        assertEquals(100, post(200, MessageStamp(10, 1)))
         assertEquals(300, post(300, MessageStamp(20, 1)))
         // Trimming history or appending an outgoing reply must not move the arrival time.
         assertEquals(300, post(400, MessageStamp(10, 1)))
