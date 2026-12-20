@@ -90,6 +90,8 @@ object UsageData {
         catchCrashes()
         // Android's exit records and the settings a batch carries are binder calls: off the start path.
         worker.execute {
+            // Before the switch is looked at: an install is new on its first start, whatever the switch says.
+            markFirstOpen()
             if (!Prefs.usageData) return@execute
             if (Prefs.usageId == null) start()
             recordExits()
@@ -134,7 +136,9 @@ object UsageData {
         Prefs.usageId = UUID.randomUUID().toString()
         Prefs.usageDay = today()
         Prefs.usageOnPending = true
-        Prefs.usageSetupSince = System.currentTimeMillis()
+        // Only the first Usage data install after a fresh install sends setup steps; turning it
+        // off and on, or an install updated from before them, doesn't (ADR 0082).
+        Prefs.usageSetupSince = Prefs.takeFirstOpen()
         // Exits from before this install was counting aren't counted.
         Prefs.usageExitsSeen = System.currentTimeMillis()
     }
@@ -206,6 +210,17 @@ object UsageData {
             if (source == PackageInstaller.PACKAGE_SOURCE_STORE) return@execute
             if (queueStep(Usage.SetupStep.RESTRICTED_BLOCKED)) sendDue()
         }
+    }
+
+    /**
+     * Saves when Chronotif was first opened, once. A first start that isn't a fresh install (an
+     * update from a version before this one, which never saved it) is saved as not new.
+     */
+    private fun markFirstOpen() {
+        if (Prefs.firstOpen != 0L) return
+        val info = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
+        val fresh = info != null && info.firstInstallTime == info.lastUpdateTime
+        Prefs.firstOpen = if (fresh) System.currentTimeMillis() else -1L
     }
 
     // On the worker. True if anything new was queued.
@@ -444,7 +459,7 @@ object UsageData {
         val info = runCatching { app.packageManager.getInstallSourceInfo(app.packageName) }.getOrNull()
         return mapOf(
             "install_source" to Usage.installSource(if (Build.VERSION.SDK_INT >= 33) info?.packageSource else null),
-            "installer" to info?.installingPackageName,
+            "installer" to Usage.installer(info?.installingPackageName),
         )
     }
 

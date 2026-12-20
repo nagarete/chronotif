@@ -1149,9 +1149,25 @@ object Prefs {
         set(v) = sp.edit().putBoolean("usage_on_pending", v).apply()
 
     /**
-     * When this install of Usage data started (its first open), so setup steps can say how long
-     * in they came (ADR 0082). 0 for an install that started before setup steps were sent: it
-     * sends none, since it may have finished setup long ago.
+     * When Chronotif was first opened after a fresh install, until the first Usage data install
+     * takes it (ADR 0082). 0 before the first start has looked; -1 once taken, or when the first
+     * start was an update from a version that didn't save it. Kept when Usage data is turned off.
+     */
+    var firstOpen: Long
+        get() = sp.getLong("first_open", 0L)
+        set(v) = sp.edit().putLong("first_open", v).apply()
+
+    /** [firstOpen] for the Usage data install starting now, or 0; later installs get 0. */
+    fun takeFirstOpen(): Long {
+        val at = firstOpen.takeIf { it > 0 } ?: 0L
+        firstOpen = -1L
+        return at
+    }
+
+    /**
+     * When Chronotif was first opened, for this Usage data install, so setup steps can say how
+     * long in they came (ADR 0082). 0 for an install that doesn't send setup steps: one turned
+     * back on, or one that started before setup steps were sent.
      */
     var usageSetupSince: Long
         get() = sp.getLong("usage_setup_since", 0L)

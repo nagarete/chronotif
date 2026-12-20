@@ -247,6 +247,27 @@ class UsageDataTest {
     }
 
     @Test
+    fun turningUsageDataOffAndOnSendsNoSetupSteps() {
+        UsageData.set(false)
+        UsageData.set(true)
+        val before = sent.size
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        assertEquals(before, sent.size)
+        assertEquals(0L, Prefs.usageSetupSince)
+    }
+
+    @Test
+    fun anUpdateFromBeforeSetupStepsSendsNone() {
+        // A first start of this version that wasn't a fresh install.
+        saved.edit().clear().putLong("first_open", -1L).commit()
+        sent.clear()
+        UsageData.init(context)
+        assertTrue(sent.single().contains("\"usage_data_on\""))
+        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
     fun turningOffForgetsWaitingSteps() {
         answer = 503
         UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)

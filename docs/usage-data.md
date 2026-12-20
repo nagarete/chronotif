@@ -87,7 +87,7 @@ The Tutorial and its sample cards aren't counted.
 
 ### `setup_step`
 
-Sent as each setup step happens, rather than with the next `daily`, once per install. It carries the same phone details as `daily`, without the settings or counts. Installs that started before 0.4.2 don't send it. The decision is in [ADR 0082](adr/0082-usage-data-records-setup-steps.md).
+Sent as each setup step happens, rather than with the next `daily`, once per install. It carries the same phone details as `daily`, without the settings or counts. Only a fresh install sends it: not one updated from before 0.4.2, and not after Usage data is turned off and on again. The decision is in [ADR 0082](adr/0082-usage-data-records-setup-steps.md).
 
 | Field | Example | Meaning |
 |---|---|---|
@@ -95,8 +95,8 @@ Sent as each setup step happens, rather than with the next `daily`, once per ins
 | `secs` | `95` | Seconds since Chronotif was first opened |
 | `part` | `handle` | For `tutorial_done`: which part (`notifications`, `handle`, `search`, `actions` or `lock_screen`) |
 | `from` | `tile` | For `first_panel_open`: where it was opened from: `handle`, `tile`, `status_bar`, `settings` (the Open panel button), `shortcut` (the Open panel launcher entry), `tutorial`, `lock` or `other` |
-| `install_source` | `downloaded_file` | How Android says Chronotif was installed (Android 13+): `store`, `local_file`, `downloaded_file`, `other` or `unspecified`; `null` before Android 13 |
-| `installer` | `com.android.vending` | The package name of the app that installed Chronotif, if any. Never which other apps are installed |
+| `install_source` | `downloaded_file` | How Android says Chronotif was installed (Android 13+): `store`, `local_file`, `downloaded_file`, `other` or `unspecified`, or `unknown_` and Android's number for a source added after these; `null` before Android 13 |
+| `installer` | `play` | What installed Chronotif, named only for a store or Android's own installer: `play` (Google Play), `package_installer` (Android's installer, for an APK opened from a browser or a file), `fdroid`, `droidify` or `obtainium`. Any other app is `other`, so it never says which other apps are installed; `null` when nothing did (adb) |
 
 ### `panel_speed`
 

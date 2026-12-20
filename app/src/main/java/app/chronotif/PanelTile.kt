@@ -51,6 +51,7 @@ class PanelTile : TileService() {
             return
         }
         Log.i("PanelTile", "Opening the panel activity (swipe service ${if (swipe == null) "unavailable" else "couldn't close the shade"})")
+        UsageData.panelOpened(Usage.PanelFrom.TILE)
         openActivity(Intent(this, PanelActivity::class.java))
     }
 

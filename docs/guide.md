@@ -73,8 +73,8 @@ permission only when you tap a call button.
    downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub Releases and looks
    words up on the phone.
 4. **Usage data**, on unless you turn it off under *Settings → Privacy and about*: counts of what
-   you use, Panel speeds, your settings, the phone's model, Android version and country, and crash
-   reports, sent to PostHog's servers in the EU with a random install ID. Never your notifications
+   you use, how far setup got and how Chronotif was installed, Panel speeds, your settings, the
+   phone's model, Android version and country, and crash reports, sent to PostHog's servers in the EU with a random install ID. Never your notifications
    or which apps sent them, your contacts, calendar or Search, your phone's identifiers or your IP
    address. Turning it off sends one last note that it was turned off, deletes the install ID and
    sends nothing more. [What Chronotif sends](usage-data.md) lists every field, and ADR 0016

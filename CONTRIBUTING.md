@@ -25,8 +25,8 @@ translations and accessibility improvements are always welcome.
   (ADR 0052); and
   Search's dictionary for Definitions (`Dictionary.kt`, ADR 0026), off until turned on, which
   downloads one file from this repo's GitHub Releases, checked against a hash fixed in the app.
-  The fourth is Usage data (`UsageData.kt`, ADR 0016): anonymous counts, Panel speeds, settings and
-  crash reports sent to PostHog, on unless turned off. A new Usage data field is added to
+  The fourth is Usage data (`UsageData.kt`, ADR 0016): anonymous counts, setup progress, Panel speeds,
+  settings and crash reports sent to PostHog, on unless turned off. A new Usage data field is added to
   `docs/usage-data.md` in the same commit, and must not reveal a notification's content or which
   app sent it. The fifth is Feedback (`Feedback.kt`): a message the user writes under
   *Settings → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately

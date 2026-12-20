@@ -104,6 +104,17 @@ class UsageTest {
     }
 
     @Test
+    fun onlyStoresAndAndroidsInstallerAreNamed() {
+        assertEquals("play", Usage.installer("com.android.vending"))
+        assertEquals("package_installer", Usage.installer("com.google.android.packageinstaller"))
+        assertEquals("fdroid", Usage.installer("org.fdroid.fdroid"))
+        assertEquals("obtainium", Usage.installer("dev.imranr.obtainium"))
+        // A messenger or file manager would say which other app is installed.
+        assertEquals("other", Usage.installer("org.telegram.messenger"))
+        assertEquals(null, Usage.installer(null))
+    }
+
+    @Test
     fun installSourcesHaveNames() {
         assertEquals("store", Usage.installSource(2))
         assertEquals("downloaded_file", Usage.installSource(4))
@@ -119,5 +130,7 @@ class UsageTest {
         assertTrue(Usage.emulator("Android-x86/android_x86_64/x86_64:9/PI/1:userdebug/test-keys", "android_x86_64", "Generic Android-x86_64", "android_x86_64"))
         assertFalse(Usage.emulator("google/husky/husky:16/BP2A.250605.031/1:user/release-keys", "husky", "Pixel 8 Pro", "husky"))
         assertFalse(Usage.emulator("Xiaomi/zircon/zircon:15/AQ3A/OS2.0:user/release-keys", "qcom", "24117RN76O", "zircon_global"))
+        // A GSI on a real phone has a "generic" fingerprint and product.
+        assertFalse(Usage.emulator("generic/gsi_arm64/generic_arm64:14/AP2A.240805.005/12025142:user/release-keys", "mt6789", "moto g54 5G", "gsi_arm64"))
     }
 }

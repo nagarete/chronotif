@@ -198,18 +198,34 @@ object Usage {
     }
 
     /**
+     * The installing app, named only when it's a store or Android's own installer. Any other
+     * installer (a messenger, a file manager) would say which other app is on the phone, so it's
+     * `other`; null when nothing installed it (adb).
+     */
+    fun installer(pkg: String?): String? = when (pkg) {
+        null -> null
+        "com.android.vending" -> "play"
+        "com.google.android.packageinstaller", "com.android.packageinstaller" -> "package_installer"
+        "org.fdroid.fdroid", "org.fdroid.basic" -> "fdroid"
+        "com.looker.droidify" -> "droidify"
+        "dev.imranr.obtainium", "dev.imranr.obtainium.fdroid" -> "obtainium"
+        else -> "other"
+    }
+
+    /**
      * Whether the phone is an emulator, from `Build` fields alone so it's safe anywhere: Google's
-     * emulators (`ranchu`, `goldfish`, `sdk_gphone…`), generic builds, and the x86 machines store
-     * scanners run (Android-x86, Genymotion's `vbox86`). No phone sold today has x86 hardware.
+     * emulators (`ranchu`, `goldfish`, `sdk_gphone…`), and the x86 machines store scanners run
+     * (Android-x86, Genymotion's `vbox86`). No phone sold today has x86 hardware. A "generic"
+     * fingerprint alone isn't enough: GSIs and some custom ROMs on real phones have one.
      */
     fun emulator(fingerprint: String, hardware: String, model: String, product: String): Boolean {
         val hw = hardware.lowercase()
         val m = model.lowercase()
         val p = product.lowercase()
         return hw == "ranchu" || hw == "goldfish" || hw.contains("x86") || hw.contains("vbox") ||
-            fingerprint.startsWith("generic") || fingerprint.contains("emulator") ||
+            fingerprint.contains("emulator") ||
             m.contains("sdk_gphone") || m.contains("emulator") || m.contains("android sdk built for") ||
-            p.contains("sdk_gphone") || p.startsWith("sdk_") || p.contains("emulator") || p.contains("vbox86")
+            p.contains("sdk_gphone") || p.contains("emulator") || p.contains("vbox86")
     }
 
     // --- Crashes ---
