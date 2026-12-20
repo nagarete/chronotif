@@ -95,6 +95,11 @@ as a second input method beside your keyboard, so it can edit the text field you
 service subscribes to no accessibility events and can't retrieve other apps' screen content;
 notification content comes separately through notification access.
 
+Some banking apps refuse to run while any accessibility service is on. Add the **Chronotif
+Superpowers** Quick Settings tile (Settings → Superpowers offers it) to switch the service off
+before opening one; tap it again to get to Android's page to turn it back on. An app can turn its
+own service off but not on.
+
 ## Install
 
 1. Download `chronotif-vX.Y.Z.apk` from

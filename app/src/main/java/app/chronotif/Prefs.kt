@@ -804,6 +804,11 @@ object Prefs {
         get() = sp.getBoolean("qr_tile_added", false)
         set(v) = sp.edit().putBoolean("qr_tile_added", v).apply()
 
+    /** Whether the Chronotif Superpowers tile is in Quick Settings, as far as Android has told the tile. */
+    var superpowersTileAdded: Boolean
+        get() = sp.getBoolean("superpowers_tile_added", false)
+        set(v) = sp.edit().putBoolean("superpowers_tile_added", v).apply()
+
     /** Where the person's touch put their under-display fingerprint sensor's top edge, as a
      *  fraction of the screen's height; 0 when it hasn't been fitted (see FingerprintSpot). */
     var fingerprintTop: Float

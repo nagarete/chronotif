@@ -1401,13 +1401,34 @@ class SetupActivity : Activity() {
                 granted = { StatusBarSwipe.isEnabled(this) },
                 broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
                 superpowersAsked = !StatusBarSwipe.isEnabled(this)
-                open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                open(app.chronotif.SuperpowersTile.page(this))
             }
             // The feature is optional, so the restricted-settings hint waits until someone tries it.
             val restricted = item(null, getString(R.string.perm_restricted_hint))
             refreshers += {
                 restricted.visibility =
                     if (Build.VERSION.SDK_INT >= 33 && superpowersAsked && !StatusBarSwipe.isEnabled(this)) View.VISIBLE else View.GONE
+            }
+            // Some banking apps refuse to run beside any accessibility service, so the tile is
+            // offered to switch Superpowers off and back on without coming here (ADR 0079).
+            if (Build.VERSION.SDK_INT >= 33 && !Prefs.superpowersTileAdded) {
+                item(null, getString(R.string.superpowers_tile_hint), content = LinearLayout(this).apply {
+                    addView(button("+ " + getString(R.string.superpowers_service_label), filled = false) {
+                        getSystemService(StatusBarManager::class.java).requestAddTileService(
+                            ComponentName(context, app.chronotif.SuperpowersTile::class.java),
+                            getString(R.string.superpowers_service_label),
+                            Icon.createWithResource(context, R.drawable.ic_superpowers),
+                            mainExecutor,
+                        ) { result ->
+                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
+                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                Prefs.superpowersTileAdded = true
+                            }
+                            body.post { if (current == Section.SUPERPOWERS) reshow() }
+                        }
+                    })
+                })
             }
         }
         group(R.string.superpowers_unlocks) {

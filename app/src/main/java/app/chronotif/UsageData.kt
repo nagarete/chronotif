@@ -414,6 +414,7 @@ object UsageData {
         // How many Custom actions there are, never what they do.
         "set_custom_actions" to CustomActions.count(app),
         "set_qr_tile" to Prefs.qrTileAdded,
+        "set_superpowers_tile" to Prefs.superpowersTileAdded,
         "has_google_lens" to GoogleLens.installed(app),
         "set_card_size" to Prefs.cardSize,
         "set_header_clock" to Prefs.headerClock,

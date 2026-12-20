@@ -259,6 +259,22 @@
             </intent-filter>
         </service>
 
+        <!-- The Chronotif Superpowers tile: turns the accessibility service off, or opens its page to turn it on (ADR 0079). -->
+        <service
+            android:name=".SuperpowersTile"
+            android:exported="true"
+            android:icon="@drawable/ic_superpowers"
+            android:label="@string/superpowers_service_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <!-- An on/off tile: shown and read out as a switch, without the chevron of a tile that opens a page. -->
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <receiver
             android:name=".SearchWidget"
             android:exported="true"
