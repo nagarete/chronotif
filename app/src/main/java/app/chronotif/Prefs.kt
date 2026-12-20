@@ -1055,6 +1055,14 @@ object Prefs {
         get() = sp.getBoolean("first_run_done", false)
         set(v) = sp.edit().putBoolean("first_run_done", v).apply()
 
+    /**
+     * See it's Set it up was tapped: back on Welcome, First run moves on to the first permission.
+     * Saved, so it survives Android stopping Chronotif while the See it Panel is open; read once.
+     */
+    var firstRunSetUpAsked: Boolean
+        get() = sp.getBoolean("first_run_set_up_asked", false)
+        set(v) = sp.edit().putBoolean("first_run_set_up_asked", v).apply()
+
     /** First run has begun, so it carries on even once Notification access is allowed. */
     var firstRunStarted: Boolean
         get() = sp.getBoolean("first_run_started", false)

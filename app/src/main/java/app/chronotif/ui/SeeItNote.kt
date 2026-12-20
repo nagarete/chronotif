@@ -40,7 +40,7 @@ class SeeItNote(context: Context, private val onDone: () -> Unit) : LinearLayout
                 setTextColor(c.onPrimary)
                 background = Ui.pressable(c.primary, dp(22).toFloat(), 0x33FFFFFF)
                 setOnClickListener {
-                    app.chronotif.FirstRun.setUpFromSeeIt = true
+                    app.chronotif.Prefs.firstRunSetUpAsked = true
                     onDone()
                 }
             }, LayoutParams(-2, -2))

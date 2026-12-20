@@ -14,9 +14,6 @@ object FirstRun {
 
     enum class Page { WELCOME, LISTENER, OVERLAY, XIAOMI, DONE }
 
-    /** See it's Set it up was tapped: back on Welcome, First run moves on to the first permission. */
-    @Volatile var setUpFromSeeIt = false
-
     /** Whether opening Chronotif should land on First run instead of Settings. */
     fun due(context: Context) =
         !Prefs.firstRunDone && (Prefs.firstRunStarted || !ListenerService.isEnabled(context))

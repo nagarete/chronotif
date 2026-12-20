@@ -52,6 +52,8 @@ class FirstRunActivity : Activity() {
     private lateinit var skip: TextView
     private lateinit var scroll: ScrollView
     private val pages by lazy { FirstRun.pages() }
+    /** Read once: it asks the package manager, and how the app was installed can't change while this runs. */
+    private val restricted by lazy { FirstRun.restricted(this) }
     private var page = Page.WELCOME
     private val replay by lazy { intent.getBooleanExtra(EXTRA_REPLAY, false) }
 
@@ -125,8 +127,9 @@ class FirstRunActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Back from Android's settings with the permission asked for, or from See it's Set it up: move on.
-        if (FirstRun.setUpFromSeeIt && page == Page.WELCOME) {
-            FirstRun.setUpFromSeeIt = false
+        val setUp = Prefs.firstRunSetUpAsked
+        Prefs.firstRunSetUpAsked = false
+        if (setUp && page == Page.WELCOME) {
             next()
         } else if (asked == page && granted(page)) {
             asked = null
@@ -183,7 +186,7 @@ class FirstRunActivity : Activity() {
             scroll.scrollTo(0, 0)
             when (p) {
                 Page.WELCOME -> FirstRun.reached(this, "welcome")
-                Page.LISTENER -> if (FirstRun.restricted(this) && !granted(p)) FirstRun.reached(this, "restricted_guide_shown")
+                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(this, "restricted_guide_shown")
                 Page.XIAOMI -> FirstRun.reached(this, "xiaomi")
                 Page.DONE -> FirstRun.reached(this, "done")
                 else -> {}
@@ -212,7 +215,7 @@ class FirstRunActivity : Activity() {
             buttons(null, getString(R.string.first_run_next) to ::next)
             return
         }
-        if (FirstRun.restricted(this)) {
+        if (restricted) {
             body(getString(R.string.first_run_restricted_intro), top = 24)
             numbered(1, getString(R.string.first_run_restricted_1))
             numbered(2, getString(if (FirstRun.isXiaomi()) R.string.first_run_restricted_2_xiaomi else R.string.first_run_restricted_2))

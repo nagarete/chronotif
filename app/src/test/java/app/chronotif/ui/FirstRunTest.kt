@@ -77,6 +77,27 @@ class FirstRunTest {
         assertTrue(panel.getBooleanExtra(PanelActivity.EXTRA_SEE_IT, false))
     }
 
+    @Test fun `See it's Set it up moves Welcome on to Notification access, once`() {
+        val controller = Robolectric.buildActivity(FirstRunActivity::class.java).setup()
+        val root = controller.get().window.decorView
+        // As SeeItNote saves it, so it outlives the process.
+        Prefs.firstRunSetUpAsked = true
+        controller.pause().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(texts(root).contains(context.getString(R.string.first_run_listener_title)))
+        assertFalse(Prefs.firstRunSetUpAsked)
+    }
+
+    @Test fun `a Set it up read on another page is dropped`() {
+        val controller = Robolectric.buildActivity(FirstRunActivity::class.java).setup()
+        val root = controller.get().window.decorView
+        press(root, context.getString(R.string.first_run_set_up))
+        Prefs.firstRunSetUpAsked = true
+        controller.pause().resume()
+        assertFalse(Prefs.firstRunSetUpAsked)
+        assertTrue(texts(root).contains(context.getString(R.string.first_run_listener_title)))
+    }
+
     @Test fun `the pages go Welcome, Notification access, Display over other apps, done`() {
         val first = Robolectric.buildActivity(FirstRunActivity::class.java).setup().get()
         val root = first.window.decorView
