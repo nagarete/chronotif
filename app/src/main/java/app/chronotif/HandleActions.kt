@@ -133,53 +133,60 @@ object HandleActions {
      * doesn't tell an app that it blocked one of its starts, so if the hop itself hasn't answered
      * within [HOP_WAIT], Android blocked or held up the hop, and a Handle note says the phone
      * didn't let Chronotif open it (ADR 0056). Whether Android then opened the target is something
-     * it doesn't say either; the hop reports only that it asked. A hop that was held up past
-     * [HopActivity.MAX_AGE] opens nothing, so the note is never followed by the app opening.
+     * it doesn't say either; the hop reports only that it asked. A hop held up past
+     * [HopActivity.MAX_AGE] opens nothing, and one in time says so before it asks, so the note
+     * never comes before the app opens.
      */
     private fun hop(context: Context, note: Note, action: HandleAction, app: Launchable?) {
         settleHop()
-        val press = hopPress
-        val refused = { say(context, note, action, R.string.handle_open_refused) }
-        hopSilent = Runnable {
-            if (press != hopPress) return@Runnable
-            settleHop()
-            refused()
-        }
-        val started = runCatching {
-            HopActivity.open(context, app?.component, app?.user) { result ->
-                // A later gesture, the timer or the handle hiding already settled this hop.
-                if (press != hopPress) return@open
-                settleHop()
-                when (result) {
-                    HopActivity.OPENED -> Unit
-                    HopActivity.GONE -> say(context, note, action, R.string.handle_app_gone)
-                    else -> refused()
-                }
-            }
-        }.isSuccess
+        val press = ++hopPress
+        hopWait = HopWait(press, context, note, action)
+        // The reply holds only the press: Android keeps it until the hop runs, which for a hop
+        // queued behind the keyguard can be hours later.
+        val started = runCatching { HopActivity.open(context, app?.component, app?.user) { answer(press, it) } }.isSuccess
         if (started) {
             main.postDelayed(hopSilent, HOP_WAIT)
         } else {
             settleHop()
-            refused()
+            say(context, note, action, R.string.handle_open_refused)
         }
     }
 
-    /** Ends the latest hop's wait: no answer or silence from it is heard after this. */
-    private fun settleHop() {
+    /** What the hop of gesture [press] said; a gesture already settled hears nothing more. */
+    private fun answer(press: Int, result: Int) {
+        val wait = hopWait?.takeIf { it.press == press } ?: return
         main.removeCallbacks(hopSilent)
-        hopPress++
-        hopSilent = Runnable {}
+        // Launching: the hop is about to ask, so only a failure it reports next can still say so.
+        if (result == HopActivity.LAUNCHING) return
+        hopWait = null
+        when (result) {
+            HopActivity.OPENED -> Unit
+            HopActivity.GONE -> say(wait.context, wait.note, wait.action, R.string.handle_app_gone)
+            else -> say(wait.context, wait.note, wait.action, R.string.handle_open_refused)
+        }
     }
 
-    /** Counts hops and what settles them, so each hop's answer or silence is heard at most once. */
+    /** Ends the latest hop's wait: nothing it says or doesn't say is heard after this. */
+    private fun settleHop() {
+        main.removeCallbacks(hopSilent)
+        hopWait = null
+    }
+
+    /** The hop the handle is waiting to hear from, and where its note would show. */
+    private class HopWait(val press: Int, val context: Context, val note: Note, val action: HandleAction)
+
+    private var hopWait: HopWait? = null
     private var hopPress = 0
-    private var hopSilent = Runnable {}
+    private val hopSilent = Runnable {
+        val wait = hopWait ?: return@Runnable
+        hopWait = null
+        say(wait.context, wait.note, wait.action, R.string.handle_open_refused)
+    }
 
     /**
      * How long the Launch hop gets to answer, in ms: half a second past [HopActivity.MAX_AGE],
      * after which the hop opens nothing. Both run on the main thread, so a hop young enough to
-     * open the app posts its answer before this runs out.
+     * open the app posts its Launching answer before this runs out.
      */
     private const val HOP_WAIT = HopActivity.MAX_AGE + 500L
 

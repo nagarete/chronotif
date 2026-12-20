@@ -151,14 +151,15 @@
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
 
-        <!-- The Launch hop (ADR 0082): see-through and never in Recents; it removes its own task once it has opened the app. -->
+        <!-- The Launch hop (ADR 0082): see-through and never in Recents; it removes its own task as soon as it has run. It
+             handles every config change itself, since a hop recreated by one would come back restored and open nothing. -->
         <activity
             android:name=".ui.HopActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity="${applicationId}.hop"
             android:theme="@style/Theme.Chronotif.Hop"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
 
         <activity
             android:name=".ui.SleepActivity"

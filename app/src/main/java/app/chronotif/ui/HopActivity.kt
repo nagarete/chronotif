@@ -40,12 +40,13 @@ class HopActivity : Activity() {
         /** The hop ran, but Android refused to open the home screen or the app. */
         const val REFUSED = 2
 
+        /** The hop is in time and about to ask; [OPENED], [GONE] or [REFUSED] follows. */
+        const val LAUNCHING = 3
+
         /**
-         * How old a hop may be when it reaches onResume, in ms, before it gives up without opening
-         * anything. On the emulator a hop took 8 to 61 ms at rest, and at most 323 ms while another
-         * app cold-started with the CPU busy (35 runs). One older than this was held up, behind
-         * the keyguard after a Lock gesture or by a restore after Chronotif's process died, and
-         * opening the app then would surprise the user.
+         * How old a hop may be when it reaches onResume, in ms, before it opens nothing: one this
+         * late was held up, behind the keyguard or by a restore, and opening the app then would
+         * surprise the user. Measured hops take well under half a second (ADR 0082).
          */
         const val MAX_AGE = 2000L
 
@@ -56,8 +57,8 @@ class HopActivity : Activity() {
 
         /**
          * Starts the hop to open the home screen, or [component] as [user]'s launcher would.
-         * [reply] hears [OPENED], [GONE] or [REFUSED]. It hears nothing if Android didn't start
-         * the hop, or started it more than [MAX_AGE] after this call.
+         * [reply] hears [LAUNCHING], then [OPENED], [GONE] or [REFUSED]. It hears nothing if
+         * Android didn't start the hop, or started it more than [MAX_AGE] after this call.
          */
         fun open(context: Context, component: ComponentName?, user: UserHandle?, reply: (Int) -> Unit) {
             val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
@@ -97,7 +98,11 @@ class HopActivity : Activity() {
         if (restored || age !in 0..MAX_AGE) {
             Log.i("Chronotif", "Launch hop $age ms old; opening nothing")
         } else {
-            intent.getParcelableExtra<ResultReceiver>(EXTRA_REPLY)?.send(launch(), null)
+            // Launching goes out before the start, which is a binder call that a busy system can
+            // hold for a while, so the handle's timer never runs out on a hop that is in time.
+            val reply = intent.getParcelableExtra<ResultReceiver>(EXTRA_REPLY)
+            reply?.send(LAUNCHING, null)
+            reply?.send(launch(), null)
         }
         finishAndRemoveTask()
         overridePendingTransition(0, 0)
@@ -116,8 +121,7 @@ class HopActivity : Activity() {
         val component = intent.getParcelableExtra<ComponentName>(EXTRA_COMPONENT) ?: return REFUSED
         val user = intent.getParcelableExtra<UserHandle>(EXTRA_USER) ?: return REFUSED
         // LauncherApps answers an activity that's gone, or no longer a launcher entry, with a
-        // SecurityException, which the handle has always read as the app being gone. Not found
-        // reads the same; anything else is a refusal.
+        // SecurityException; not found means the same, and anything else is a refusal.
         return try {
             startApp(this, component, user)
             OPENED

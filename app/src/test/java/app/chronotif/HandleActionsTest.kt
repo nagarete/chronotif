@@ -270,6 +270,84 @@ class HandleActionsTest {
         assertEquals("No second note", 1, notes.size)
     }
 
+    /** A reply that records what a hop says. */
+    private fun recorder(heard: MutableList<Int>) = object : android.os.ResultReceiver(null) {
+        override fun onReceiveResult(resultCode: Int, resultData: android.os.Bundle?) {
+            heard += resultCode
+        }
+    }
+
+    @Test
+    fun aHeldUpHopSaysNothing() {
+        val heard = ArrayList<Int>()
+        val late = HopActivity.intent(context, clock, Process.myUserHandle(), recorder(heard), SystemClock.elapsedRealtime() - HopActivity.MAX_AGE - 1)
+        runHop(late)
+        idle(0)
+        assertTrue(heard.isEmpty())
+    }
+
+    @Test
+    fun aHopFromBeforeARestartOpensNothing() {
+        val asked = ArrayList<ComponentName>()
+        val heard = ArrayList<Int>()
+        HopActivity.startApp = { _, component, _ -> asked += component }
+        runHop(HopActivity.intent(context, clock, Process.myUserHandle(), recorder(heard), SystemClock.elapsedRealtime() + 60_000))
+        idle(0)
+        assertTrue(asked.isEmpty())
+        assertTrue(heard.isEmpty())
+    }
+
+    @Test
+    fun aRestoredHopOpensNothing() {
+        val asked = ArrayList<ComponentName>()
+        val heard = ArrayList<Int>()
+        HopActivity.startApp = { _, component, _ -> asked += component }
+        val intent = HopActivity.intent(context, clock, Process.myUserHandle(), recorder(heard), SystemClock.elapsedRealtime())
+        val hop = Robolectric.buildActivity(HopActivity::class.java, intent).setup(android.os.Bundle()).get()
+        idle(0)
+        assertTrue(asked.isEmpty())
+        assertTrue(heard.isEmpty())
+        assertTrue(hop.isFinishing)
+    }
+
+    @Test
+    fun aHopInTimeSaysLaunchingBeforeItAsks() {
+        val heard = ArrayList<Int>()
+        HopActivity.startApp = { _, _, _ -> heard += -1 }
+        runHop(HopActivity.intent(context, clock, Process.myUserHandle(), recorder(heard), SystemClock.elapsedRealtime()))
+        idle(0)
+        assertEquals(listOf(HopActivity.LAUNCHING, -1, HopActivity.OPENED), heard)
+    }
+
+    @Test
+    fun aSlowStartDoesNotLetTheTimerSpeakFirst() {
+        runClock()
+        val hop = shadowOf(context).nextStartedActivity
+        idle(HopActivity.MAX_AGE - 100)
+        // The start holds the main thread past the timer, as a busy system can, then fails.
+        HopActivity.startApp = { _, _, _ ->
+            idle(1000)
+            assertTrue("No note from the timer while the hop asks", notes.isEmpty())
+            throw IllegalStateException("blocked")
+        }
+        runHop(hop)
+        idle(0)
+        assertEquals("The failure still says so, once", listOf("The phone didn't let Chronotif open that"), notes)
+        idle(5000)
+        assertEquals(1, notes.size)
+    }
+
+    @Test
+    fun aSlowStartThatOpensSaysNothing() {
+        runClock()
+        val hop = shadowOf(context).nextStartedActivity
+        idle(HopActivity.MAX_AGE - 100)
+        HopActivity.startApp = { _, _, _ -> idle(1000) }
+        runHop(hop)
+        idle(5000)
+        assertTrue(notes.isEmpty())
+    }
+
     @Test
     fun theHandleHidingEndsTheWait() {
         run(HandleAction.HOME)
