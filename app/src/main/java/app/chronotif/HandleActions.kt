@@ -5,7 +5,6 @@ package app.chronotif
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -17,6 +16,7 @@ import android.view.KeyEvent
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
+import app.chronotif.ui.HopActivity
 import app.chronotif.ui.Panel
 import app.chronotif.ui.SearchActivity
 import app.chronotif.ui.ShortcutPicker
@@ -118,11 +118,77 @@ object HandleActions {
         }
     }
 
-    private fun home(context: Context) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /**
+     * With Superpowers on, Home is the service's global action, as Lock screen is: the system
+     * presses Home itself, so no app of Chronotif's has to start the launcher (ADR 0085).
+     * Otherwise, or if the service refuses, the Launch hop opens the launcher.
+     */
+    private fun home(context: Context, note: Note) {
+        if (StatusBarSwipe.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) == true) return
+        hop(context, note, HandleAction.HOME, null)
+    }
+
+    /**
+     * Opens the home screen ([app] null) or [app] through the Launch hop (ADR 0085). Android
+     * doesn't tell an app that it blocked one of its starts, so if the hop itself hasn't answered
+     * within [HOP_WAIT], Android blocked or held up the hop, and a Handle note says the phone
+     * didn't let Chronotif open it (ADR 0056). Whether Android then opened the target is something
+     * it doesn't say either; the hop reports only that it asked. A hop held up past
+     * [HopActivity.MAX_AGE] opens nothing, and one in time says so before it asks, so the note
+     * never comes before the app opens.
+     */
+    private fun hop(context: Context, note: Note, action: HandleAction, app: Launchable?) {
+        settleHop()
+        val press = ++hopPress
+        hopWait = HopWait(press, context, note, action)
+        // The reply holds only the press: Android keeps it until the hop runs, which for a hop
+        // queued behind the keyguard can be hours later.
+        val started = runCatching { HopActivity.open(context, app?.component, app?.user) { answer(press, it) } }.isSuccess
+        if (started) {
+            main.postDelayed(hopSilent, HOP_WAIT)
+        } else {
+            settleHop()
+            say(context, note, action, R.string.handle_open_refused)
         }
     }
+
+    /** What the hop of gesture [press] said; a gesture already settled hears nothing more. */
+    private fun answer(press: Int, result: Int) {
+        val wait = hopWait?.takeIf { it.press == press } ?: return
+        main.removeCallbacks(hopSilent)
+        // Launching: the hop is about to ask, so only a failure it reports next can still say so.
+        if (result == HopActivity.LAUNCHING) return
+        hopWait = null
+        when (result) {
+            HopActivity.OPENED -> Unit
+            HopActivity.GONE -> say(wait.context, wait.note, wait.action, R.string.handle_app_gone)
+            else -> say(wait.context, wait.note, wait.action, R.string.handle_open_refused)
+        }
+    }
+
+    /** Ends the latest hop's wait: nothing it says or doesn't say is heard after this. */
+    private fun settleHop() {
+        main.removeCallbacks(hopSilent)
+        hopWait = null
+    }
+
+    /** The hop the handle is waiting to hear from, and where its note would show. */
+    private class HopWait(val press: Int, val context: Context, val note: Note, val action: HandleAction)
+
+    private var hopWait: HopWait? = null
+    private var hopPress = 0
+    private val hopSilent = Runnable {
+        val wait = hopWait ?: return@Runnable
+        hopWait = null
+        say(wait.context, wait.note, wait.action, R.string.handle_open_refused)
+    }
+
+    /**
+     * How long the Launch hop gets to answer, in ms: half a second past [HopActivity.MAX_AGE],
+     * after which the hop opens nothing. Both run on the main thread, so a hop young enough to
+     * open the app posts its Launching answer before this runs out.
+     */
+    private const val HOP_WAIT = HopActivity.MAX_AGE + 500L
 
     /**
      * A media key, as a headset's button sends: Android hands it to the app playing now, or to
@@ -167,6 +233,7 @@ object HandleActions {
         playPress++
         main.removeCallbacks(playRecheck)
         playRecheck = Runnable {}
+        settleHop()
         torchNote = null
     }
 
@@ -208,7 +275,7 @@ object HandleActions {
             HandleAction.PANEL -> runCatching { Panel.open(context, from = Usage.PanelFrom.HANDLE) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
             HandleAction.SLEEP -> sleep(context)
-            HandleAction.HOME -> home(context)
+            HandleAction.HOME -> home(context, note)
             HandleAction.PLAY_PAUSE -> playPause(context, note)
             HandleAction.RECENTS, HandleAction.BACK, HandleAction.SCREENSHOT,
             HandleAction.QUICK_SETTINGS, HandleAction.LOCK_SCREEN, HandleAction.POWER_MENU, HandleAction.SPLIT_SCREEN -> system(context, note, action, aside)
@@ -228,7 +295,7 @@ object HandleActions {
             }
             HandleAction.APP -> {
                 val app = Launchables.find(context, Prefs.handleActionApp(gesture))
-                if (app == null || !Launchables.launch(context, app)) say(context, note, action, R.string.handle_app_gone)
+                if (app == null) say(context, note, action, R.string.handle_app_gone) else hop(context, note, action, app)
             }
             HandleAction.ACTION -> CustomActions.startAlone(context, Prefs.handleActionId(gesture)) { icon, text ->
                 note.show(icon, text, null)
