@@ -130,37 +130,58 @@ object HandleActions {
 
     /**
      * Opens the home screen ([app] null) or [app] through the Launch hop (ADR 0082). Android
-     * doesn't tell an app that it blocked one of its starts, so a hop that hasn't answered within
-     * [HOP_WAIT] counts as blocked, and a Handle note says so (ADR 0056).
+     * doesn't tell an app that it blocked one of its starts, so if the hop itself hasn't answered
+     * within [HOP_WAIT], Android blocked or held up the hop, and a Handle note says the phone
+     * didn't let Chronotif open it (ADR 0056). Whether Android then opened the target is something
+     * it doesn't say either; the hop reports only that it asked. A hop that was held up past
+     * [HopActivity.MAX_AGE] opens nothing, so the note is never followed by the app opening.
      */
     private fun hop(context: Context, note: Note, action: HandleAction, app: Launchable?) {
-        main.removeCallbacks(hopSilent)
-        val press = ++hopPress
+        settleHop()
+        val press = hopPress
         val refused = { say(context, note, action, R.string.handle_open_refused) }
-        hopSilent = Runnable { if (press == hopPress) refused() }
+        hopSilent = Runnable {
+            if (press != hopPress) return@Runnable
+            settleHop()
+            refused()
+        }
         val started = runCatching {
             HopActivity.open(context, app?.component, app?.user) { result ->
+                // A later gesture, the timer or the handle hiding already settled this hop.
                 if (press != hopPress) return@open
-                main.removeCallbacks(hopSilent)
-                when {
-                    result == HopActivity.OPENED -> Unit
-                    app != null -> say(context, note, action, R.string.handle_app_gone)
+                settleHop()
+                when (result) {
+                    HopActivity.OPENED -> Unit
+                    HopActivity.GONE -> say(context, note, action, R.string.handle_app_gone)
                     else -> refused()
                 }
             }
         }.isSuccess
-        if (started) main.postDelayed(hopSilent, HOP_WAIT) else refused()
+        if (started) {
+            main.postDelayed(hopSilent, HOP_WAIT)
+        } else {
+            settleHop()
+            refused()
+        }
     }
 
-    /** Counts hops, so only the latest one's answer or silence can show a note. */
+    /** Ends the latest hop's wait: no answer or silence from it is heard after this. */
+    private fun settleHop() {
+        main.removeCallbacks(hopSilent)
+        hopPress++
+        hopSilent = Runnable {}
+    }
+
+    /** Counts hops and what settles them, so each hop's answer or silence is heard at most once. */
     private var hopPress = 0
     private var hopSilent = Runnable {}
 
     /**
-     * How long the Launch hop gets to say it ran, in ms. It answers within a frame or two once
-     * Android starts it, even on a slow phone; a blocked start never answers.
+     * How long the Launch hop gets to answer, in ms: half a second past [HopActivity.MAX_AGE],
+     * after which the hop opens nothing. Both run on the main thread, so a hop young enough to
+     * open the app posts its answer before this runs out.
      */
-    private const val HOP_WAIT = 1500L
+    private const val HOP_WAIT = HopActivity.MAX_AGE + 500L
 
     /**
      * A media key, as a headset's button sends: Android hands it to the app playing now, or to
@@ -205,9 +226,7 @@ object HandleActions {
         playPress++
         main.removeCallbacks(playRecheck)
         playRecheck = Runnable {}
-        hopPress++
-        main.removeCallbacks(hopSilent)
-        hopSilent = Runnable {}
+        settleHop()
         torchNote = null
     }
 
