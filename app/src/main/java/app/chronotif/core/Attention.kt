@@ -230,20 +230,32 @@ class AlertClock {
 
     private val states = HashMap<String, State>()
 
+    // Chats the app cancelled, so a re-alert of one with nothing newer isn't an arrival. Kept in
+    // memory only, and only the most recent, since apps re-alert within minutes of cancelling.
+    private val gone = object : LinkedHashMap<String, State>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, State>?) = size > GONE_KEPT
+    }
+
+    // When the listener connected. A chat whose latest message is older was already on the phone
+    // then: found on connecting, or reposted by its app after a restart or a reboot.
+    private var connectedAt = 0L
+
     fun onPosted(
         key: String, postTime: Long, signature: Int, quiet: Boolean,
         conversation: Boolean = false, message: MessageStamp? = null, returned: Boolean = false,
     ): Long {
-        val prev = states[key]
+        val prev = states[key] ?: gone.remove(key)?.takeIf { conversation && message != null }
         val incoming = message != null && (prev?.message == null ||
             message.time > prev.message.time ||
             (message.time == 0L && message != prev.message))
         val arrived = if (conversation) incoming else !quiet && signature != prev?.signature
         val alertTime = when {
             returned -> postTime
-            // First sight of a chat (after a restart, or an app re-alerting old chats): it arrived with
-            // its latest message, not now. The sender's clock may run a little ahead, hence min.
-            prev == null && conversation && message != null && message.time > 0 -> minOf(postTime, message.time)
+            // First sight of a chat whose message came before the listener connected: it arrived with
+            // that message, not with the app's repost, so yesterday's chat stays in Earlier. Any other
+            // chat arrived when it reached the phone, however late its message was delivered, so a
+            // check made meanwhile doesn't put it in Earlier. The sender's clock may run ahead, hence min.
+            prev == null && conversation && message != null && message.time in 1 until connectedAt -> minOf(postTime, message.time)
             prev == null || arrived -> postTime
             else -> prev.alertTime
         }
@@ -256,10 +268,19 @@ class AlertClock {
     }
 
     fun onRemoved(key: String) {
-        states.remove(key)
+        states.remove(key)?.takeIf { it.message != null }?.let { gone[key] = it }
     }
 
-    fun clear() = states.clear()
+    /** Forgets everything; [connectedAt] is when the listener connected, or 0 when it didn't. */
+    fun clear(connectedAt: Long = 0L) {
+        states.clear()
+        gone.clear()
+        this.connectedAt = connectedAt
+    }
+
+    private companion object {
+        const val GONE_KEPT = 64
+    }
 }
 
 /** Short relative timestamps, iOS style: now, 5m, 3h, Yesterday, then a date label. */

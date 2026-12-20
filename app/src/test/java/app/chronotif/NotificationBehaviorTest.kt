@@ -1488,6 +1488,32 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aChatDeliveredLateAfterACheckIsNewButOneFoundOnConnectIsNot() {
+        // The listener connected in setUp, before now.
+        val now = System.currentTimeMillis()
+        Prefs.markChecked(now + 5000)
+        // Sent at now + 4 s, it reaches the phone at now + 6 s, after the check at now + 5 s.
+        val late = post(notification(listOf("are you coming" to now + 4000)), time = now + 6000)
+        assertEquals(now + 6000, late.alertTime)
+        assertEquals(1, NotifStore.newCount())
+        NotifStore.remove(late.key, ranking)
+
+        // A chat already on the phone when the listener connects dates from its message.
+        val sent = now - 60_000
+        @Suppress("DEPRECATION")
+        val sbn = StatusBarNotification("example.chat", "example.chat", 1, null, 1000, 0, 0,
+            notification(listOf("see you" to sent)), Process.myUserHandle(), now + 6000)
+        NotifStore.connect(arrayOf(sbn), ranking)
+        assertEquals(sent, NotifStore.get(sbn.key)!!.alertTime)
+        assertEquals(0, NotifStore.newCount())
+        // So does one its app posts again after a reboot, once the listener has connected.
+        NotifStore.remove(sbn.key, ranking)
+        NotifStore.connect(emptyArray(), ranking)
+        assertEquals(sent, post(notification(listOf("see you" to sent)), time = now + 7000).alertTime)
+        assertEquals(0, NotifStore.newCount())
+    }
+
+    @Test
     fun aSnoozedNotificationComesBackAsNew() {
         val e = post(notification(listOf("see you at 8" to 900L)), 1000)
         Prefs.markChecked(5000)
@@ -1498,9 +1524,9 @@ class NotificationBehaviorTest {
         val back = post(notification(listOf("see you at 8" to 900L)), 1000)
         assertTrue(back.alertTime > 5000)
         assertEquals(1, NotifStore.newCount())
-        // Only once: a later quiet update is an update, not another return.
+        // Only once: posted again with nothing new, it keeps the time it came back.
         NotifStore.remove(e.key, ranking)
-        assertTrue(post(notification(listOf("see you at 8" to 900L)), 1000).alertTime < 5000)
+        assertEquals(back.alertTime, post(notification(listOf("see you at 8" to 900L)), 1000).alertTime)
     }
 
     @Test
