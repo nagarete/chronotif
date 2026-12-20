@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
@@ -31,7 +32,7 @@ import java.util.concurrent.TimeUnit
  *
  * On unless turned off. Only Stable and Nightly builds carry the key; the debug build sends
  * nothing. Nothing runs on a timer: the day's counts go out on the first app start or Panel close
- * of a new day, and a crash on the next one. A batch is kept until PostHog has it, and a failed
+ * of a new day, a crash on the next one, and a setup step (ADR 0082) as it happens. A batch is kept until PostHog has it, and a failed
  * send tries that same batch again. Turning it off sends one last "turned off" event, then
  * forgets the install ID and everything waiting to be sent.
  */
@@ -89,10 +90,14 @@ object UsageData {
         catchCrashes()
         // Android's exit records and the settings a batch carries are binder calls: off the start path.
         worker.execute {
+            // Before the switch is looked at: an install is new on its first start, whatever the switch says.
+            markFirstOpen()
             if (!Prefs.usageData) return@execute
             if (Prefs.usageId == null) start()
             recordExits()
             save()
+            // A permission granted while Chronotif wasn't running is noticed here.
+            queueGranted()
             sendDue()
         }
     }
@@ -131,6 +136,9 @@ object UsageData {
         Prefs.usageId = UUID.randomUUID().toString()
         Prefs.usageDay = today()
         Prefs.usageOnPending = true
+        // Only the first Usage data install after a fresh install sends setup steps; turning it
+        // off and on, or an install updated from before them, doesn't (ADR 0082).
+        Prefs.usageSetupSince = Prefs.takeFirstOpen()
         // Exits from before this install was counting aren't counted.
         Prefs.usageExitsSeen = System.currentTimeMillis()
     }
@@ -159,6 +167,91 @@ object UsageData {
             all += Usage.Speed(System.currentTimeMillis(), ms, Usage.cardBucket(cards), kept, pulled)
             unsaved = true
         }
+    }
+
+    // --- Setup steps (ADR 0082) ---
+
+    /**
+     * A setup step reached: queued once per install, keyed by [once] (each Tutorial part has its
+     * own), and sent at once rather than with the next day's counts. Installs that started before
+     * setup steps existed send none. The checks here read in-memory prefs, so it's cheap to call
+     * on every handle show or Panel open.
+     */
+    fun setupStep(step: Usage.SetupStep, props: Map<String, String> = emptyMap(), once: String = step.key) {
+        if (!active || Prefs.usageSetupSince == 0L || once in Prefs.usageStepsSent) return
+        worker.execute {
+            if (queueStep(step, props, once)) sendDue()
+        }
+    }
+
+    /** The first Panel open, and where it started; the Tutorial's own opens count as the Tutorial's. */
+    fun panelOpened(from: Usage.PanelFrom) {
+        val where = if (Tutorial.source != null) Usage.PanelFrom.TUTORIAL else from
+        setupStep(Usage.SetupStep.FIRST_PANEL_OPEN, mapOf("from" to where.key))
+    }
+
+    /**
+     * Notification access and Display over other apps may have changed: Settings or First run came
+     * back, or the listener connected. A listener that just connected has access even though
+     * Android can bind it before enabled_notification_listeners says so, hence [connected].
+     */
+    fun setupChecked(connected: Boolean = false) {
+        if (!active || Prefs.usageSetupSince == 0L) return
+        worker.execute { if (queueGranted(connected)) sendDue() }
+    }
+
+    /**
+     * Back from Android's Notification access page. On Android 13+, an install no store made is
+     * kept from it by restricted settings until allowed on its App info page; still without access
+     * means that, or that the switch was left off. Android doesn't let an app read its own
+     * access_restricted_settings op (it needs MANAGE_APPOPS), so `install_source` is what tells them apart.
+     */
+    fun listenerPageClosed() {
+        if (Build.VERSION.SDK_INT < 33 || !active || Prefs.usageSetupSince == 0L) return
+        worker.execute {
+            if (Build.VERSION.SDK_INT < 33 || ListenerService.isEnabled(app)) return@execute
+            val source = runCatching { app.packageManager.getInstallSourceInfo(app.packageName).packageSource }.getOrNull()
+            if (source == PackageInstaller.PACKAGE_SOURCE_STORE) return@execute
+            if (queueStep(Usage.SetupStep.RESTRICTED_BLOCKED)) sendDue()
+        }
+    }
+
+    /**
+     * Saves when Chronotif was first opened, once. A first start that isn't a fresh install (an
+     * update from a version before this one, which never saved it) is saved as not new.
+     */
+    private fun markFirstOpen() {
+        if (Prefs.firstOpen != 0L) return
+        val info = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
+        val fresh = info != null && info.firstInstallTime == info.lastUpdateTime
+        Prefs.firstOpen = if (fresh) System.currentTimeMillis() else -1L
+    }
+
+    // On the worker. True if anything new was queued.
+    private fun queueGranted(connected: Boolean = false): Boolean {
+        if (!active || Prefs.usageSetupSince == 0L) return false
+        val listener = connected || ListenerService.isEnabled(app)
+        val overlay = Settings.canDrawOverlays(app)
+        var queued = false
+        if (listener) queued = queueStep(Usage.SetupStep.LISTENER_GRANTED) or queued
+        if (overlay) queued = queueStep(Usage.SetupStep.OVERLAY_GRANTED) or queued
+        if (listener && overlay) queued = queueStep(Usage.SetupStep.ALL_SET) or queued
+        return queued
+    }
+
+    // On the worker. False if this install already queued [once], or doesn't send setup steps.
+    private fun queueStep(step: Usage.SetupStep, props: Map<String, String> = emptyMap(), once: String = step.key): Boolean {
+        if (!active) return false
+        synchronized(lock) {
+            val since = Prefs.usageSetupSince
+            val sent = Prefs.usageStepsSent
+            if (since == 0L || once in sent) return false
+            val now = System.currentTimeMillis()
+            val secs = ((now - since) / 1000).coerceAtLeast(0)
+            val all = Usage.decodeSteps(Prefs.usageSteps) + Usage.Step(now, step.key, props + ("secs" to secs.toString()))
+            Prefs.keepUsageSteps(Usage.encodeSteps(all), sent + once)
+        }
+        return true
     }
 
     /**
@@ -245,20 +338,26 @@ object UsageData {
         }
     }
 
-    // On the worker.
+    // On the worker. A batch kept from a failed send goes first; what's come due since follows it.
     private fun sendDue() {
-        if (!active) return
-        val install = Prefs.usageId ?: return
+        repeat(2) { if (!sendOne()) return }
+    }
+
+    // On the worker. True if a batch was sent and PostHog took it.
+    private fun sendOne(): Boolean {
+        if (!active) return false
+        val install = Prefs.usageId ?: return false
         val now = System.currentTimeMillis()
-        if (now - failedAt < RETRY_MS) return
-        val body = Prefs.usageBatch ?: build(install) ?: return
+        if (now - failedAt < RETRY_MS) return false
+        val body = Prefs.usageBatch ?: build(install) ?: return false
         // Turned off while this was being built: nothing more goes out for this install.
-        if (Prefs.usageId != install) return
+        if (Prefs.usageId != install) return false
         val code = runCatching { transport(body) }.onFailure { Log.w(TAG, "Couldn't send usage data", it) }.getOrDefault(0)
         when {
             code in 200..299 -> {
                 failedAt = 0L
                 synchronized(lock) { Prefs.dropUsageBatch(body) }
+                return true
             }
             // PostHog will never take this batch (a bad key or body); keeping it would hold back every later one.
             code in 400..499 && code != 408 && code != 429 -> {
@@ -271,6 +370,7 @@ object UsageData {
                 failedAt = System.currentTimeMillis()
             }
         }
+        return false
     }
 
     /**
@@ -283,10 +383,11 @@ object UsageData {
         val day = today()
         val newDay = Prefs.usageDay != day
         val on = Prefs.usageOnPending
-        if (!newDay && !on && crashes().isEmpty()) return null
+        if (!newDay && !on && crashes().isEmpty() && Prefs.usageSteps.isNullOrEmpty()) return null
         // Binder calls and system properties, read before taking the lock that counting waits on.
         val device = device()
         val settings = if (newDay || on) settings() else emptyMap()
+        val installedBy = installedBy()
         synchronized(lock) {
             if (Prefs.usageId != install) return null
             val crashes = crashes()
@@ -306,12 +407,18 @@ object UsageData {
                 speeds = ArrayList()
             }
             crashes.forEachIndexed { i, r -> crashEvent(install, r, i)?.let { events += it.withProps(device) } }
+            val steps = Usage.decodeSteps(Prefs.usageSteps)
+            steps.forEachIndexed { i, st ->
+                events += Usage.event(install, "setup_step", st.at,
+                    device + installedBy + ("step" to st.step) + st.props.mapValues { Usage.stepValue(it.value) }, i)
+            }
             // Only unreadable crash records were due: they're dropped, and nothing is sent.
             val body = if (events.isEmpty()) null else Usage.batch(key, install, events)
             Prefs.keepUsageBatch(
                 body, day,
                 Usage.encodeCounts(keptCounts()), Usage.encodeSpeeds(keptSpeeds()),
                 crashes().drop(crashes.size).joinToString(RECORD.toString()),
+                Usage.encodeSteps(Usage.decodeSteps(Prefs.usageSteps).drop(steps.size)),
             )
             unsaved = false
             return body
@@ -345,7 +452,20 @@ object UsageData {
     private fun basics(): Map<String, Any?> = mapOf(
         "\$app_version" to AppVersion.name,
         "channel" to if (BuildConfig.NIGHTLY) "nightly" else "stable",
+        "emulator" to emulator,
     )
+
+    /** So test runs and store scanners can be left out of the numbers; Build fields only, so safe on any thread. */
+    private val emulator by lazy { Usage.emulator(Build.FINGERPRINT, Build.HARDWARE, Build.MODEL, Build.PRODUCT) }
+
+    /** How Chronotif was installed: Android's word for the source (13+), and the installing app's package. */
+    private fun installedBy(): Map<String, Any?> {
+        val info = runCatching { app.packageManager.getInstallSourceInfo(app.packageName) }.getOrNull()
+        return mapOf(
+            "install_source" to Usage.installSource(if (Build.VERSION.SDK_INT >= 33) info?.packageSource else null),
+            "installer" to Usage.installer(info?.installingPackageName),
+        )
+    }
 
     /** The phone: Android's version, maker, model, the maker's system and the country. Reads system properties, so off the main thread. */
     private fun device(): Map<String, Any?> {

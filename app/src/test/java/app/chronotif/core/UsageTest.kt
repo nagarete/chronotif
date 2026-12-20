@@ -89,4 +89,48 @@ class UsageTest {
     fun quotesControlCharacters() {
         assertEquals("\"a\\u0001b\\\\c\\t\"", Usage.quote("a\u0001b\\c\t"))
     }
+
+    @Test
+    fun setupStepsSurviveBeingKept() {
+        val steps = listOf(
+            Usage.Step(1L, "handle_shown", mapOf("secs" to "40")),
+            Usage.Step(2L, "first_panel_open", mapOf("from" to "tile", "secs" to "95")),
+        )
+        assertEquals(steps, Usage.decodeSteps(Usage.encodeSteps(steps)))
+        assertEquals(emptyList<Usage.Step>(), Usage.decodeSteps(null))
+        assertEquals(emptyList<Usage.Step>(), Usage.decodeSteps("x\u001Fy"))
+        assertEquals(40L, Usage.stepValue("40"))
+        assertEquals("tile", Usage.stepValue("tile"))
+    }
+
+    @Test
+    fun onlyStoresAndAndroidsInstallerAreNamed() {
+        assertEquals("play", Usage.installer("com.android.vending"))
+        assertEquals("package_installer", Usage.installer("com.google.android.packageinstaller"))
+        assertEquals("fdroid", Usage.installer("org.fdroid.fdroid"))
+        assertEquals("obtainium", Usage.installer("dev.imranr.obtainium"))
+        // A messenger or file manager would say which other app is installed.
+        assertEquals("other", Usage.installer("org.telegram.messenger"))
+        assertEquals(null, Usage.installer(null))
+    }
+
+    @Test
+    fun installSourcesHaveNames() {
+        assertEquals("store", Usage.installSource(2))
+        assertEquals("downloaded_file", Usage.installSource(4))
+        assertEquals(null, Usage.installSource(null))
+    }
+
+    @Test
+    fun emulatorsAndScannersAreTold() {
+        // The emulator in the analytics today, and this project's own AVD.
+        assertTrue(Usage.emulator("google/sdk_gphone64_x86_64/emu64xa:16/BP22.250221.010/13193326:user/release-keys", "ranchu", "sdk_gphone64_x86_64", "sdk_gphone64_x86_64"))
+        assertTrue(Usage.emulator("generic/sdk/generic:11/RSR1/1:userdebug/test-keys", "goldfish", "Android SDK built for x86", "sdk"))
+        // Android-x86, which store scanners run as "Generic Android-x86_64".
+        assertTrue(Usage.emulator("Android-x86/android_x86_64/x86_64:9/PI/1:userdebug/test-keys", "android_x86_64", "Generic Android-x86_64", "android_x86_64"))
+        assertFalse(Usage.emulator("google/husky/husky:16/BP2A.250605.031/1:user/release-keys", "husky", "Pixel 8 Pro", "husky"))
+        assertFalse(Usage.emulator("Xiaomi/zircon/zircon:15/AQ3A/OS2.0:user/release-keys", "qcom", "24117RN76O", "zircon_global"))
+        // A GSI on a real phone has a "generic" fingerprint and product.
+        assertFalse(Usage.emulator("generic/gsi_arm64/generic_arm64:14/AP2A.240805.005/12025142:user/release-keys", "mt6789", "moto g54 5G", "gsi_arm64"))
+    }
 }

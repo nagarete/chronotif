@@ -34,7 +34,9 @@ import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Tutorial
+import app.chronotif.UsageData
 import app.chronotif.core.Appearance
+import app.chronotif.core.Usage
 import kotlin.math.roundToInt
 
 /**
@@ -73,7 +75,8 @@ object Panel {
         closedAt = Long.MIN_VALUE / 2
     }
 
-    fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
+    fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1, from: Usage.PanelFrom = Usage.PanelFrom.OTHER) {
+        UsageData.panelOpened(from)
         val panel = current?.takeIf { !it.closing } ?: overlay(context, pulling = false)
         if (panel == null) {
             openActivity(context, focusKey, replyIndex)
@@ -86,12 +89,12 @@ object Panel {
      * What the Open panel entry does (ADR 0028): closes the panel when it's open, otherwise opens
      * it. Its activity may take window focus before this runs, closing the panel already.
      */
-    fun toggle(context: Context) {
+    fun toggle(context: Context, from: Usage.PanelFrom = Usage.PanelFrom.OTHER) {
         val open = current?.takeIf { !it.closing }
         when {
             open != null -> open.close()
             SystemClock.uptimeMillis() - closedAt < TOGGLE_WINDOW_MS -> Unit
-            else -> open(context)
+            else -> open(context, from = from)
         }
     }
 

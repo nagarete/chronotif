@@ -19,6 +19,7 @@ Usage data is on unless you turn it off: **Settings → Privacy and about → Us
 | `distinct_id` | `3f2c…` | A random install ID, made by Chronotif. Turning Usage data off deletes it. |
 | `$app_version` | `0.2.7-nightly.330` | Tells whether a fix worked, or a release made things worse. |
 | `channel` | `nightly` | Stable or Nightly build. |
+| `emulator` | `false` | Whether the phone is an emulator, judged from Android's build details, so test runs and app-store scanners can be left out. |
 
 ## Events
 
@@ -84,6 +85,19 @@ Sent once a day, the first time Chronotif starts or the Panel closes on a new da
 
 The Tutorial and its sample cards aren't counted.
 
+### `setup_step`
+
+Sent as each setup step happens, rather than with the next `daily`, once per install. It carries the same phone details as `daily`, without the settings or counts. Only a fresh install sends it: not one updated from before 0.4.2, and not after Usage data is turned off and on again. The decision is in [ADR 0082](adr/0082-usage-data-records-setup-steps.md).
+
+| Field | Example | Meaning |
+|---|---|---|
+| `step` | `listener_granted` | Which step: `listener_granted` (Notification access), `overlay_granted` (Display over other apps), `restricted_blocked` (Android 13+: back from Notification access still without it, on an install no store made), `all_set` (both), `handle_shown` (the edge handle first appeared), `tutorial_done` (a Tutorial part finished), `first_panel_open`, or a First run page reached: `welcome`, `see_it`, `restricted_guide_shown`, `xiaomi`, `done` or `skipped` |
+| `secs` | `95` | Seconds since Chronotif was first opened |
+| `part` | `handle` | For `tutorial_done`: which part (`notifications`, `handle`, `search`, `actions` or `lock_screen`) |
+| `from` | `tile` | For `first_panel_open`: where it was opened from: `handle`, `tile`, `status_bar`, `settings` (the Open panel button), `shortcut` (the Open panel launcher entry), `tutorial`, `lock` or `other` |
+| `install_source` | `downloaded_file` | How Android says Chronotif was installed (Android 13+): `store`, `local_file`, `downloaded_file`, `other` or `unspecified`, or `unknown_` and Android's number for a source added after these; `null` before Android 13 |
+| `installer` | `play` | What installed Chronotif, named only for a store or Android's own installer: `play` (Google Play), `package_installer` (Android's installer, for an APK opened from a browser or a file), `fdroid`, `droidify` or `obtainium`. Any other app is `other`, so it never says which other apps are installed; `null` when nothing did (adb) |
+
 ### `panel_speed`
 
 Up to 30 a day, sent with `daily`, each with the time of the open.
@@ -110,11 +124,11 @@ The exception's **message is never sent**. A message can quote whatever value th
 
 ### `usage_data_off`
 
-Sent once when Usage data is turned off, with `$app_version` and `channel` only. Then the install ID and everything waiting to be sent are deleted, and nothing more is sent.
+Sent once when Usage data is turned off, with `$app_version`, `channel` and `emulator` only. Then the install ID and everything waiting to be sent are deleted, and nothing more is sent.
 
 ## When sending fails
 
-Chronotif keeps a batch on the phone until PostHog has it. If a send fails, it tries again at the next app start or Panel close at least an hour later, with that same batch, so nothing is counted twice. Counts made in the meantime go in the next day's batch.
+Chronotif keeps a batch on the phone until PostHog has it. Setup steps waiting to be sent are kept the same way. If a send fails, it tries again at the next app start or Panel close at least an hour later, with that same batch, so nothing is counted twice. Counts made in the meantime go in the next day's batch.
 
 ## Builds that send nothing
 

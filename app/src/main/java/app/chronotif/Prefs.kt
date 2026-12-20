@@ -1125,9 +1125,10 @@ object Prefs {
      * before the batch is sent: a lost answer then resends this batch, never a second one.
      */
     @android.annotation.SuppressLint("ApplySharedPref")
-    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String, crashes: String) {
+    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String, crashes: String, steps: String) {
         sp.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
             .putString("usage_speeds", speeds).putString("usage_crashes", crashes).putBoolean("usage_on_pending", false)
+            .putString("usage_steps", steps)
             .commit()
     }
 
@@ -1147,10 +1148,49 @@ object Prefs {
         get() = sp.getBoolean("usage_on_pending", false)
         set(v) = sp.edit().putBoolean("usage_on_pending", v).apply()
 
+    /**
+     * When Chronotif was first opened after a fresh install, until the first Usage data install
+     * takes it (ADR 0082). 0 before the first start has looked; -1 once taken, or when the first
+     * start was an update from a version that didn't save it. Kept when Usage data is turned off.
+     */
+    var firstOpen: Long
+        get() = sp.getLong("first_open", 0L)
+        set(v) = sp.edit().putLong("first_open", v).apply()
+
+    /** [firstOpen] for the Usage data install starting now, or 0; later installs get 0. */
+    fun takeFirstOpen(): Long {
+        val at = firstOpen.takeIf { it > 0 } ?: 0L
+        firstOpen = -1L
+        return at
+    }
+
+    /**
+     * When Chronotif was first opened, for this Usage data install, so setup steps can say how
+     * long in they came (ADR 0082). 0 for an install that doesn't send setup steps: one turned
+     * back on, or one that started before setup steps were sent.
+     */
+    var usageSetupSince: Long
+        get() = sp.getLong("usage_setup_since", 0L)
+        set(v) = sp.edit().putLong("usage_setup_since", v).apply()
+
+    /** The setup steps already queued for this install, so each goes once. */
+    var usageStepsSent: Set<String>
+        get() = sp.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("usage_steps_sent", v).apply()
+
+    /** Setup steps waiting to be sent, in [app.chronotif.core.Usage.encodeSteps]'s form. */
+    val usageSteps: String? get() = sp.getString("usage_steps", null)
+
+    /** Queues setup steps and marks [sent] as queued, in one write. */
+    fun keepUsageSteps(steps: String, sent: Set<String>) {
+        sp.edit().putString("usage_steps", steps).putStringSet("usage_steps_sent", sent).apply()
+    }
+
     /** Forgets the install ID and everything waiting to be sent. */
     fun clearUsage() {
         sp.edit().remove("usage_id").remove("usage_day").remove("usage_counts").remove("usage_speeds")
-            .remove("usage_crashes").remove("usage_exits_seen").remove("usage_on_pending").remove("usage_batch").apply()
+            .remove("usage_crashes").remove("usage_exits_seen").remove("usage_on_pending").remove("usage_batch")
+            .remove("usage_setup_since").remove("usage_steps_sent").remove("usage_steps").apply()
     }
 
     /** A version that failed to install; automatic checks skip it until a manual retry. */

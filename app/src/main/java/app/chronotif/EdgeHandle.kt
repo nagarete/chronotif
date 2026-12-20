@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
+import app.chronotif.core.Usage
 import app.chronotif.ui.Ui
 import app.chronotif.ui.dp
 import kotlin.math.abs
@@ -209,6 +210,7 @@ class EdgeHandle(service: Context) {
             }
             NotifStore.addListener(onChange)
             configSource.registerComponentCallbacks(onConfig)
+            UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
         }
         update()
     }

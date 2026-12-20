@@ -28,6 +28,7 @@ import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.UsageData
 import app.chronotif.Updater
+import app.chronotif.core.Usage
 
 /**
  * First run (ADR 0083): one page at a time, from a welcome whose See it opens the Panel with
@@ -97,7 +98,7 @@ class FirstRunActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
             setOnClickListener {
-                FirstRun.reached(context, "skipped")
+                FirstRun.reached(Usage.SetupStep.SKIPPED)
                 leave()
             }
         }
@@ -126,6 +127,9 @@ class FirstRunActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from Android's settings, a permission may have changed (ADR 0082).
+        UsageData.setupChecked()
+        if (asked == Page.LISTENER) UsageData.listenerPageClosed()
         // Back from Android's settings with the permission asked for, or from See it's Set it up: move on.
         val setUp = Prefs.firstRunSetUpAsked
         Prefs.firstRunSetUpAsked = false
@@ -185,10 +189,10 @@ class FirstRunActivity : Activity() {
         if (changed) {
             scroll.scrollTo(0, 0)
             when (p) {
-                Page.WELCOME -> FirstRun.reached(this, "welcome")
-                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(this, "restricted_guide_shown")
-                Page.XIAOMI -> FirstRun.reached(this, "xiaomi")
-                Page.DONE -> FirstRun.reached(this, "done")
+                Page.WELCOME -> FirstRun.reached(Usage.SetupStep.WELCOME)
+                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
+                Page.XIAOMI -> FirstRun.reached(Usage.SetupStep.XIAOMI)
+                Page.DONE -> FirstRun.reached(Usage.SetupStep.DONE)
                 else -> {}
             }
         }
@@ -200,7 +204,7 @@ class FirstRunActivity : Activity() {
         heading(getString(R.string.app_name), getString(R.string.first_run_welcome_body))
         val seeIt = {
             seen = true
-            FirstRun.reached(this, "see_it")
+            FirstRun.reached(Usage.SetupStep.SEE_IT)
             startActivity(Intent(this, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_SEE_IT, true))
         }
         val setUp = { next() }

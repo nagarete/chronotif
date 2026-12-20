@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.util.Log
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import app.chronotif.core.Usage
 import app.chronotif.ui.Panel
 import app.chronotif.ui.PanelActivity
 import app.chronotif.ui.SetupActivity
@@ -46,10 +47,11 @@ class PanelTile : TileService() {
         // collapses the shade itself but pauses the app underneath.
         val swipe = StatusBarSwipe.instance?.takeIf { Prefs.statusSwipeEnabled }
         if (swipe != null && Settings.canDrawOverlays(this) && swipe.dismissShade()) {
-            Panel.open(this)
+            Panel.open(this, from = Usage.PanelFrom.TILE)
             return
         }
         Log.i("PanelTile", "Opening the panel activity (swipe service ${if (swipe == null) "unavailable" else "couldn't close the shade"})")
+        UsageData.panelOpened(Usage.PanelFrom.TILE)
         openActivity(Intent(this, PanelActivity::class.java))
     }
 

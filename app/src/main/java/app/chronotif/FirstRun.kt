@@ -5,6 +5,7 @@ package app.chronotif
 import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
+import app.chronotif.core.Usage
 
 /**
  * First run (ADR 0083, GLOSSARY): the pages a new install opens on before Settings. It shows
@@ -40,11 +41,6 @@ object FirstRun {
             source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
     }
 
-    /**
-     * Where a First run page was reached: welcome, see_it, restricted_guide_shown, xiaomi, done
-     * or skipped. These are `step` values of Usage data's `setup_step` event (docs/usage-data.md);
-     * HOOK(setup_step): this calls the sender once feat/setup-analytics is on main.
-     */
-    fun reached(context: Context, step: String) {
-    }
+    /** A First run page reached, sent as a `setup_step` of Usage data (docs/usage-data.md). */
+    fun reached(step: Usage.SetupStep) = UsageData.setupStep(step)
 }
