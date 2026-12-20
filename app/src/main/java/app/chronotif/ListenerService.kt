@@ -159,7 +159,7 @@ class ListenerService : NotificationListenerService() {
         NotifStore.rank(rankingMap)
     }
 
-    /** Applies the current edge-handle settings. Called again from setup when they change. */
+    /** Applies the current edge-handle settings. Called again from setup when they change and when it resumes, since overlay access can be granted after the listener connects. */
     fun refreshHandle() {
         val want = Prefs.enabled && Prefs.handleEnabled && Settings.canDrawOverlays(this)
         if (want) {
