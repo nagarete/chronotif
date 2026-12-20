@@ -40,6 +40,8 @@ class FeedbackFormTest {
     @Before fun setup() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
+        // Settings as an install past First run sees them (ADR 0083).
+        Prefs.firstRunDone = true
         Feedback.Draft.clear()
         Feedback.Draft.result = null
         Feedback.Draft.sending = false

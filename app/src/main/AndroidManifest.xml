@@ -72,6 +72,11 @@
             android:name=".ui.TutorialActivity"
             android:exported="false" />
 
+        <!-- First run (ADR 0083): where a new install lands before Settings. -->
+        <activity
+            android:name=".ui.FirstRunActivity"
+            android:exported="false" />
+
         <!-- Settings → Actions → one Custom action (ADR 0060). -->
         <activity
             android:name=".ui.ActionEditorActivity"

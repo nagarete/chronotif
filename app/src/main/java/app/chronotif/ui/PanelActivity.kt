@@ -21,6 +21,8 @@ class PanelActivity : Activity(), NotifList.Host {
     companion object {
         const val EXTRA_FOCUS_KEY = "focus_key"
         const val EXTRA_REPLY_INDEX = "reply_index"
+        /** First run's See it (ADR 0083): the Tutorial's samples, with no part running. */
+        const val EXTRA_SEE_IT = "see_it"
     }
 
     override val context: Context get() = this
@@ -31,7 +33,9 @@ class PanelActivity : Activity(), NotifList.Host {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
         val blur = Backdrop.blurBehind(window)
-        panel = PanelView(this, this, blur, source = Tutorial.source ?: CardSource.Real) {
+        val seeIt = intent.getBooleanExtra(EXTRA_SEE_IT, false)
+        val source = if (seeIt) Tutorial.sampleSource(this) else Tutorial.source ?: CardSource.Real
+        panel = PanelView(this, this, blur, source = source, seeIt = seeIt) {
             finish()
             noTransition()
         }

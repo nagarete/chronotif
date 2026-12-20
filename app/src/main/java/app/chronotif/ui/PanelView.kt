@@ -48,6 +48,8 @@ class PanelView(
     private val windowDims: Boolean = false,
     /** Whose notifications the panel shows: the phone's, or the Tutorial's samples. */
     source: CardSource = CardSource.Real,
+    /** First run's See it (ADR 0083): the samples with a note saying so, instead of the Tutorial's card. */
+    seeIt: Boolean = false,
     private val onClose: () -> Unit,
 ) : FrameLayout(context) {
 
@@ -185,7 +187,11 @@ class PanelView(
         }
         addView(scroll, LayoutParams(-1, -1, Gravity.TOP))
         // The Tutorial's card sits at the bottom, over the cards; they scroll up clear of it.
-        val guide = if (source is TutorialSource) TutorialGuide(context, inPanel = true) { close() } else null
+        val guide = when {
+            seeIt -> SeeItNote(context) { close() }
+            source is TutorialSource -> TutorialGuide(context, inPanel = true) { close() }
+            else -> null
+        }
         guide?.let { g ->
             addView(g, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(12); rightMargin = dp(12) })
             g.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->

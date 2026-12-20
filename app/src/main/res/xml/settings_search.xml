@@ -20,6 +20,7 @@
         <setting title="@string/settings_theme" />
         <setting title="@string/auto_update_notice_title" summary="@string/auto_update_notice_body" when="auto_update_notice" />
         <setting title="@string/usage_notice_title" summary="@string/usage_notice_body" when="usage_notice" />
+        <setting title="@string/first_run" summary="@string/first_run_desc" />
     </section>
 
     <section name="TUTORIAL" keywords="@string/settings_keywords_setup_tutorial">

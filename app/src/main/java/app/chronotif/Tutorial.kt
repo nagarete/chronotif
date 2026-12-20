@@ -557,6 +557,13 @@ object Tutorial {
 
     private const val MINUTE = 60_000L
 
+    /**
+     * The same samples with no part running, for First run's See it (ADR 0083): what the user does
+     * to them changes only these samples, and nothing waits on it.
+     */
+    fun sampleSource(context: Context): TutorialSource =
+        samples(context.applicationContext, Part.NOTIFICATIONS, System.currentTimeMillis()) {}
+
     /** Every part shows the same samples: Search opens over them, and the lock-screen stand-in rests them as its Pile. */
     private fun samples(app: Context, part: Part, now: Long, onEvent: (Event) -> Unit): TutorialSource {
         return when (part) {

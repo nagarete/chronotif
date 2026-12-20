@@ -2,6 +2,8 @@
 
 Superseded in part by [ADR 0027](0027-every-install-is-told-of-updates.md): updates download on any network, and Update available reaches every install, each day on Stable.
 
+Superseded in part by [ADR 0083](0083-new-installs-open-on-first-run.md): the notice that Auto-update is on moves to First run's done page.
+
 Supersedes ADR 0015 in part: its last line, that the updater stays opt-in.
 
 Chronotif installs from GitHub Releases, outside any store, so its own updater is the only way a fix reaches a phone. With Auto-update opt-in, Usage data from late November 2026 showed most installs days or weeks behind: of 13 sending, 9 were on old builds, 4 of them with Auto-update never turned on. So Auto-update is now on unless turned off, for new installs and for older installs that never chose. Someone who turned it off keeps it off. A notice in Settings says it's on, with the switch a tap away, and asks for "Install unknown apps" so updates install without a prompt. The release notes tell updating installs the same.

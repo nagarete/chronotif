@@ -42,6 +42,8 @@ class OnSwitchTest {
     @Before fun setUp() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
+        // Settings as an install past First run sees them (ADR 0083).
+        Prefs.firstRunDone = true
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", me.flattenToString())
     }
 

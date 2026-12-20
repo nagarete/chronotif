@@ -311,6 +311,10 @@ _Avoid_: Update prompt, nag
 The plain-language account of what a Stable changed for the people using it, plus one entry for the next Stable while it is in Nightly. Changes that don't reach the app, such as website or build work, are left out.
 _Avoid_: Changelog, What's Changed (GitHub's generated list of pull requests)
 
+**First run**:
+The pages a new install opens on before Settings, one thing to each: a welcome whose *See it* shows the Panel with the Tutorial's sample cards, then each permission with why it's needed, then a done page. It shows until it is finished or skipped, also to an install that still lacks Notification access, and can be replayed from Settings. Auto-update and Usage data are told on its done page, after the app has been seen.
+_Avoid_: Onboarding, Welcome screen, Setup wizard
+
 **Tutorial**:
 A hands-on run through Chronotif in the real Panel, with its own place in Settings above Tips, which says the same in writing. It comes in parts by topic, each taken on its own. Each step asks you to try one thing for real on sample cards from made-up people and apps, and shows when it worked. While a part runs, your own notifications and Custom actions are hidden behind samples, nothing is sent anywhere, and nothing counts as a check; a setting a step asks you to change, such as the handle's place or a Lock setup, changes for real.
 _Avoid_: Tour, Onboarding, Demo (demo mode is the debug build's setup for recording the promo video)
