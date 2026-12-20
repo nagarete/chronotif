@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 
 /**
  * New installs get 0.2.7's and 0.3.3's defaults, a faint edge handle among them; an install from
- * before keeps the ones it had (ADR 0015, ADR 0024).
+ * before keeps the ones it had (ADR 0015, ADR 0024, ADR 0084).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -170,5 +170,29 @@ class NewInstallDefaultsTest {
         Prefs.init(context)
         assertEquals(Prefs.LOCK_OFF, Prefs.lockMode)
         assertTrue("Once settled, a missing value takes the new default", Prefs.currencyRates)
+    }
+
+    @Test
+    fun aNewInstallIsBlueWithTheButtonHandle() {
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.Appearance.Accent.BLUE, Prefs.accent)
+        assertEquals(Prefs.SHAPE_BUTTON, Prefs.handleShape)
+        Prefs.init(context)
+        assertEquals("A second start doesn't take it for an old install", app.chronotif.core.Appearance.Accent.BLUE, Prefs.accent)
+        assertEquals(Prefs.SHAPE_BUTTON, Prefs.handleShape)
+    }
+
+    @Test
+    fun anUpdatedInstallKeepsItsAccentAndShapeExceptThoseItPicked() {
+        updatedFromAnOlderVersion()
+        saved.edit().putInt("handle_shape", Prefs.SHAPE_CIRCLE).commit()
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.Appearance.Accent.WALLPAPER, Prefs.accent)
+        assertEquals("Its own pick stays", Prefs.SHAPE_CIRCLE, Prefs.handleShape)
+
+        saved.edit().clear().commit()
+        updatedFromAnOlderVersion()
+        Prefs.init(context)
+        assertEquals(Prefs.SHAPE_HALF_SMALL, Prefs.handleShape)
     }
 }
