@@ -68,6 +68,9 @@ object Usage {
         SHORTCUT_DND("shortcut_dnd"),
         SHORTCUT_APP("shortcut_app"),
         QR_TILE("qr_tile"),
+        /** The Chronotif Superpowers tile (ADR 0079): Superpowers turned off, or their Accessibility page opened to turn them on. */
+        SUPERPOWERS_TILE_OFF("superpowers_tile_off"),
+        SUPERPOWERS_TILE_ON("superpowers_tile_on"),
         /** A Custom action run (ADR 0060), by where it was started from; never which action, what it holds or what came back. */
         CUSTOM_ACTION_SEARCH("custom_action_search"),
         CUSTOM_ACTION_HANDLE("custom_action_handle"),

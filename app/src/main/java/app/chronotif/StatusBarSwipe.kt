@@ -144,6 +144,7 @@ class StatusBarSwipe : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         refresh()
+        SuperpowersTile.serviceChanged()
     }
 
     // --- The Edit actions (ADR 0077). Android 13 lets an accessibility service act as a second input
@@ -369,6 +370,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        SuperpowersTile.serviceChanged()
         handler.removeCallbacks(closeShadeThenOpen)
         hide()
         followScreen(false)
