@@ -48,6 +48,11 @@ class Content(
     val messages: List<Msg> = emptyList(),
     /** Every attachment in the conversation, for the viewer to page through. */
     val gallery: List<Attachment> = attachments.filterNotNull(),
+    /**
+     * The account the notification belongs to, for an app that names it in its sub text alone
+     * ([namesAccount]); never the summary text, which holds counts such as "3 new messages".
+     */
+    val account: CharSequence? = null,
 ) {
     class Progress(val value: Int, val max: Int, val indeterminate: Boolean)
 
@@ -59,6 +64,7 @@ class Content(
         appName = appName, title = title, text = m.line, bigText = null,
         lines = listOf(m.line), lineTimes = listOf(m.time), subText = subText, progress = null,
         redacted = redacted, attachments = listOf(m.attachment), messages = listOf(m), gallery = gallery,
+        account = account,
     )
 
     /** An image, or a video's still frame, sent inside a message. */
@@ -78,6 +84,15 @@ class Content(
     companion object {
         /** Where MessagingStyle keeps a conversation icon; the key is hidden and rarely sent by apps. */
         private const val EXTRA_CONVERSATION_ICON = "android.conversationIcon"
+
+        /**
+         * Apps whose sub text is the account a notification belongs to (ADR 0081). Their cards show it
+         * collapsed too, so mail from two accounts can be told apart. Other apps put counts or progress there.
+         */
+        private val ACCOUNT_APPS = setOf("com.google.android.gm")
+
+        /** Whether [pkg]'s sub text names the account, so a collapsed card shows it. */
+        fun namesAccount(pkg: String) = pkg in ACCOUNT_APPS
 
         fun of(context: Context, e: Entry, redact: Boolean): Content {
             val appName = Apps.label(context, e.pkg)
@@ -150,6 +165,7 @@ class Content(
                 redacted = false,
                 attachments = attachments,
                 messages = msgs,
+                account = x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.takeIf { namesAccount(e.pkg) && it.isNotBlank() }?.let(::uncolored),
             )
         }
 

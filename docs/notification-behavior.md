@@ -92,6 +92,12 @@ A collapsed App stack shows its newest card with slivers underneath and a count 
 
 Earlier's Clear clears everything Earlier shows: its notifications, and the checked messages of conversations also in New, which are hidden as their stacks would be. It shows whenever Earlier has something to clear, including when that's only such messages.
 
+## Gmail accounts
+
+Agreed in December 2026 after a tester with several Gmail accounts couldn't tell them apart (ADR 0081).
+
+A Gmail card shows the account it came to above its title, "Gmail · maya.chen@example.com", collapsed or expanded, in the Panel and on the lock-screen view. Gmail puts the address in the notification's sub text. Other apps show their sub text only on an expanded card, since many put a count or progress there. App stacks still gather an app's neighbouring cards whatever the account: a collapsed stack shows its newest mail's account. Where the lock-screen view hides content, the account is hidden too.
+
 ## The Held order
 
 Agreed in December 2026 after a tester's App stack jumped down the list when its newest mail was cleared (ADR 0068).
@@ -350,6 +356,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - With a chat split between New and Earlier, tap Earlier's Clear. The checked messages go, the New one stays, and the chat stays in the system shade. Do the same by swiping the chat's Earlier stack.
 - Open a Conversation stack and tap its title. It collapses, as Show less does.
 - Turn off *Stack chats from different people*, then receive one-message chats from two people in the same app and check them. Earlier shows two cards, not one stack. Mails from the same app still stack.
+- Gmail mail to two accounts: each collapsed card shows "Gmail · " and its own address above the sender. A card from another app with sub text shows it only when expanded.
 - Turn on *Swipe actions*, set Swipe right to Mark as read and Swipe left to Snooze. Drag a Gmail card right: a band says Mark as read, and letting go marks it read in Gmail and the card goes. Drag a card from an app with no Mark as read button right: the band says Clear. Drag a card left: the band says Snooze 1 h, and the card comes back as New an hour later. Turn Swipe to clear off: Swipe actions greys out.
 - After a Mark as read swipe on a Gmail card, or tapping its Delete button, Gmail's "Marked as read" or "Deleted" card doesn't show in New, on the edge handle's count or on the lock-screen view; it goes a few seconds later.
 - Turn off *Swipe to clear* and swipe a card. It springs back and nothing opens. Press and hold it and tap Clear: it's cleared.

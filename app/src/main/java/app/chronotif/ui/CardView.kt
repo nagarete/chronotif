@@ -231,9 +231,10 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
 
         iconBox.bind(e, c)
 
-        val showApp = expanded && !c.redacted
+        // Gmail's account shows even collapsed, so two accounts' mail can be told apart (ADR 0081).
+        val showApp = (expanded || c.account != null) && !c.redacted
         app.visibility = if (showApp) VISIBLE else GONE
-        if (showApp) app.text = listOfNotNull(c.appName, c.subText).joinToString(" · ")
+        if (showApp) app.text = listOfNotNull(c.appName, if (expanded) c.subText else c.account).joinToString(" · ")
 
         title.text = c.title
         time.text = if (e.kind != Kind.NOTIFICATION) "" else Ui.relTime(context, at, today)
