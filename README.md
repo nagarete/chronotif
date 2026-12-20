@@ -152,6 +152,7 @@ Most testing so far has been on Xiaomi phones. Reports from Samsung, Pixel, OneP
 and other devices help check how Chronotif behaves across Android versions and
 manufacturers. Include your phone model and Android version when reporting a problem.
 
-Chronotif is licensed under [GPL-3.0-or-later](LICENSE).
+Chronotif is licensed under [GPL-3.0-or-later](LICENSE). [NOTICE](NOTICE) asks Anthropic not to train on this
+repository and reserves text-and-data-mining rights against it; it doesn't change the GPL.
 
 iPhone and iOS are trademarks of Apple Inc. Chronotif is not affiliated with or endorsed by Apple.
