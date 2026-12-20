@@ -9,8 +9,7 @@ import android.os.Looper
 import android.view.WindowManager
 import app.chronotif.ui.SetupActivity
 import org.junit.After
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,13 +53,26 @@ class HandleAfterOverlayTest {
     @Test fun `granting display over other apps after the listener connected shows the handle`() {
         ShadowSettings.setCanDrawOverlays(false)
         Robolectric.buildService(ListenerService::class.java).create().get().onListenerConnected()
-        assertFalse(handles() > 0)
+        assertEquals(0, handles())
 
         val settings = Robolectric.buildActivity(SetupActivity::class.java).setup()
         ShadowSettings.setCanDrawOverlays(true)
         settings.pause().resume()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertTrue(handles() == 1)
+        assertEquals(1, handles())
+    }
+
+    @Test fun `a handle turned off stays off when display over other apps is granted`() {
+        Prefs.handleEnabled = false
+        ShadowSettings.setCanDrawOverlays(false)
+        Robolectric.buildService(ListenerService::class.java).create().get().onListenerConnected()
+
+        val settings = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        ShadowSettings.setCanDrawOverlays(true)
+        settings.pause().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, handles())
     }
 }
