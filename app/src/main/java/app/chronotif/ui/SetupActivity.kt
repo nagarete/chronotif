@@ -290,6 +290,8 @@ class SetupActivity : Activity() {
         refreshAll()
         // Back from granting a permission (e.g. display over other apps): let the strip re-check.
         StatusBarSwipe.instance?.refresh()
+        // The listener only draws the handle when it connects, so overlay access granted after it needs this.
+        applyHandle()
         superpowersTurnedOn()
         Updater.foreground = true
         Updater.watch(onUpdater)
