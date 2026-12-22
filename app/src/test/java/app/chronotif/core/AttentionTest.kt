@@ -320,6 +320,21 @@ class AttentionTest {
     }
 
     @Test
+    fun sameTextPostedAgainOnAnAlertingChannelArrivesAgain() {
+        val c = AlertClock()
+        assertEquals(100, c.onPosted("k", 100, signature = 1, quiet = false, alerting = true))
+        // T3 Code posting "Done" again for the same thread: Android rings, so it's an arrival (ADR 0086).
+        assertEquals(200, c.onPosted("k", 200, signature = 1, quiet = false, alerting = true))
+        // The same post delivered twice isn't a second arrival.
+        assertEquals(200, c.onPosted("k", 200, signature = 1, quiet = false, alerting = true))
+        // Marked to alert only once: Android stays silent, so neither does New.
+        assertEquals(200, c.onPosted("k", 300, signature = 1, quiet = true, alerting = true))
+        // A silent channel's refresh stays put.
+        assertEquals(400, c.onPosted("s", 400, signature = 1, quiet = false, alerting = false))
+        assertEquals(400, c.onPosted("s", 500, signature = 1, quiet = false, alerting = false))
+    }
+
+    @Test
     fun silentMessagesAdvanceAttentionEvenWhenTheBodyRepeats() {
         val c = AlertClock()
         fun post(time: Long, message: MessageStamp?) =

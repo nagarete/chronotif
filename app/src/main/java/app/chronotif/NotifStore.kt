@@ -3,6 +3,7 @@
 package app.chronotif
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -259,11 +260,13 @@ object NotifStore {
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.
         val returned = Prefs.unsnooze(sbn.key)
         val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else sbn.postTime
+        val ranking = rankingOf(sbn.key, map)
         val alertTime = clock.onPosted(sbn.key, postTime, Content.signature(n), quiet,
             conversation = !live && Content.isConversation(n),
-            message = Content.incomingMessage(n), returned = returned)
+            message = Content.incomingMessage(n), returned = returned,
+            alerting = ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT)
         entries.remove(sbn.key)
-        val e = Entry(sbn, rankingOf(sbn.key, map), alertTime)
+        val e = Entry(sbn, ranking, alertTime)
         entries[sbn.key] = e
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)
