@@ -142,6 +142,15 @@ class EdgeHandle(service: Context) {
         /** Width and height in dp of a handle of [shape]. */
         fun size(shape: Int): Pair<Int, Int> = SIZES[shape] ?: SIZES.getValue(Prefs.SHAPE_HALF_SMALL)
 
+        /** What the number sits in for [shape] in [look]: see [HandleCount.Room]. */
+        fun countRoom(shape: Int, look: Int): HandleCount.Room = when {
+            shape == Prefs.SHAPE_TAB && look == Prefs.LOOK_SOLID -> HandleCount.Room.TAB_SOLID
+            shape == Prefs.SHAPE_TAB -> HandleCount.Room.TAB_BADGE
+            shape == Prefs.SHAPE_HALF_SMALL -> HandleCount.Room.SMALL_HALF
+            shape == Prefs.SHAPE_BUTTON && look == Prefs.LOOK_SOLID -> HandleCount.Room.BUTTON_BOLD
+            else -> HandleCount.Room.ROOMY
+        }
+
         /** The handle's usual colour, as RGB: see [Prefs.handleColour]. */
         fun idleColour(colour: Int = Prefs.handleColour): Int = when (colour) {
             Prefs.COLOUR_WHITE -> 0xFFFFFF
@@ -412,12 +421,12 @@ class EdgeHandle(service: Context) {
         private val count = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = HandleCount.BASE_DP * context.resources.displayMetrics.density
+            textSize = HandleCount.px(HandleCount.BASE_DP, context.resources.displayMetrics.density)
             typeface = Typeface.create(Typeface.DEFAULT, 600, false)
         }
         /** Sets the number's size when its setting, shape or style changes, never per frame. */
         private fun sizeCount() {
-            count.textSize = HandleCount.sizeDp(shape, look, countSize) * context.resources.displayMetrics.density
+            count.textSize = HandleCount.px(HandleCount.sizeDp(countRoom(shape, look), countSize), context.resources.displayMetrics.density)
         }
         private val trigger = context.dp(22).toFloat()
         private val tab = RectF()
