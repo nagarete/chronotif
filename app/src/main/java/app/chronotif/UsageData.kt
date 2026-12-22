@@ -520,6 +520,7 @@ object UsageData {
         "set_handle_look" to Prefs.handleLook,
         // 0 Off, 1 New, 2 All.
         "set_handle_count" to Prefs.handleCount,
+        "set_handle_count_size" to Prefs.handleCountSize,
         "set_handle_pending_colour" to Prefs.handlePendingColour,
         "set_handle_opacity" to Prefs.handleOpacity,
         "set_handle_hide_landscape" to Prefs.handleHideLandscape,

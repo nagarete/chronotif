@@ -54,6 +54,7 @@ import app.chronotif.Updater
 import app.chronotif.UsageData
 import app.chronotif.core.Appearance
 import app.chronotif.core.CardSize
+import app.chronotif.core.HandleCount
 import app.chronotif.core.LockClock
 import app.chronotif.core.SettingMatch
 import app.chronotif.core.TimeFormat
@@ -1342,6 +1343,14 @@ class SetupActivity : Activity() {
                 applyHandle()
                 reshow()
             }.also { if (line) unavailable(it) }
+            // The number grows inside the handle, so the slider has nothing to size while Count is Off.
+            val sizes = (HandleCount.MAX_PERCENT - HandleCount.MIN_PERCENT) / HandleCount.STEP_PERCENT
+            slider(R.string.handle_count_size, sizes, (Prefs.handleCountSize - HandleCount.MIN_PERCENT) / HandleCount.STEP_PERCENT,
+                label = { getString(R.string.handle_count_size, HandleCount.MIN_PERCENT + it * HandleCount.STEP_PERCENT) },
+                onDone = ::reshow) {
+                Prefs.handleCountSize = HandleCount.MIN_PERCENT + it * HandleCount.STEP_PERCENT
+                applyHandle()
+            }.also { if (line || Prefs.handleCount == Prefs.COUNT_OFF) unavailable(it) }
             // The handle follows the slider live; the shape previews catch up when it's let go.
             slider(R.string.handle_opacity, (Prefs.HANDLE_OPACITY_MAX - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
                 (Prefs.handleOpacity - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
@@ -2582,6 +2591,7 @@ class SetupActivity : Activity() {
                                 R.string.lock_clock_position -> lockClockPositionLabel(Prefs.lockClockPosition)
                                 R.string.lock_clock_size -> getString(R.string.lock_clock_size, Prefs.lockClockSize)
                                 R.string.handle_opacity -> opacityLabel(Prefs.handleOpacity)
+                                R.string.handle_count_size -> getString(R.string.handle_count_size, Prefs.handleCountSize)
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)

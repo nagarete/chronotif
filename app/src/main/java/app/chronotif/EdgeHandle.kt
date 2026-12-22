@@ -26,6 +26,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import app.chronotif.core.HandleAction
+import app.chronotif.core.HandleCount
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
 import app.chronotif.ui.Ui
@@ -118,6 +119,9 @@ class EdgeHandle(service: Context) {
         private const val SETTLE_DELAY = 2000L
         private const val SETTLE_FADE = 500L
 
+        /** The number a settings preview draws when Count is on, so Count size shows. */
+        private const val PREVIEW_COUNT = 12
+
         /** Width and height of each [Prefs.handleShape] in dp, and the circle's gap from the edge. */
         private val SIZES = mapOf(
             Prefs.SHAPE_TAB to (20 to 120),
@@ -137,6 +141,15 @@ class EdgeHandle(service: Context) {
 
         /** Width and height in dp of a handle of [shape]. */
         fun size(shape: Int): Pair<Int, Int> = SIZES[shape] ?: SIZES.getValue(Prefs.SHAPE_HALF_SMALL)
+
+        /** What the number sits in for [shape] in [look]: see [HandleCount.Room]. */
+        fun countRoom(shape: Int, look: Int): HandleCount.Room = when {
+            shape == Prefs.SHAPE_TAB && look == Prefs.LOOK_SOLID -> HandleCount.Room.TAB_SOLID
+            shape == Prefs.SHAPE_TAB -> HandleCount.Room.TAB_BADGE
+            shape == Prefs.SHAPE_HALF_SMALL -> HandleCount.Room.SMALL_HALF
+            shape == Prefs.SHAPE_BUTTON && look == Prefs.LOOK_SOLID -> HandleCount.Room.BUTTON_BOLD
+            else -> HandleCount.Room.ROOMY
+        }
 
         /** The handle's usual colour, as RGB: see [Prefs.handleColour]. */
         fun idleColour(colour: Int = Prefs.handleColour): Int = when (colour) {
@@ -172,6 +185,7 @@ class EdgeHandle(service: Context) {
                 this.shape = shape
                 look = Prefs.handleLook
                 countMode = Prefs.handleCount
+                countSize = Prefs.handleCountSize
                 idle = idleColour()
                 lit = newColour(context)
                 pending = newColour(context, Prefs.handlePendingColour, Prefs.handlePendingRgb)
@@ -262,6 +276,7 @@ class EdgeHandle(service: Context) {
         v.shape = Prefs.handleShape
         v.look = Prefs.handleLook
         v.countMode = Prefs.handleCount
+        v.countSize = Prefs.handleCountSize
         v.rest = Prefs.handleOpacity / 100f
         count(v)
         layout()
@@ -363,6 +378,7 @@ class EdgeHandle(service: Context) {
             set(v) {
                 if (field != v) {
                     field = v
+                    sizeCount()
                     invalidate()
                 }
             }
@@ -370,6 +386,16 @@ class EdgeHandle(service: Context) {
             set(v) {
                 if (field != v) {
                     field = v
+                    sizeCount()
+                    invalidate()
+                }
+            }
+        /** How big the count is, in percent: see [Prefs.handleCountSize]. */
+        var countSize = HandleCount.DEFAULT_PERCENT
+            set(v) {
+                if (field != v) {
+                    field = v
+                    sizeCount()
                     invalidate()
                 }
             }
@@ -395,8 +421,12 @@ class EdgeHandle(service: Context) {
         private val count = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = context.dp(11).toFloat()
+            textSize = HandleCount.px(HandleCount.BASE_DP, context.resources.displayMetrics.density)
             typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        }
+        /** Sets the number's size when its setting, shape or style changes, never per frame. */
+        private fun sizeCount() {
+            count.textSize = HandleCount.px(HandleCount.sizeDp(countRoom(shape, look), countSize), context.resources.displayMetrics.density)
         }
         private val trigger = context.dp(22).toFloat()
         private val tab = RectF()
@@ -437,7 +467,7 @@ class EdgeHandle(service: Context) {
          * The number drawn, 0 for none. On All it is the New count while anything is New, else the
          * Pending count, so it goes back to the Pending count after a check (ADR 0055).
          */
-        private val shown get() = when (countMode) {
+        private val shown get() = if (preview && countMode != Prefs.COUNT_OFF) PREVIEW_COUNT else when (countMode) {
             Prefs.COUNT_NEW -> newCount
             Prefs.COUNT_ALL -> if (newCount > 0) newCount else pendingCount
             else -> 0

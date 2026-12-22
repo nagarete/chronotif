@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.chronotif.core.AppLevel
 import app.chronotif.core.Appearance
+import app.chronotif.core.HandleCount
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
 import app.chronotif.core.CardSize
@@ -667,6 +668,11 @@ object Prefs {
     var handleCount: Int
         get() = sp.getInt("handle_count_mode", COUNT_OFF)
         set(v) = sp.edit().putInt("handle_count_mode", v).apply()
+
+    /** How big the handle's count is, in percent from 80 to 160 (ADR 0089); 100 is the size it always had. */
+    var handleCountSize: Int
+        get() = sp.getInt("handle_count_size", HandleCount.DEFAULT_PERCENT).coerceIn(HandleCount.MIN_PERCENT, HandleCount.MAX_PERCENT)
+        set(v) = sp.edit().putInt("handle_count_size", v.coerceIn(HandleCount.MIN_PERCENT, HandleCount.MAX_PERCENT)).apply()
 
     /**
      * The edge handle's colour while anything is Pending and its New colour doesn't apply: one of
