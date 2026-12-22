@@ -2105,6 +2105,57 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun androidsOwnRunningShowsInNewAtItsTimeUntilChecked() {
+        // ADR 0090. Running already there when the rule came in stays behind the pill.
+        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().putLong("running_in_new_since", 500).commit()
+        Prefs.markChecked(1000)
+        @Suppress("DEPRECATION")
+        fun system(title: String, time: Long, id: Int, tag: String? = null) {
+            val n = Notification.Builder(context, "usb").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title).setOngoing(true).build()
+            NotifStore.post(StatusBarNotification("android", "android", id, tag, 1000, 0, 0, n, Process.myUserHandle(), time), ranking)
+        }
+        system("Old service", 400, 1)
+        system("Chronotif is displaying over other apps", 1200, 2,
+            tag = "com.android.server.wm.AlertWindowNotification - ${BuildConfig.APPLICATION_ID}")
+        plain("Lunch at 1?", 1500, 3, "example.chat")
+        system("USB debugging is on", 2000, 4)
+        post(Notification.Builder(context, "service").setContentTitle("Sync is running").setOngoing(true).build(),
+            time = 2100, id = 5, pkg = "example.sync")
+        assertEquals("It never counts as New", 1, NotifStore.newCount())
+        withLockList { list, container ->
+            list.render()
+            assertFalse("The lock-screen view keeps it behind the pill", shownTexts(container).contains("USB debugging is on"))
+        }
+
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val container = LinearLayout(activity)
+            val list = NotifList(object : NotifList.Host {
+                override val context: Context = activity
+                override fun launched() {}
+                override fun guarded(action: () -> Unit) = action()
+            }, container, onLock = false)
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue("USB sits in New above the older chat", shown.indexOf("USB debugging is on") in 0 until shown.indexOf("Lunch at 1?"))
+            assertTrue("Everything else Running stays behind the pill", shown.contains("3 running"))
+            assertFalse(shown.contains("Old service") || shown.contains("Sync is running") ||
+                shown.contains("Chronotif is displaying over other apps"))
+
+            Prefs.markChecked(3000)
+            list.render()
+            val checked = shownTexts(container)
+            assertFalse("Checked, it goes back behind the pill", checked.contains("USB debugging is on"))
+            assertTrue(checked.contains("4 running"))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+
+    }
+
+    @Test
     fun pausedMediaStaysAMediaPlayerInsteadOfFallingIntoEarlier() {
         // Players drop the ongoing flag when paused.
         val paused = post(Notification.Builder(context, "media").setContentTitle("Song")

@@ -17,7 +17,8 @@
       "A message that arrives late now shows as New instead of going straight to Earlier.",
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
-      "Appearance has a Corner radius slider for how round cards are."
+      "Appearance has a Corner radius slider for how round cards are.",
+      "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive."
     ]
   },
   "stable": [
