@@ -1053,6 +1053,84 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** A one-message chat shaped like WhatsApp's: MessagingStyle, a tagged Mark as read button, its own notification per chat. */
+    private fun whatsAppChat(from: String, text: String, time: Long, id: Int): Entry {
+        val person = Person.Builder().setName(from).setKey(from).build()
+        val read = android.app.PendingIntent.getBroadcast(context, id, Intent("example.read.$id"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        return post(Notification.Builder(context, "messages")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setGroup("chats")
+            .setStyle(Notification.MessagingStyle(me).addMessage(text, time, person))
+            .addAction(Notification.Action.Builder(null, "Mark as read", read)
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
+            .build(), time = time, id = id, pkg = "example.whatsapp")
+    }
+
+    /** In the list now, taking room: a card's view that is still a child of [container]. */
+    private fun cardsIn(container: LinearLayout) =
+        (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<app.chronotif.ui.CardView>()
+
+    /** A finger swiping [card] most of its width to the right and letting go: it slides off, then its action runs. */
+    private fun swipeRight(card: app.chronotif.ui.CardView) {
+        measure(card, 1000)
+        fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+        touch(MotionEvent.ACTION_DOWN, 100f)
+        touch(MotionEvent.ACTION_MOVE, 700f)
+        touch(MotionEvent.ACTION_UP, 700f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    }
+
+    @Test
+    fun aChatSwipedToMarkAsReadLeavesNoGapWhileTheAppIsSlowToTakeItAway() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val lunch = whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        whatsAppChat("Ana Ruiz", "See you there", time = 3000, id = 3)
+        Prefs.markChecked(5000)
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+            assertEquals("The open stack shows each chat", 3, cardsIn(container).size)
+            swipeRight(cardShowing(container, "Lunch at 1?"))
+            assertEquals(listOf(lunch.key to Notification.Action.SEMANTIC_ACTION_MARK_AS_READ), got.pressed)
+            // WhatsApp takes a few seconds to cancel the chat; until then its card takes no room.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500))
+            list.render()
+            assertFalse("No room held for the swiped chat", cardsIn(container).any { "Lunch at 1?" in texts(it) })
+            assertEquals(2, cardsIn(container).size)
+            NotifStore.remove(lunch.key, ranking)
+            list.render()
+            assertEquals(2, cardsIn(container).size)
+        }
+    }
+
+    @Test
+    fun aChatTheAppLeavesUpAfterMarkAsReadComesBackInPlace() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        Prefs.markChecked(5000)
+        withSwipingPanelList { list, container, _ ->
+            // In a window, as the Panel's list is, so its timers run.
+            (container.context as Activity).setContentView(container)
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+            swipeRight(cardShowing(container, "Lunch at 1?"))
+            assertFalse(cardsIn(container).any { "Lunch at 1?" in texts(it) })
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
+            val back = cardsIn(container).singleOrNull { "Lunch at 1?" in texts(it) }
+            assertNotNull("Shown again: ${shownTexts(container)}", back)
+            assertEquals("Not left off the side", 0f, back!!.translationX)
+            val shown = shownTexts(container)
+            assertTrue("Back where it was, in the open stack under Leo: $shown",
+                shown.indexOf("Show less") in 0 until shown.indexOf("Running late") &&
+                    shown.indexOf("Running late") < shown.indexOf("Lunch at 1?"))
+        }
+    }
+
     @Test
     fun aCardWithoutTheAppsButtonIsClearedAndItsBandSaysSo() {
         Prefs.swipeActions = true
@@ -2271,10 +2349,10 @@ class NotificationBehaviorTest {
             assertEquals(1, dispatched)
             assertNotNull(NotifStore.get(entry.key))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(950))
-            assertSame(card, views(container).filterIsInstance<MediaPlayerView>().single())
-            assertEquals(0f, card.translationX, 0.01f)
-            assertEquals(1f, card.alpha, 0.01f)
-            assertFalse(card.swipe.dismissing)
+            val back = views(container).filterIsInstance<MediaPlayerView>().single()
+            assertEquals(0f, back.translationX, 0.01f)
+            assertEquals(1f, back.alpha, 0.01f)
+            assertFalse(back.swipe.dismissing)
         } finally {
             controller.pause().stop().destroy()
         }

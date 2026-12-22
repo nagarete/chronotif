@@ -20,6 +20,7 @@ import app.chronotif.AppButtons
 import app.chronotif.CardSource
 import app.chronotif.Apps
 import app.chronotif.Content
+import app.chronotif.NotifStore
 import app.chronotif.Prefs
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
@@ -98,7 +99,12 @@ class NotifList(
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
     private val openStacks = HashSet<String>()
-    private val pendingDismiss = HashSet<String>()
+    /**
+     * Notifications swiped or cleared away that Android hasn't taken away yet. Their cards are left
+     * out of the list at once, so it closes up rather than holding an empty slot while the app works.
+     * Each holds its latest [hideUntilGone], so an earlier one's wait can't bring the card back early.
+     */
+    private val pendingDismiss = HashMap<String, Any>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
     /** [Prefs.stackChats], read once per [render]. */
@@ -242,6 +248,7 @@ class NotifList(
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
+            if (e.key in pendingDismiss) return@filter false
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)
             vis[e.key] = v
@@ -279,7 +286,7 @@ class NotifList(
                 val r = redacted(e)
                 CardLook(e, style, open = e.key in expanded && !r,
                     reply = replying?.takeIf { it.first == e.key }?.second ?: -1, newSince, r,
-                    dismissing = e.key in pendingDismiss, ago = Ui.relTime(ctx, e.alertTime, today),
+                    ago = Ui.relTime(ctx, e.alertTime, today),
                     name = conversationName(e), icons = Apps.generation).also {
                     it.today = today
                     it.content = contentOf(e, r)
@@ -292,7 +299,7 @@ class NotifList(
             rows += Row("mp:${e.key}", { MediaPlayerView(ctx, this) }) { v ->
                 v as MediaPlayerView
                 v.bind(e, contentOf(e, redacted(e)))
-                if (e.key !in pendingDismiss) v.swipe.reset(v)
+                v.swipe.reset(v)
                 v.layoutParams = gap(8)
             }
         }
@@ -476,17 +483,20 @@ class NotifList(
             val sorted = ps.sortedByDescending { it.time }
             return if (stack) Attention.appStacks(sorted, time = { it.time }, app = ::stackApp) else sorted.map { listOf(it) }
         }
+        fun heldOf(groups: List<List<Piece>>) = groups.map { g -> g.map { HeldCard(it.e.key, it.time) } }
         val before = held[section]
-        val groups = if (!Prefs.keepOrder || before == null) {
-            grouped(pieces)
-        } else {
-            val byKey = pieces.associateBy { it.e.key }
-            val kept = before.map { g -> g.mapNotNull { h -> byKey[h.key]?.takeIf { it.time <= h.time } } }.filter { it.isNotEmpty() }
-            val keptKeys = kept.flatten().mapTo(HashSet()) { it.e.key }
-            grouped(pieces.filter { it.e.key !in keptKeys }) + kept
+        if (!Prefs.keepOrder || before == null) {
+            return grouped(pieces).also { held[section] = heldOf(it) }
         }
-        held[section] = groups.map { g -> g.map { HeldCard(it.e.key, it.time) } }
-        return groups
+        val byKey = pieces.associateBy { it.e.key }
+        // A card swiped away keeps its place while Android takes it away, so one the app leaves up comes back there.
+        val keptHeld = before.map { g -> g.filter { h -> byKey[h.key]?.let { it.time <= h.time } ?: (h.key in pendingDismiss) } }
+            .filter { it.isNotEmpty() }
+        val kept = keptHeld.map { g -> g.mapNotNull { byKey[it.key] } }.filter { it.isNotEmpty() }
+        val keptKeys = kept.flatten().mapTo(HashSet()) { it.e.key }
+        val arrivals = grouped(pieces.filter { it.e.key !in keptKeys })
+        held[section] = heldOf(arrivals) + keptHeld
+        return arrivals + kept
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
@@ -659,7 +669,7 @@ class NotifList(
             } else {
                 v.card.bind(top.e, top.c, style, false, -1, today, id = "$stackId#top")
             }
-            if (top.e.key !in pendingDismiss) v.card.swipe.reset(v.card)
+            v.card.swipe.reset(v.card)
             v.layoutParams = gap(8)
         }
     }
@@ -710,7 +720,7 @@ class NotifList(
                 v.card.bind(e, c.forMessage(latest), style, false, -1, today, id = "$stackId#top", at = latest.time)
                 // The thumbnail is the latest message's photo; "+n" counts the others inside.
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
-                if (e.key !in pendingDismiss) v.card.swipe.reset(v.card)
+                v.card.swipe.reset(v.card)
                 v.layoutParams = gap(8)
             }
         }
@@ -817,11 +827,7 @@ class NotifList(
         }
         // The listener must confirm removal. If Android refuses to cancel the
         // notification, restore the card instead of leaving a phantom dismissal.
-        pendingDismiss += e.key
-        container.postDelayed({
-            pendingDismiss -= e.key
-            if (source.get(e.key) != null) render()
-        }, 900)
+        hideUntilGone(listOf(e.key))
     }
 
     /** The notification as it is now: apps repost with fresh buttons, and an old one may no longer work. */
@@ -977,8 +983,9 @@ class NotifList(
             render()
             return
         }
-        // Apps take the card away once it's read or archived. If one doesn't, it comes back.
-        hideUntilGone(listOf(e.key))
+        // Apps take the card away once it's read or archived, WhatsApp a few seconds later. If one
+        // doesn't, it comes back once a repost would no longer count as its confirmation (ADR 0080).
+        hideUntilGone(listOf(e.key), NotifStore.CONFIRMATION_MS)
         runAction(live, now)
     }
 
@@ -1001,25 +1008,25 @@ class NotifList(
         SnoozeFor.TOMORROW_MORNING -> R.string.swipe_band_tomorrow
     }
 
-    /** Keeps [keys]' cards out of sight while Android takes them away; any still there come back. */
-    private fun hideUntilGone(keys: List<String>) {
-        pendingDismiss += keys
+    /**
+     * Leaves [keys]' cards out of the list while Android takes them away; any still there after
+     * [wait] ms come back. A later hide of the same card starts its wait again.
+     */
+    private fun hideUntilGone(keys: List<String>, wait: Long = 900) {
+        val hide = Any()
+        keys.forEach { pendingDismiss[it] = hide }
         render()
         container.postDelayed({
-            pendingDismiss -= keys.toSet()
-            if (keys.any { source.get(it) != null }) render()
-        }, 900)
+            val ended = keys.filter { pendingDismiss[it] === hide }
+            pendingDismiss.keys.removeAll(ended.toSet())
+            if (ended.any { source.get(it) != null }) render()
+        }, wait)
     }
 
     private fun dismissAll(entries: List<Entry>) {
-        val keys = entries.filter { it.clearable }.map { it.key }
-        pendingDismiss += keys
         source.dismissAll(entries)
-        // If the system refused (or we lost the listener), bring the cards back.
-        container.postDelayed({
-            pendingDismiss -= keys.toSet()
-            if (keys.any { source.get(it) != null }) render()
-        }, 900)
+        // If the system refused (or we lost the listener), the cards come back.
+        hideUntilGone(entries.filter { it.clearable }.map { it.key })
     }
 
     // --- Rows -------------------------------------------------------------------------
@@ -1190,7 +1197,7 @@ class NotifList(
      */
     private data class CardLook(
         val e: Entry, val style: CardView.Style, val open: Boolean, val reply: Int, val newSince: Long,
-        val redacted: Boolean, val dismissing: Boolean, val ago: String, val name: Any?, val icons: Int,
+        val redacted: Boolean, val ago: String, val name: Any?, val icons: Int,
     ) {
         lateinit var today: Ui.Today
         lateinit var content: Content
@@ -1219,7 +1226,7 @@ class NotifList(
         fun drawCard(v: View, l: CardLook) {
             v as CardView
             v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince)
-            if (!l.dismissing) v.swipe.reset(v)
+            v.swipe.reset(v)
             v.layoutParams = cardGap(v)
         }
 
