@@ -16,8 +16,10 @@ import org.json.JSONObject
 /**
  * Posts made-up notifications on command:
  *   am broadcast -f 32 -n <pkg>/app.chronotif.demo.Post --es do msg --es conv maya --es from "Maya Chen" --es text "Hi"
- * Commands: msg (adds a message to a conversation and reposts it), note, cancel, read, reset.
+ * Commands: msg (adds a message to a conversation and reposts it), repost (posts it again as it is), note, cancel, read, reset.
  * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
+ * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later (a negative one never), and
+ * `--ez summary true` groups the chats under a group summary that read posts again while chats remain.
  */
 class Post : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -25,12 +27,27 @@ class Post : BroadcastReceiver() {
         channels(nm)
         when (intent.getStringExtra("do")) {
             "msg" -> message(context, nm, intent)
+            "repost" -> {
+                val conv = intent.getStringExtra("conv") ?: "chat"
+                val stored = state(context).getString(conv, null)?.let(::JSONObject) ?: return
+                nm.notify(conv.hashCode(), build(context, conv, stored, stored.getJSONArray("messages")))
+            }
             "note" -> note(context, nm, intent)
             "cancel" -> nm.cancel(intent.getIntExtra("id", 0))
             "read" -> {
                 val conv = intent.getStringExtra("conv") ?: "chat"
-                state(context).edit().remove(conv).commit()
-                nm.cancel(conv.hashCode())
+                val stored = state(context).getString(conv, null)?.let(::JSONObject)
+                val after = stored?.optLong("readafter", 0L) ?: 0L
+                val summary = stored?.optBoolean("summary", false) == true
+                // An app that leaves the chat up after Mark as read.
+                if (after < 0) return
+                val done = goAsync()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    state(context).edit().remove(conv).commit()
+                    nm.cancel(conv.hashCode())
+                    if (summary) summary(context, nm)
+                    done.finish()
+                }, after)
             }
             "reset" -> {
                 nm.cancelAll()
@@ -56,6 +73,8 @@ class Post : BroadcastReceiver() {
         val stored = JSONObject(prefs.getString(conv, null) ?: "{\"messages\":[]}")
         i.getStringExtra("title")?.let { stored.put("title", it) }
         if (i.hasExtra("group")) stored.put("group", i.getBooleanExtra("group", false))
+        if (i.hasExtra("readafter")) stored.put("readafter", i.getIntExtra("readafter", 0).toLong())
+        if (i.hasExtra("summary")) stored.put("summary", i.getBooleanExtra("summary", false))
         val messages = stored.getJSONArray("messages")
         messages.put(JSONObject()
             .put("from", i.getStringExtra("from") ?: "me")
@@ -64,6 +83,22 @@ class Post : BroadcastReceiver() {
             .put("photo", i.getStringExtra("photo") ?: ""))
         prefs.edit().putString(conv, stored.toString()).commit()
         nm.notify(conv.hashCode(), build(context, conv, stored, messages))
+        if (stored.optBoolean("summary", false)) summary(context, nm)
+    }
+
+    /** WhatsApp's group summary over its chats: posted again with each change, gone with the last chat. */
+    private fun summary(context: Context, nm: NotificationManager) {
+        val chats = state(context).all.values.count { (it as? String)?.let(::JSONObject)?.optBoolean("summary") == true }
+        if (chats == 0) {
+            nm.cancel(SUMMARY_ID)
+            return
+        }
+        nm.notify(SUMMARY_ID, builder(context, "messages")
+            .setContentTitle("$chats chats")
+            .setGroup(GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .build())
     }
 
     private fun build(context: Context, conv: String, stored: JSONObject, messages: JSONArray): Notification {
@@ -91,6 +126,7 @@ class Post : BroadcastReceiver() {
             .setStyle(style)
             .setShowWhen(true)
             .setWhen(messages.getJSONObject(messages.length() - 1).getLong("time"))
+        if (stored.optBoolean("summary", false)) b.setGroup(GROUP)
         val large = if (group) Art.avatar(title, group = true) else lastSender?.let { Art.avatar(it.name.toString()) }
         large?.let { b.setLargeIcon(it) }
         val read = PendingIntent.getBroadcast(context, conv.hashCode(),
@@ -117,6 +153,9 @@ class Post : BroadcastReceiver() {
     }
 
     companion object {
+        private const val GROUP = "chats"
+        private const val SUMMARY_ID = 9_999
+
         fun builder(context: Context, channel: String): Notification.Builder =
             Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.glyph)

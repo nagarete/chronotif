@@ -59,6 +59,8 @@ object NotifStore {
     private val presses = HashMap<String, Press>()
     /** Notifications the app posted again after such a press: its confirmation, hidden until it goes (ADR 0080). */
     private val confirming = HashSet<String>()
+    /** Notifications whose card was swiped or cleared away, by key, until Android takes them away ([hideUntilGone]). */
+    private val swiped = HashMap<String, Swiped>()
     private val clock = AlertClock()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -95,6 +97,50 @@ object NotifStore {
         }, at + CONFIRMATION_MS)
     }
 
+    /**
+     * A notification as it was swiped away: its newest incoming message, or what it said when it has
+     * none, hidden until [until] (uptime).
+     */
+    private class Swiped(val message: MessageStamp?, val signature: Int, val until: Long)
+
+    /**
+     * [e]'s card was swiped or cleared away: it's hidden everywhere, the counts included, while
+     * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
+     * there after [waitMs], it shows again. Reposts that only refresh it, such as a player's progress,
+     * stay hidden; one that brings something new ([news]), such as a new message, shows at once.
+     */
+    fun hideUntilGone(e: Entry, waitMs: Long) {
+        val now = entries[e.key] ?: return
+        swiped.remove(e.key)?.let(main::removeCallbacksAndMessages)
+        val s = Swiped(Content.incomingMessage(e.n), Content.signature(e.n), SystemClock.uptimeMillis() + waitMs)
+        // Posted again during the swipe: the user never saw what's there now.
+        if (now !== e && news(now.n, s)) return
+        swiped[e.key] = s
+        // The lists and counts look again once it's due, whatever is open by then.
+        main.postAtTime({ if (swiped.remove(e.key) != null) changed() }, s, s.until)
+        changed()
+    }
+
+    /** Whether [key]'s card is hidden by [hideUntilGone] now. */
+    fun isHiding(key: String): Boolean {
+        val s = swiped[key] ?: return false
+        return key in entries && SystemClock.uptimeMillis() < s.until
+    }
+
+    /**
+     * Whether [n] brings something [s] didn't show: a newer incoming message, or for a notification
+     * without messages, other words. A player's or a download's progress, or a chat posted again
+     * without its read message, isn't.
+     */
+    private fun news(n: Notification, s: Swiped): Boolean {
+        val message = Content.incomingMessage(n)
+        val was = s.message
+        if (message == null && was == null) return Content.signature(n) != s.signature
+        if (message == null) return false
+        if (was == null) return true
+        return message.time > was.time || message.time == was.time && message.signature != was.signature
+    }
+
     fun hiddenMessages(key: String): Set<String> = hidden[key].orEmpty()
 
     fun hideMessage(key: String, messageId: String) {
@@ -116,6 +162,7 @@ object NotifStore {
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
                 !(e.isSummary && e.groupId in groupsWithChildren) &&
                 e.key !in confirming &&
+                !isHiding(e.key) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
     }
@@ -200,6 +247,7 @@ object NotifStore {
     fun remove(key: String, map: RankingMap?) {
         entries.remove(key)
         hidden.remove(key)
+        swiped.remove(key)?.let(main::removeCallbacksAndMessages)
         // The press stays until its time is up: an app may cancel first and then post its confirmation.
         confirming.remove(key)
         clock.onRemoved(key)
@@ -241,6 +289,8 @@ object NotifStore {
     private fun forgetPresses() {
         presses.clear()
         confirming.clear()
+        swiped.values.forEach(main::removeCallbacksAndMessages)
+        swiped.clear()
     }
 
     private fun put(sbn: StatusBarNotification, map: RankingMap) {
@@ -255,6 +305,7 @@ object NotifStore {
                 confirming -= sbn.key
             }
         }
+        swiped[sbn.key]?.let { if (news(n, it)) swiped.remove(sbn.key)?.let(main::removeCallbacksAndMessages) }
         val live = Content.kind(sbn) != Kind.NOTIFICATION
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.

@@ -119,6 +119,7 @@ class SwipeDismiss(
                         .withEndAction {
                             v.animate().setUpdateListener(null)
                             hideBand(v)
+                            swept = true
                             going?.run?.invoke()
                         }.start()
                 } else {
@@ -142,10 +143,15 @@ class SwipeDismiss(
         const val RESISTANCE = 0.12f
     }
 
+    /** Whether the view has slid all the way off and its action has run: until [reset], it's off the side. */
+    var swept = false
+        private set
+
     /** The view is being reused for fresh content: forget any finished dismissal. */
     fun reset(v: View) {
         if (dismissing) {
             dismissing = false
+            swept = false
             v.animate().cancel()
             v.translationX = 0f
             v.alpha = 1f
