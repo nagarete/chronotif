@@ -105,6 +105,33 @@ class TutorialTest {
     }
 
     @Test
+    fun aSampleSwipedToSnoozeOrToAMarkAsReadItLacksLeavesThePanelAtOnce() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.SNOOZE
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.MARK_READ
+        Tutorial.start(context, part)
+        val controller = Robolectric.buildActivity(PanelActivity::class.java).setup()
+        idle(2_000)
+        val root = controller.get().window.decorView
+        fun swipe(title: Int, to: Float) {
+            val card = views(root).filterIsInstance<app.chronotif.ui.CardView>().first { context.getString(title) in texts(it) }
+            card.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, 1000, card.measuredHeight)
+            fun touch(action: Int, x: Float) = card.swipe.onTouch(card, android.view.MotionEvent.obtain(0, 0, action, x, 50f, 0))
+            touch(android.view.MotionEvent.ACTION_DOWN, 500f)
+            touch(android.view.MotionEvent.ACTION_MOVE, to)
+            touch(android.view.MotionEvent.ACTION_UP, to)
+            idle(400)
+        }
+        swipe(R.string.sample_parcelly_title, 1100f)
+        assertFalse("Snoozed", texts(root).contains(context.getString(R.string.sample_parcelly_title)))
+        // A sample has no Mark as read button, so it's cleared instead.
+        swipe(R.string.sample_daybook_title, -100f)
+        assertFalse("Cleared", texts(root).contains(context.getString(R.string.sample_daybook_title)))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun stepsNoticeWhatWasTriedAndThePlaceIsKept() {
         val r = Tutorial.start(context, part)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)

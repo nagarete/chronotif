@@ -1154,6 +1154,43 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aCardSwipedAwayStaysGoneWhenItsAppPostsItAgainWithNothingNew() {
+        fun upload(percent: Int, text: String = "Uploading report.pdf") = post(Notification.Builder(context, "files")
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Files").setContentText(text)
+            .setProgress(100, percent, false).setOnlyAlertOnce(true).build(), time = 1000, id = 1, pkg = "example.files")
+        upload(10)
+        post(notification(listOf("Running late" to 2000L)), time = 2000, id = 2)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            swipeRight(cardShowing(container, "Uploading report.pdf"))
+            // The app reports its progress before Android has taken the card away.
+            upload(50)
+            list.render()
+            assertFalse(shownTexts(container).toString(), "Uploading report.pdf" in shownTexts(container))
+            upload(100, "report.pdf uploaded")
+            list.render()
+            assertTrue("Other words are news", "report.pdf uploaded" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun aChatPostedAgainWithoutItsReadMessageStaysGone() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1, then = "Or 2?" to 3000L)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            swipeRight(cardShowing(container, "Or 2?"))
+            // WhatsApp drops the message just read and posts the chat again with what's left.
+            whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+            list.render()
+            assertFalse(shownTexts(container).toString(), "Lunch at 1?" in shownTexts(container))
+            assertEquals(1, NotifStore.newCount())
+        }
+    }
+
+    @Test
     fun aChatSwipedAwayLeavesTheCountsAtOnce() {
         Prefs.swipeActions = true
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
@@ -1366,6 +1403,8 @@ class NotificationBehaviorTest {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
                     assertEquals("What the band said is what happens", listOf(if (late) "cleared" else "Mark as read"), did)
                     assertEquals("The next drag goes by what is known now", if (late) "Mark as read" else "Clear", card.swipePlan(1).band?.label)
+                    // The next round's mail is a fresh one, not this one posted again.
+                    NotifStore.remove(e.key, ranking)
                 }
             }
         }
