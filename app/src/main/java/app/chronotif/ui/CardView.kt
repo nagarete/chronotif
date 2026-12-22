@@ -80,7 +80,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     /** What a swipe towards a side does, and its band with Swipe actions on (ADR 0069). A plain Clear unless an owner sets it. */
     var swipePlan: (side: Int) -> SwipeDismiss.Plan = { SwipeDismiss.Plan(band = null) { onSwiped() } }
-    val swipe = SwipeDismiss({ swipeAllowed() }, resist = { !Prefs.swipeToClear }, plan = { swipePlan(it) })
+    val swipe = SwipeDismiss({ swipeAllowed() }, resist = { !Prefs.swipeToClear }, plan = { swipePlan(it) }, bandRadius = pal.corner(20))
 
     init {
         orientation = VERTICAL

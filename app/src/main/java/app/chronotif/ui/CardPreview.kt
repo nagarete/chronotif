@@ -336,7 +336,7 @@ class CardPreview private constructor(
         // Scrolling only: a tap on a number would otherwise bring up the keyboard.
         picker.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         buttons.addView(FrameLayout(context).apply {
-            background = Ui.rounded(pal.card or 0xFF000000.toInt(), dp(22).toFloat())
+            background = Ui.rounded(pal.card or 0xFF000000.toInt(), pal.corner())
             setPadding(dp(8), 0, dp(8), 0)
             addView(picker, LayoutParams(-2, -2, Gravity.CENTER))
         }, Ui.lp(LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })

@@ -14,10 +14,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
-import app.chronotif.Prefs
-import app.chronotif.core.Appearance
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -34,6 +31,11 @@ import kotlin.math.sign
 class SwipeDismiss(
     private val canDismiss: () -> Boolean,
     private val resist: () -> Boolean = { false },
+    /**
+     * The band's corner radius in px, from the card's Palette: the band's corners show beside the
+     * card's as it slides, so they follow Corner radius at the card's own density (ADR 0088).
+     */
+    internal val bandRadius: Float = 0f,
     private val plan: (side: Int) -> Plan,
 ) : View.OnTouchListener {
     /** What a swipe towards one side will do: its word, icon and colour; [springs] for None. */
@@ -173,7 +175,7 @@ class SwipeDismiss(
             hideBand(v)
             return
         }
-        val d = drawn ?: BandDrawable(v.context, v).also {
+        val d = drawn ?: BandDrawable(v.context, v, bandRadius).also {
             drawn = it
             parent.overlay.add(it)
         }
@@ -189,15 +191,13 @@ class SwipeDismiss(
     }
 
     /** A rounded band the size of the card, clipped to the strip the card has slid off. */
-    private class BandDrawable(context: Context, private val card: View) : Drawable() {
+    private class BandDrawable(context: Context, private val card: View, private val radius: Float) : Drawable() {
         var band: Band? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f, context.resources.displayMetrics)
             isFakeBoldText = true
         }
-        // Its corners show beside the card's as it slides, so they follow Corner radius (ADR 0088).
-        private val radius = (Appearance.corner(20, Prefs.cardCorner) * context.resources.displayMetrics.density).roundToInt().toFloat()
         private val pad = context.dp(20)
         private val iconSize = context.dp(20)
         private val res = context
