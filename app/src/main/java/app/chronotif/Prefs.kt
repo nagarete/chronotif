@@ -1172,6 +1172,14 @@ object Prefs {
         get() = sp.getLong("usage_exits_seen", 0L)
         set(v) = sp.edit().putLong("usage_exits_seen", v).apply()
 
+    /**
+     * Since when Android's own Running work shows in New when it arrives (ADR 0090): set the first
+     * time it's read, so what was already running when the rule came in stays behind the pill.
+     */
+    val runningInNewSince: Long
+        get() = sp.getLong("running_in_new_since", 0L).takeIf { it > 0L }
+            ?: System.currentTimeMillis().also { sp.edit().putLong("running_in_new_since", it).apply() }
+
     /** A new install of Usage data hasn't sent its first event yet. */
     var usageOnPending: Boolean
         get() = sp.getBoolean("usage_on_pending", false)

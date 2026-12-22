@@ -21,6 +21,7 @@ class Entry(
     val sbn: StatusBarNotification,
     var ranking: Ranking,
     override val alertTime: Long,
+    override val arrivesInNew: Boolean = false,
 ) : Meta {
     val key: String get() = sbn.key
     val n: Notification get() = sbn.notification
@@ -317,11 +318,28 @@ object NotifStore {
             message = Content.incomingMessage(n), returned = returned,
             alerting = ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT)
         entries.remove(sbn.key)
-        val e = Entry(sbn, ranking, alertTime)
+        val e = Entry(sbn, ranking, alertTime, arrivesInNew(sbn, alertTime))
         entries[sbn.key] = e
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)
     }
+
+    /**
+     * Whether [sbn] is Running work Android itself posted (Android System or System UI, such as USB
+     * debugging) that arrived after this rule came in, so it shows in New at its time (ADR 0090).
+     * Android's warning that Chronotif draws over other apps isn't news: the user turned that on.
+     */
+    private fun arrivesInNew(sbn: StatusBarNotification, alertTime: Long): Boolean =
+        Content.kind(sbn) == Kind.RUNNING &&
+            sbn.packageName in SYSTEM_PACKAGES &&
+            sbn.tag != OWN_OVERLAY_WARNING &&
+            alertTime > Prefs.runningInNewSince
+
+    /** Android System and System UI: Android's own notifications, the same on every phone. */
+    private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui")
+
+    /** The tag of Android's "displaying over other apps" warning for this build of Chronotif. */
+    private const val OWN_OVERLAY_WARNING = "com.android.server.wm.AlertWindowNotification - ${BuildConfig.APPLICATION_ID}"
 
     /** Search suggests the apps that notified most recently; calls, players, Running and Chronotif itself aren't suggestions. */
     private fun noteNotified(e: Entry) {

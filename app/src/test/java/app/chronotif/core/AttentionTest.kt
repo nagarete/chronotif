@@ -13,6 +13,7 @@ class AttentionTest {
         val app: String,
         override val alertTime: Long,
         override val kind: Kind = Kind.NOTIFICATION,
+        override val arrivesInNew: Boolean = false,
     ) : Meta
 
     @Test
@@ -290,6 +291,32 @@ class AttentionTest {
         val at = java.time.ZonedDateTime.of(2026, 12, 2, 21, 15, 0, 0, zone).toInstant().toEpochMilli()
         val end = java.time.ZonedDateTime.of(2026, 12, 3, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals(end, Snooze.tonight(at, zone))
+    }
+
+    @Test
+    fun androidsOwnRunningSitsInNewAtItsTimeUntilCheckedThenBehindThePill() {
+        val usb = N("usb", "android", 30, Kind.RUNNING, arrivesInNew = true)
+        val vpn = N("v", "vpn", 40, Kind.RUNNING)
+        val items = listOf(usb, vpn, N("a", "chat", 20), N("b", "mail", 50))
+        val before = Attention.sections(items, lastCheck = 10)
+        assertEquals(listOf("b", "usb", "a"), before.fresh.map { it.key })
+        assertEquals(listOf("v"), before.running.map { it.key })
+        // Checked: back behind the pill, never in Earlier.
+        val after = Attention.sections(items, lastCheck = 60)
+        assertEquals(listOf("b", "a"), after.earlier.map { it.key })
+        assertEquals(listOf("v", "usb"), after.running.map { it.key })
+        // The lock-screen view keeps it behind the pill, and it never counts as New.
+        assertEquals(listOf("v", "usb"), Attention.sections(items, lastCheck = 10, runningInNew = false).running.map { it.key })
+        assertFalse(Attention.isNew(usb, 10))
+    }
+
+    @Test
+    fun androidsOwnRunningFollowsAppLevels() {
+        val usb = N("usb", "android", 30, Kind.RUNNING, arrivesInNew = true)
+        val quiet = Attention.sections(listOf(usb), 10) { Attention.place(AppLevel(Level.QUIET), 10) }
+        assertEquals(listOf("usb"), quiet.running.map { it.key })
+        val priority = Attention.sections(listOf(usb), 10) { Attention.place(AppLevel(Level.PRIORITY), 10) }
+        assertEquals(listOf("usb"), priority.priority.map { it.key })
     }
 
     @Test

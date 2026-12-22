@@ -266,7 +266,8 @@ class NotifList(
         // Pins and the Priority time limit end by the clock: the list is placed afresh each render.
         val now = System.currentTimeMillis()
         val places = all.associateWith { source.place(it, now) }
-        val s = Attention.sections(all, lastCheck) { places.getValue(it) }
+        // The lock-screen view keeps all Running behind its pill: its buttons need unlocking anyway (ADR 0090).
+        val s = Attention.sections(all, lastCheck, runningInNew = !onLock) { places.getValue(it) }
         val running = s.running
         val rows = ArrayList<Row>()
         shownUpTo = 0L
@@ -440,7 +441,7 @@ class NotifList(
             }
         }
 
-        // Always-running services and other background work: out of the way unless asked for.
+        // Always-running services and other background work, Android's own once checked: out of the way unless asked for.
         if (running.isNotEmpty()) {
             if (!runningRevealed) {
                 rows += pill("p:running", ctx.getString(R.string.running_count, running.size)) {

@@ -19,9 +19,14 @@ package app.chronotif.core
 interface Meta {
     val alertTime: Long
     val kind: Kind
+    /**
+     * Running work that Android itself posted, such as USB debugging: it sits in NEW at its time
+     * when it arrives, and behind the Running pill once checked (ADR 0090).
+     */
+    val arrivesInNew: Boolean get() = false
 }
 
-/** Only [NOTIFICATION]s take part in NEW/EARLIER; the rest are live state, never "new". */
+/** Only [NOTIFICATION]s take part in NEW/EARLIER, and Running that [Meta.arrivesInNew] in NEW; the rest are live state. */
 enum class Kind {
     NOTIFICATION,
     /** Ongoing or incoming call: shown first. */
@@ -75,9 +80,10 @@ object Attention {
     /**
      * Newest first everywhere, EARLIER included; [appStacks] folds EARLIER and PRIORITY only where that
      * keeps time order. [place] says where each notification splits; by default, at [lastCheck].
+     * With [runningInNew] off, as on the lock-screen view, all Running stays behind its pill.
      */
     fun <T : Meta> sections(
-        items: Collection<T>, lastCheck: Long,
+        items: Collection<T>, lastCheck: Long, runningInNew: Boolean = true,
         place: (T) -> Place = { Place(lastCheck, false) },
     ): Sections<T> {
         val byRecent = items.sortedByDescending { it.alertTime }
@@ -90,7 +96,15 @@ object Attention {
         for (item in byRecent) when (item.kind) {
             Kind.CALL -> calls += item
             Kind.MEDIA -> media += item
-            Kind.RUNNING -> running += item
+            Kind.RUNNING -> {
+                // Above its split it sits where a notification would; once checked, back behind the pill, never Earlier.
+                val p = if (runningInNew && item.arrivesInNew) place(item) else null
+                when {
+                    p == null || item.alertTime <= p.since -> running += item
+                    p.priority -> priority += item
+                    else -> fresh += item
+                }
+            }
             Kind.NOTIFICATION -> {
                 val p = place(item)
                 when {
@@ -162,9 +176,10 @@ object Attention {
     /**
      * Whether [item] arrived since the last check, for whatever announces arrivals (the lock-screen
      * view, the edge handle's count): a New card, or a Priority card that came in since. A Quiet app's
-     * never did.
+     * never did, and neither did Running work shown in NEW (ADR 0090).
      */
-    fun isNew(item: Meta, lastCheck: Long, level: AppLevel = AppLevel.NORMAL) = above(item, arrivedSince(level, lastCheck))
+    fun isNew(item: Meta, lastCheck: Long, level: AppLevel = AppLevel.NORMAL) =
+        item.kind == Kind.NOTIFICATION && above(item, arrivedSince(level, lastCheck))
 
     /**
      * What [isNew] measures arrivals from: the last check, or the app's setting changing if later.
@@ -180,8 +195,9 @@ object Attention {
     fun newMessages(times: List<Long>, lastCheck: Long): Int =
         times.count { it > lastCheck }.coerceIn(minOf(1, times.size), times.size)
 
-    /** Whether [item] arrived after [since] ([Place.since]): it sits in PRIORITY or NEW, not EARLIER. */
-    fun above(item: Meta, since: Long) = item.kind == Kind.NOTIFICATION && item.alertTime > since
+    /** Whether [item] arrived after [since] ([Place.since]): it sits in PRIORITY or NEW, not EARLIER or behind the Running pill. */
+    fun above(item: Meta, since: Long) =
+        (item.kind == Kind.NOTIFICATION || item.kind == Kind.RUNNING && item.arrivesInNew) && item.alertTime > since
 
     /**
      * A conversation's incoming [messages] (oldest first) split at [since] (ADR 0002): the check, or

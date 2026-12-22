@@ -156,7 +156,7 @@ A playback control for an app that is playing or paused, shown above everything 
 _Avoid_: Now playing card
 
 **Running**:
-Notifications for work that continues in the background (always-running services, connected devices, step counters, downloads, navigation, timers). They sit collapsed below Earlier and never count as New. Ongoing calls are not Running; they stay at the top with Media players.
+Notifications for work that continues in the background (always-running services, connected devices, step counters, downloads, navigation, timers). They sit collapsed below Earlier. One that Android itself posts (USB debugging, charging via USB) shows in New when it arrives, at its time, until the next check; it still never counts as New on the edge handle, the tile or the lock-screen view. Ongoing calls are not Running; they stay at the top with Media players.
 _Avoid_: Ongoing, Background
 
 **App level**:
