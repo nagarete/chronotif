@@ -13,3 +13,7 @@ While the Panel is open, and while the lock-screen view is awake, the list keeps
 - **Hold only inside an open stack**: fixes the report, but a collapsed stack or a Conversation stack would still jump after a clear, and the list would behave two ways.
 - **Sort again after a few seconds, or when scrolling stops**: cards would move on their own while the user reads.
 - **Never sort again until a check**: a list that stays out of time order across opens contradicts the product's one rule.
+
+## Note, 2026-12-22
+
+A card swiped away leaves the list at once, while Android or the app takes its notification away (WhatsApp takes a few seconds after Mark as read). Until then it keeps its place in the Held order, so a card the app leaves up comes back where it was rather than as an arrival.

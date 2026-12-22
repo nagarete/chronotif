@@ -99,12 +99,6 @@ class NotifList(
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
     private val openStacks = HashSet<String>()
-    /**
-     * Notifications swiped or cleared away that Android hasn't taken away yet. Their cards are left
-     * out of the list at once, so it closes up rather than holding an empty slot while the app works.
-     * Each holds its latest [hideUntilGone], so an earlier one's wait can't bring the card back early.
-     */
-    private val pendingDismiss = HashMap<String, Any>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
     /** [Prefs.stackChats], read once per [render]. */
@@ -248,7 +242,6 @@ class NotifList(
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
-            if (e.key in pendingDismiss) return@filter false
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)
             vis[e.key] = v
@@ -490,7 +483,7 @@ class NotifList(
         }
         val byKey = pieces.associateBy { it.e.key }
         // A card swiped away keeps its place while Android takes it away, so one the app leaves up comes back there.
-        val keptHeld = before.map { g -> g.filter { h -> byKey[h.key]?.let { it.time <= h.time } ?: (h.key in pendingDismiss) } }
+        val keptHeld = before.map { g -> g.filter { h -> byKey[h.key]?.let { it.time <= h.time } ?: source.isHiding(h.key) } }
             .filter { it.isNotEmpty() }
         val kept = keptHeld.map { g -> g.mapNotNull { byKey[it.key] } }.filter { it.isNotEmpty() }
         val keptKeys = kept.flatten().mapTo(HashSet()) { it.e.key }
@@ -827,7 +820,7 @@ class NotifList(
         }
         // The listener must confirm removal. If Android refuses to cancel the
         // notification, restore the card instead of leaving a phantom dismissal.
-        hideUntilGone(listOf(e.key))
+        hideUntilGone(listOf(e))
     }
 
     /** The notification as it is now: apps repost with fresh buttons, and an old one may no longer work. */
@@ -970,7 +963,7 @@ class NotifList(
     }
 
     private fun snoozeFromSwipe(e: Entry) {
-        hideUntilGone(listOf(e.key))
+        hideUntilGone(listOf(e))
         source.snooze(e, Snooze.until(Prefs.swipeSnooze, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
     }
 
@@ -985,7 +978,7 @@ class NotifList(
         }
         // Apps take the card away once it's read or archived, WhatsApp a few seconds later. If one
         // doesn't, it comes back once a repost would no longer count as its confirmation (ADR 0080).
-        hideUntilGone(listOf(e.key), NotifStore.CONFIRMATION_MS)
+        hideUntilGone(listOf(live), NotifStore.CONFIRMATION_MS)
         runAction(live, now)
     }
 
@@ -1009,24 +1002,18 @@ class NotifList(
     }
 
     /**
-     * Leaves [keys]' cards out of the list while Android takes them away; any still there after
-     * [wait] ms come back. A later hide of the same card starts its wait again.
+     * Takes [entries]' cards out of the list at once, so it closes up while Android takes them away;
+     * any still there after [wait] ms come back ([CardSource.hideUntilGone]).
      */
-    private fun hideUntilGone(keys: List<String>, wait: Long = 900) {
-        val hide = Any()
-        keys.forEach { pendingDismiss[it] = hide }
+    private fun hideUntilGone(entries: List<Entry>, wait: Long = 900) {
+        entries.forEach { source.hideUntilGone(it, wait) }
         render()
-        container.postDelayed({
-            val ended = keys.filter { pendingDismiss[it] === hide }
-            pendingDismiss.keys.removeAll(ended.toSet())
-            if (ended.any { source.get(it) != null }) render()
-        }, wait)
     }
 
     private fun dismissAll(entries: List<Entry>) {
+        // If the system refuses (or we lose the listener), the cards come back.
+        hideUntilGone(entries.filter { it.clearable })
         source.dismissAll(entries)
-        // If the system refused (or we lost the listener), the cards come back.
-        hideUntilGone(entries.filter { it.clearable }.map { it.key })
     }
 
     // --- Rows -------------------------------------------------------------------------
@@ -1174,7 +1161,8 @@ class NotifList(
             }
             if (v == null) v = r.make().also { it.tag = r.id; views[r.id] = it }
             val look = r.look?.invoke()
-            if (look == null || bound[r.id] != look) {
+            // A card swiped away that is still listed came back: it's drawn again, back in place.
+            if (look == null || bound[r.id] != look || (v as? CardView)?.swipe?.swept == true) {
                 r.draw(v, look)
                 bound[r.id] = look
             }

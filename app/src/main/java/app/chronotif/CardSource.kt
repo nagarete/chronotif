@@ -81,6 +81,15 @@ interface CardSource {
 
     fun dismissAll(entries: List<Entry>)
 
+    /**
+     * Hides [e]'s card while Android or the app takes it away, for up to [waitMs]: see
+     * [NotifStore.hideUntilGone]. A source that takes cards away at once has nothing to wait for.
+     */
+    fun hideUntilGone(e: Entry, waitMs: Long) {}
+
+    /** Whether [key]'s card is hidden by [hideUntilGone] now. */
+    fun isHiding(key: String): Boolean = false
+
     /** Hides one message of a conversation: Android can't drop it from the notification. */
     fun hideMessage(key: String, messageId: String)
 
@@ -161,6 +170,8 @@ interface CardSource {
             Act.dismissAll(entries)
             count(Usage.Count.CLEARED)
         }
+        override fun hideUntilGone(e: Entry, waitMs: Long) = NotifStore.hideUntilGone(e, waitMs)
+        override fun isHiding(key: String) = NotifStore.isHiding(key)
         override fun hideMessage(key: String, messageId: String) = NotifStore.hideMessage(key, messageId)
         override fun snooze(e: Entry, until: Long) {
             Act.snooze(e, until)

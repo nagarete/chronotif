@@ -59,6 +59,8 @@ object NotifStore {
     private val presses = HashMap<String, Press>()
     /** Notifications the app posted again after such a press: its confirmation, hidden until it goes (ADR 0080). */
     private val confirming = HashSet<String>()
+    /** Notifications whose card was swiped or cleared away, by key, until Android takes them away ([hideUntilGone]). */
+    private val swiped = HashMap<String, Swiped>()
     private val clock = AlertClock()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -95,6 +97,32 @@ object NotifStore {
         }, at + CONFIRMATION_MS)
     }
 
+    /** The notification [e] as it was swiped away, hidden until [until] (uptime). */
+    private class Swiped(val e: Entry, val until: Long)
+
+    /**
+     * [e]'s card was swiped or cleared away: it's hidden everywhere, the counts included, while
+     * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
+     * there after [waitMs], it shows again. Only what was swiped is hidden: the app posting it
+     * again, with a new message say, shows at once.
+     */
+    fun hideUntilGone(e: Entry, waitMs: Long) {
+        val now = entries[e.key] ?: return
+        val until = SystemClock.uptimeMillis() + waitMs
+        swiped[e.key] = Swiped(now, until)
+        // The lists and counts look again once it's due, whatever is open by then.
+        main.postAtTime({ if (swiped[e.key]?.until == until && entries[e.key] != null) changed() }, until)
+        changed()
+    }
+
+    /** Whether [key]'s card is hidden by [hideUntilGone] now. */
+    fun isHiding(key: String): Boolean = entries[key]?.let(::swipedAway) == true
+
+    private fun swipedAway(e: Entry): Boolean {
+        val s = swiped[e.key] ?: return false
+        return s.e === e && SystemClock.uptimeMillis() < s.until
+    }
+
     fun hiddenMessages(key: String): Set<String> = hidden[key].orEmpty()
 
     fun hideMessage(key: String, messageId: String) {
@@ -116,6 +144,7 @@ object NotifStore {
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
                 !(e.isSummary && e.groupId in groupsWithChildren) &&
                 e.key !in confirming &&
+                !swipedAway(e) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
     }
@@ -200,6 +229,7 @@ object NotifStore {
     fun remove(key: String, map: RankingMap?) {
         entries.remove(key)
         hidden.remove(key)
+        swiped.remove(key)
         // The press stays until its time is up: an app may cancel first and then post its confirmation.
         confirming.remove(key)
         clock.onRemoved(key)
@@ -241,6 +271,7 @@ object NotifStore {
     private fun forgetPresses() {
         presses.clear()
         confirming.clear()
+        swiped.clear()
     }
 
     private fun put(sbn: StatusBarNotification, map: RankingMap) {

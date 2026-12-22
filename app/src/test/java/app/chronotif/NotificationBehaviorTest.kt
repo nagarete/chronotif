@@ -1054,17 +1054,19 @@ class NotificationBehaviorTest {
     }
 
     /** A one-message chat shaped like WhatsApp's: MessagingStyle, a tagged Mark as read button, its own notification per chat. */
-    private fun whatsAppChat(from: String, text: String, time: Long, id: Int): Entry {
+    private fun whatsAppChat(from: String, text: String, time: Long, id: Int, then: Pair<String, Long>? = null): Entry {
         val person = Person.Builder().setName(from).setKey(from).build()
+        val style = Notification.MessagingStyle(me).addMessage(text, time, person)
+        then?.let { (more, at) -> style.addMessage(more, at, person) }
         val read = android.app.PendingIntent.getBroadcast(context, id, Intent("example.read.$id"), android.app.PendingIntent.FLAG_IMMUTABLE)
         return post(Notification.Builder(context, "messages")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setGroup("chats")
-            .setStyle(Notification.MessagingStyle(me).addMessage(text, time, person))
+            .setStyle(style)
             .addAction(Notification.Action.Builder(null, "Mark as read", read)
                 .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
-            .build(), time = time, id = id, pkg = "example.whatsapp")
+            .build(), time = then?.second ?: time, id = id, pkg = "example.whatsapp")
     }
 
     /** In the list now, taking room: a card's view that is still a child of [container]. */
@@ -1114,13 +1116,13 @@ class NotificationBehaviorTest {
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         Prefs.markChecked(5000)
         withSwipingPanelList { list, container, _ ->
-            // In a window, as the Panel's list is, so its timers run.
-            (container.context as Activity).setContentView(container)
             list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
             swipeRight(cardShowing(container, "Lunch at 1?"))
             assertFalse(cardsIn(container).any { "Lunch at 1?" in texts(it) })
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
+            // What the store's update draws.
+            list.render()
             val back = cardsIn(container).singleOrNull { "Lunch at 1?" in texts(it) }
             assertNotNull("Shown again: ${shownTexts(container)}", back)
             assertEquals("Not left off the side", 0f, back!!.translationX)
@@ -1128,6 +1130,66 @@ class NotificationBehaviorTest {
             assertTrue("Back where it was, in the open stack under Leo: $shown",
                 shown.indexOf("Show less") in 0 until shown.indexOf("Running late") &&
                     shown.indexOf("Running late") < shown.indexOf("Lunch at 1?"))
+        }
+    }
+
+    @Test
+    fun aNewMessageInAChatSwipedToMarkAsReadShowsAtOnce() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val lunch = whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            swipeRight(cardShowing(container, "Lunch at 1?"))
+            assertFalse("Lunch at 1?" in shownTexts(container))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            // Maya writes again before WhatsApp has taken the read chat away.
+            whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1, then = "Or 2?" to 4000L)
+            list.render()
+            assertTrue(shownTexts(container).toString(), "Or 2?" in shownTexts(container))
+            assertTrue(NotifStore.visible().any { it.key == lunch.key })
+            assertEquals(2, NotifStore.newCount())
+        }
+    }
+
+    @Test
+    fun aChatSwipedAwayLeavesTheCountsAtOnce() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        val maya = whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            assertEquals(2, NotifStore.newCount())
+            swipeRight(cardShowing(container, "Lunch at 1?"))
+            assertEquals("The Panel shows one New card", listOf("Running late"),
+                listOf("Lunch at 1?", "Running late").filter { it in shownTexts(container) })
+            assertEquals("The edge handle, the tile and the lock-screen view count one", 1, NotifStore.newCount())
+            assertEquals(1, NotifStore.handleCounts(withPending = true).pending)
+            assertNotNull("Android still has it", NotifStore.get(maya.key))
+        }
+    }
+
+    @Test
+    fun aKeptPanelShowsAChatTheAppLeftUpOnceItsTimeIsUpAndARebuiltOneStillHidesItUntilThen() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
+        whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            swipeRight(cardShowing(container, "Lunch at 1?"))
+            // Closed, then a new Panel built while the app is still at it.
+            withLockList { rebuilt, other ->
+                rebuilt.render()
+                assertFalse("Lunch at 1?" in shownTexts(other))
+            }
+            // The kept Panel opens again after the wait, with no timer of its own to have run.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
+            list.resetUi()
+            list.render()
+            assertTrue("Lunch at 1?" in shownTexts(container))
         }
     }
 
@@ -1176,6 +1238,8 @@ class NotificationBehaviorTest {
             val card = cardShowing(container, subject)
             val plan = card.swipePlan(side)
             plan.run()
+            // The card stays hidden while the app is at it; the next swipe finds it back.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
             plan.band?.label to pressed
         }
     }
@@ -2349,6 +2413,8 @@ class NotificationBehaviorTest {
             assertEquals(1, dispatched)
             assertNotNull(NotifStore.get(entry.key))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(950))
+            // What the store's update draws.
+            list.render()
             val back = views(container).filterIsInstance<MediaPlayerView>().single()
             assertEquals(0f, back.translationX, 0.01f)
             assertEquals(1f, back.alpha, 0.01f)
