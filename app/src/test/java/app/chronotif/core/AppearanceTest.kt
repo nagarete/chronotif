@@ -26,6 +26,14 @@ class AppearanceTest {
         assertEquals(0.85f, Appearance.dim(false, Appearance.DIM_BLURRED_DEFAULT, Appearance.DIM_PLAIN_DEFAULT))
     }
 
+    @Test fun `a shape keeps its share of the card's corner radius`() {
+        assertEquals(22f, Appearance.corner(22, Appearance.CORNER_DEFAULT_DP), 0f)
+        assertEquals(18f, Appearance.corner(18, Appearance.CORNER_DEFAULT_DP), 0f)
+        assertEquals(0f, Appearance.corner(14, 0), 0f)
+        assertEquals(32f, Appearance.corner(22, 32), 0.001f)
+        assertEquals(14f * 32 / 22, Appearance.corner(14, 32), 0.001f)
+    }
+
     @Test fun `default settings are the Classic style`() {
         assertEquals(Style.CLASSIC, Style.of(
             Appearance.BLUR_DEFAULT, Appearance.DIM_BLURRED_DEFAULT, Appearance.DIM_PLAIN_DEFAULT, Appearance.OPACITY_DEFAULT,

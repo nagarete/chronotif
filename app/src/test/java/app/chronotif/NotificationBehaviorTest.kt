@@ -3248,6 +3248,40 @@ class NotificationBehaviorTest {
         }
     }
 
+    // --- Corner radius (ADR 0088) ---
+
+    private fun radiusOf(card: View) =
+        ((card.background as android.graphics.drawable.RippleDrawable).getDrawable(0) as android.graphics.drawable.GradientDrawable).cornerRadius
+
+    @Test
+    fun cornerRadiusStartsAtTodaysCardsAndStaysInRange() {
+        assertEquals(22, Prefs.cardCorner)
+        Prefs.cardCorner = 40
+        assertEquals(32, Prefs.cardCorner)
+        Prefs.cardCorner = -2
+        assertEquals(0, Prefs.cardCorner)
+    }
+
+    @Test
+    fun cornerRadiusRoundsThePanelsCardsAndScalesWithCardSize() {
+        postCardWithAction()
+        withPanelCard { assertEquals(Math.round(dpF(22f)).toFloat(), radiusOf(it), 0f) }
+        Prefs.cardCorner = 0
+        withPanelCard { assertEquals(0f, radiusOf(it), 0f) }
+        Prefs.cardCorner = 32
+        withPanelCard { assertEquals(dpF(32f), radiusOf(it), 1f) }
+        // In dp, so Card size grows the corner with the card.
+        Prefs.cardSize = 150
+        withPanelCard { assertEquals(dpF(32f) * 1.5f, radiusOf(it), 1f) }
+    }
+
+    @Test
+    fun cornerRadiusRoundsTheLockScreenViewsCards() {
+        postCardWithAction()
+        Prefs.cardCorner = 32
+        withLockView { a -> assertEquals(dpF(32f), radiusOf(cardIn(a.window.decorView)), 1f) }
+    }
+
     @Test
     fun aVectorDrawnInACardScalesWithCardSize() {
         val plain = app.chronotif.ui.CardScale.context(context, 100).getDrawable(R.drawable.ic_chevron)!!

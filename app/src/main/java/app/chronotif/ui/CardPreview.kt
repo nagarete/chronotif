@@ -157,8 +157,8 @@ class CardPreview private constructor(
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.rounded(pal.card or 0xFF000000.toInt(), dp(22).toFloat())
-            Ui.clipRounded(this, dp(22).toFloat())
+            background = Ui.rounded(pal.card or 0xFF000000.toInt(), pal.corner())
+            Ui.clipRounded(this, pal.corner())
             isClickable = true // Taps on the card don't fall through to the backdrop.
             addView(head)
             image()?.let { addView(it, Ui.lp()) }

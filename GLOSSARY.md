@@ -17,7 +17,7 @@ How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches
 _Avoid_: Animation scale (Android's), transition speed
 
 **Appearance**:
-How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Card finish, the Accent colour and the card colour. It never changes what shows, where, or in what order.
+How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Card finish, Corner radius, the Accent colour and the card colour. It never changes what shows, where, or in what order.
 _Avoid_: Theme (Settings' light or dark), skin, customisation
 
 **Style**:
@@ -39,6 +39,10 @@ _Avoid_: System style, native, default
 **Card finish**:
 How a card's surface is drawn, apart from its colour and opacity: Flat or Glass.
 _Avoid_: Material, texture
+
+**Corner radius**:
+How round a card's corners are, 0 to 32 dp (22 unless changed), in the Panel, Search and the lock-screen view (ADR 0088). Slivers, compact cards and the Media player's artwork keep their share of it.
+_Avoid_: Roundness, corner size, border radius
 
 **Glass**:
 The Card finish (and the Style that sets it with a strong blur) where a card is a thin light veil with a bright rim and a soft glow inside the edge, so what's behind shows through, lighter than the gaps between cards. It takes the place of the card colour and card opacity. Where there is no blur behind it, as on the lock-screen view, a dark layer under the veil keeps text readable.

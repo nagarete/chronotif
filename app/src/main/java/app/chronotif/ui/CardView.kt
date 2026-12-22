@@ -218,7 +218,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
 
         if (this.style != style) {
             this.style = style
-            val radius = dp(if (style == Style.COMPACT) 18 else 22).toFloat()
+            val radius = pal.corner(if (style == Style.COMPACT) 18 else 22)
             background = pal.pressableCard(radius, receded = style == Style.RECEDED)
             val iconSize = dp(when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 })
             iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
@@ -395,8 +395,8 @@ class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
     init {
         clipChildren = false
         // Slivers sit below the card rather than behind it: the card is translucent.
-        sliver2.background = pal.sliver(2, dp(12).toFloat())
-        sliver1.background = pal.sliver(1, dp(14).toFloat())
+        sliver2.background = pal.sliver(2, pal.corner(12))
+        sliver1.background = pal.sliver(1, pal.corner(14))
         addView(sliver2, LayoutParams(LayoutParams.MATCH_PARENT, dp(7), Gravity.BOTTOM).apply {
             marginStart = dp(30); marginEnd = dp(30)
         })

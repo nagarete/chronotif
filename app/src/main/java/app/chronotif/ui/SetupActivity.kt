@@ -1148,6 +1148,12 @@ class SetupActivity : Activity() {
                 Prefs.cardOpacity = Appearance.OPACITY_MIN + it * Appearance.OPACITY_STEP
                 preview.refresh()
             }.also { if (glass) unavailable(it) }
+            slider(R.string.appearance_corner, Appearance.CORNER_MAX_DP / Appearance.CORNER_STEP_DP,
+                Prefs.cardCorner / Appearance.CORNER_STEP_DP,
+                label = { getString(R.string.appearance_corner, it * Appearance.CORNER_STEP_DP) }) {
+                Prefs.cardCorner = it * Appearance.CORNER_STEP_DP
+                preview.refresh()
+            }
             // Glass takes the colour of what's behind it, and Stock elsewhere the phone's own (ADR 0035).
             val colourNote = when {
                 glass -> R.string.appearance_card_colour_glass
@@ -2596,6 +2602,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.appearance_corner -> getString(R.string.appearance_corner, Prefs.cardCorner)
                                 R.string.card_size -> getString(R.string.card_size, Prefs.cardSize)
                                 else -> getString(title)
                             }

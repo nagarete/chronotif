@@ -170,7 +170,7 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
         }
 
         fun paint(pal: Palette, receded: Boolean) {
-            background = pal.card(context.dp(22).toFloat(), receded)
+            background = pal.card(pal.corner(), receded)
             app.setTextColor(pal.textSecondary)
             title.setTextColor(pal.text)
             body.setTextColor(pal.text)

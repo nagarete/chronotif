@@ -14,7 +14,10 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import app.chronotif.Prefs
+import app.chronotif.core.Appearance
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -193,7 +196,8 @@ class SwipeDismiss(
             textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f, context.resources.displayMetrics)
             isFakeBoldText = true
         }
-        private val radius = context.dp(20).toFloat()
+        // Its corners show beside the card's as it slides, so they follow Corner radius (ADR 0088).
+        private val radius = (Appearance.corner(20, Prefs.cardCorner) * context.resources.displayMetrics.density).roundToInt().toFloat()
         private val pad = context.dp(20)
         private val iconSize = context.dp(20)
         private val res = context
