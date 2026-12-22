@@ -6,7 +6,7 @@ package app.chronotif.core
  * The attention model, free of Android types so it can be unit-tested.
  *
  * Every notification carries an [Meta.alertTime]: when it last *arrived* (first post, or an
- * update that genuinely brought new content). A single watermark, the time of the user's last
+ * update that brought new content or alerted again, ADR 0086). A single watermark, the time of the user's last
  * meaningful check, splits notifications into NEW (arrived after it) and EARLIER (already seen).
  * A Priority app's cards and Pinned cards sit in PRIORITY, above NEW, and a Quiet app's go straight
  * to EARLIER (ADR 0031): each card's [Place] moves the watermark it is split at. An Excluded app's
@@ -226,7 +226,7 @@ data class MessageStamp(val time: Long, val signature: Int)
  * A notification coming back from a snooze ([returned]) arrives when it's posted (ADR 0010).
  */
 class AlertClock {
-    private class State(val alertTime: Long, val signature: Int, val message: MessageStamp?)
+    private class State(val alertTime: Long, val signature: Int, val message: MessageStamp?, val postTime: Long)
 
     private val states = HashMap<String, State>()
 
@@ -243,12 +243,16 @@ class AlertClock {
     fun onPosted(
         key: String, postTime: Long, signature: Int, quiet: Boolean,
         conversation: Boolean = false, message: MessageStamp? = null, returned: Boolean = false,
+        alerting: Boolean = false,
     ): Long {
         val prev = states[key] ?: gone.remove(key)?.takeIf { conversation && message != null }
         val incoming = message != null && (prev?.message == null ||
             message.time > prev.message.time ||
             (message.time == 0L && message != prev.message))
-        val arrived = if (conversation) incoming else !quiet && signature != prev?.signature
+        // An app posting the same text again on a channel that rings or pops up has alerted again
+        // (ADR 0086). A later post time tells a real post from the same one delivered twice.
+        val realerted = alerting && prev != null && postTime > prev.postTime
+        val arrived = if (conversation) incoming else !quiet && (signature != prev?.signature || realerted)
         val alertTime = when {
             returned -> postTime
             // First sight of a chat whose message came before the listener connected: it arrived with
@@ -263,7 +267,7 @@ class AlertClock {
         val latest = if (message != null && (prev?.message == null || message.time >= prev.message.time)) {
             message
         } else prev?.message
-        states[key] = State(alertTime, signature, latest)
+        states[key] = State(alertTime, signature, latest, postTime)
         return alertTime
     }
 

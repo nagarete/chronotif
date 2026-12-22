@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Person
 import android.content.Context
 import android.content.Intent
@@ -1693,6 +1694,33 @@ class NotificationBehaviorTest {
         post(plain("first", 2000), 2000)
         assertEquals(0, NotifStore.newCount())
         post(plain("second", 3000), 3000)
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun sameTextPostedAgainOnARingingChannelIsNewButASilentRefreshIsNot() {
+        fun done() = Notification.Builder(context, "agent")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Thread").setContentText("Done").build()
+        fun postWith(importance: Int, id: Int, time: Long) {
+            val sbn = StatusBarNotification("example.agent", "example.agent", id, null, 1000, 0, 0,
+                done(), Process.myUserHandle(), time)
+            val r = Ranking()
+            ReflectionHelpers.setField(r, "mKey", sbn.key)
+            ReflectionHelpers.setField(r, "mImportance", importance)
+            val map = ReflectionHelpers.callConstructor(RankingMap::class.java,
+                ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, arrayOf(r)))
+            NotifStore.post(sbn, map)
+        }
+        postWith(NotificationManager.IMPORTANCE_DEFAULT, id = 1, time = 1000)
+        postWith(NotificationManager.IMPORTANCE_LOW, id = 2, time = 1000)
+        Prefs.markChecked(1000)
+        assertEquals(0, NotifStore.newCount())
+        // The app sends "Done" again and the phone rings: it's New (ADR 0086).
+        postWith(NotificationManager.IMPORTANCE_DEFAULT, id = 1, time = 2000)
+        // A silent channel's refresh with the same words stays in Earlier.
+        postWith(NotificationManager.IMPORTANCE_LOW, id = 2, time = 2000)
         assertEquals(1, NotifStore.newCount())
     }
 
