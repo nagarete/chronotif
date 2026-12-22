@@ -2,6 +2,8 @@
 
 Partly supersedes [ADR 0011](0011-the-lock-screen-view-rests-as-a-pile.md), where a tap on the Pile unfolded it.
 
+Superseded in part by [ADR 0091](0091-new-cards-rest-whole-under-the-lock-clock.md): every card resting whole opens in place, not only the first.
+
 A user woke the phone to one New conversation and tapped it to read its two messages. The whole list unfolded, Earlier included, and pushed the clock away, when only that card was wanted. So a tap on the Pile's card now does what a tap on that card would do in the open list, in place, with the view still at rest: a Conversation stack opens into its messages with the newest one expanded and its buttons showing, and a card expands. The rest of New and Earlier stay folded under it, behind their slivers and count. Tapping the count ("N more") unfolds the list as before, so seeing everything is still one tap. A card with nothing more to show still unfolds the list when tapped.
 
 ## Considered Options

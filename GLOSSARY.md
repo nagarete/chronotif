@@ -112,7 +112,7 @@ Whether Chronotif's clocks and times of day use 12 or 24 hours: System (Android'
 _Avoid_: Clock format, hour format, 24-hour switch
 
 **Clock position**:
-How far down the lock-screen view's Clock face rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock rises to clear the Pile, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
+How far down the lock-screen view's Clock face rests, from the top to just above *Tap to unlock*, set in *Settings → Lock screen → Clock* along with its size (ADR 0036). A lowered clock leaves room for fewer whole New cards, rises to clear the first card, the "N earlier" line, a call or a player, and goes to the top while a Media player's artwork shows.
 _Avoid_: Clock style, clock layout
 
 **Lock setup**:
@@ -136,7 +136,7 @@ Chronotif's standing surfaces (the edge handle, the status-bar swipe and the loc
 _Avoid_: Disabled, Paused
 
 **Pile**:
-How the lock-screen view holds Priority and New at rest: below the clock, the top card whole with the next ones as slivers behind it, Priority first, each newest first. Unfolding it lays the same cards out in the same order. Its card can be opened on its own, as it would be in the list, while the rest stays folded. It is a resting state of the view, not a grouping.
+How the lock-screen view holds the Priority and New cards that don't fit under the clock at rest: folded under the last whole card, as slivers and "N more". As many cards as fit rest whole above it, Priority first, each newest first (ADR 0091), and each can be opened on its own, as in the list. Unfolding the Pile lays the same cards out in the same order. It is a resting state of the view, not a grouping.
 _Avoid_: Stack (Conversation and App stacks), Peek, compact view
 
 **Held order**:

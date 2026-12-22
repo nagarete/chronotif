@@ -25,21 +25,22 @@ import app.chronotif.R
 import app.chronotif.core.LockClock
 
 /**
- * The lock-screen view's Pile (ADR 0011), drawn from the list itself rather than in place of it.
- * The whole list is always laid out, and the Pile is how it looks scrolled to the top: New's first
- * card sits at the bottom, everything after it is folded under it, and slivers and a count stand
+ * The lock-screen view at rest, drawn from the list itself rather than in place of it.
+ * The whole list is always laid out, and rest is how it looks scrolled to the top: as many of
+ * Priority's and New's cards as fit under the clock sit whole at the bottom (ADR 0091), everything
+ * after them is folded under the last one as the Pile (ADR 0011), and slivers and a count stand
  * in for what's folded. Scrolling up unfolds the rest under the finger over [UNFOLD_DP], so
  * nothing is rebuilt mid-gesture. The clock stays put until the list reaches it, then is pushed
  * up and fades. It rests where Clock position puts it, or higher when what rests under it needs
  * the room, and at the top while the artwork shows (ADR 0036). Calls and Media players rest whole
- * just above the Pile, and the room under the clock is above them (ADR 0043).
+ * just above the resting cards, and the room under the clock is above them (ADR 0043).
  *
- * Tapping the Pile's card opens that card in place, and the rest stays folded under it. An opened
+ * Tapping a resting card opens that card in place, and cards under it fold to make room. An opened
  * card too tall for the room under the clock rests scrolled by the difference ([restAt]), so it
  * pushes the clock up as the unfold does, and scrolling back down shows its top.
  *
- * With a Media player that has artwork, the artwork rests large above the player, and the Pile
- * sits under the player (ADR 0012). Scrolling up shrinks it into the player's
+ * With a Media player that has artwork, the artwork rests large above the player in the room the
+ * resting cards leave (ADR 0012). Scrolling up shrinks it into the player's
  * thumbnail as the list moves, and a blurred copy stands in for the wallpaper behind everything.
  */
 class LockPile(
@@ -52,6 +53,8 @@ class LockPile(
     private val backdrop: ImageView,
     /** Clock position, 0 (top) to [LockClock.POSITION_MAX]. */
     clockPosition: Int,
+    /** The most cards to rest whole, however many fit. */
+    private val most: Int = Int.MAX_VALUE,
     private val open: () -> Unit,
 ) {
     /** Clock position, 0 (top) to [LockClock.POSITION_MAX]; set again when another Lock setup is put in use. */
@@ -75,7 +78,7 @@ class LockPile(
         setPadding(ctx.dp(12), ctx.dp(7), ctx.dp(12), ctx.dp(7))
         setOnClickListener { open() }
     }
-    /** Holds the slivers and the count above the list, following the Pile's card as it scrolls. */
+    /** Holds the slivers and the count above the list, following the last resting card as it scrolls. */
     private val deco = FrameLayout(ctx).apply {
         addView(sliver2, FrameLayout.LayoutParams(-1, ctx.dp(7)))
         addView(sliver1, FrameLayout.LayoutParams(-1, ctx.dp(7)))
@@ -108,7 +111,14 @@ class LockPile(
         // Over the list, under the clock.
         stage.addView(big, 1, FrameLayout.LayoutParams(0, 0))
         stage.addView(deco, FrameLayout.LayoutParams(-1, -1))
-        scroll.setOnScrollChangeListener { _, _, _, _, _ -> apply() }
+        scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            apply()
+            if (refit && (resting || progress >= 1f)) {
+                refit = false
+                fitStale = true
+                stage.postInvalidateOnAnimation()
+            }
+        }
         // Rows can move or change size only in a layout pass; until the next one, what was
         // worked out for the last frame still holds.
         stage.viewTreeObserver.addOnGlobalLayoutListener {
@@ -140,7 +150,7 @@ class LockPile(
     private var appliedPlaced = -1
 
     /**
-     * The scroll position the Pile rests at: 0, or how far an opened Pile card overflows the room
+     * The scroll position the view rests at: 0, or how far an opened card overflows the room
      * under the clock, so its bottom still rests where the Pile does.
      */
     var restAt = 0
@@ -157,8 +167,23 @@ class LockPile(
     val openAt: Int
         get() = maxOf(restAt + unfold.toInt(), listBox.top + (list.spacer?.bottom ?: 0) - ctx.dp(8))
 
-    /** Whether [ev] lands on the Pile's card while the Pile isn't open. */
-    fun hitsCard(ev: MotionEvent): Boolean = progress < 1f && list.pile.any { on(it, ev) }
+    /** The resting card [ev] lands on while the Pile isn't open. */
+    fun cardAt(ev: MotionEvent): NotifList.PileCard? =
+        if (progress >= 1f) null else pieces.take(whole).firstOrNull { c -> c.rows.any { on(it, ev) } }
+
+    /** Opens [card] in place; false when it has nothing to open. */
+    fun openCard(card: NotifList.PileCard): Boolean {
+        lead = card.keys
+        return list.openPileCard(card)
+    }
+
+    /** Closes the resting cards that are open; false when none is. */
+    fun closeCards(): Boolean {
+        val opened = pieces.take(whole).filter { it.opened }
+        if (opened.isEmpty()) return false
+        list.closePileCards(opened)
+        return true
+    }
 
     /** Whether [ev] lands on the count under the Pile while it isn't open. */
     fun hitsCount(ev: MotionEvent): Boolean = progress < 1f && count.visibility == View.VISIBLE && on(count, ev)
@@ -168,15 +193,27 @@ class LockPile(
 
     private val hit = Rect()
 
+    /** The cards and stacks of Priority and New, and how many of them, from the first, rest whole. */
+    private var pieces: List<NotifList.PileCard> = emptyList()
+    private var whole = 0
+    /** The notifications of the card last opened at rest: while it's open it stays whole, room or not. */
+    private var lead: Set<String> = emptySet()
+    /** [whole] is due to be worked out again once the list is at rest or fully open. */
+    private var refit = false
+    /** The list was fully open when the room changed: how far to scroll with it, so nothing on screen moves. */
+    private var shift = 0
+    private var keepOpen = false
+
     /**
-     * The Pile's card, whose last row the rest fold under, and the rows after the clock's room. With
+     * The rows resting whole, a New header between Priority's cards and New's included; the rest fold
+     * under the last one. [after] is every row after the clock's room but the [live] ones. With
      * nothing New the card is empty, and everything folds where Earlier's first row is. Worked out
      * by [rows] when the list places rows, and kept between frames.
      */
     private val card = ArrayList<View>()
     private val inCard = HashSet<View>()
     private val after = ArrayList<View>()
-    /** Calls and players between the clock's room and the Pile: they rest whole and don't fold. */
+    /** Calls and players between the clock's room and the resting cards: they rest whole and don't fold. */
     private val live = ArrayList<View>()
     /** Where the card's last row is in [after], or -1: the rows past it are clipped under it. */
     private var below = -1
@@ -186,27 +223,65 @@ class LockPile(
     private fun rows() {
         if (rowsPlaced == list.placed) return
         rowsPlaced = list.placed
-        card.clear()
-        inCard.clear()
         after.clear()
         live.clear()
         val sp = list.spacer
         if (sp != null) {
-            card.addAll(list.pile)
-            inCard.addAll(card)
             live.addAll(list.live)
             for (i in listBox.indexOfChild(sp) + 1 until listBox.childCount) {
                 val v = listBox.getChildAt(i)
                 if (v !in live) after += v
             }
         }
-        below = card.lastOrNull()?.let(after::indexOf) ?: -1
+        pieces = if (sp != null) list.pile else emptyList()
+        rest(whole.coerceIn(minOf(1, pieces.size), pieces.size))
         moved.retainAll { it.parent === listBox }
     }
 
+    /** Rests the first [n] of [pieces] whole; [apply] then folds the rest. */
+    private fun rest(n: Int) {
+        whole = n
+        card.clear()
+        inCard.clear()
+        val from = pieces.firstOrNull()?.rows?.firstOrNull()?.let(after::indexOf) ?: -1
+        val last = pieces.take(n).lastOrNull { it.rows.isNotEmpty() }?.rows?.last()
+        below = last?.let(after::indexOf) ?: -1
+        if (from in 0..below) {
+            card.addAll(after.subList(from, below + 1))
+            inCard.addAll(card)
+        }
+        applyStale = true
+        allMoved = false
+    }
+
     /**
-     * Makes room for the clock above the list, puts the Pile's card at the bottom of the screen
-     * when scrolled to the top, and keeps enough below for the unfold. Returns true if anything
+     * How many of [pieces] rest whole: as many as fit between the clock, [room] tall and where Clock
+     * position puts it, and the bottom, with the slivers and the count for the others. The first
+     * always does, and the clock rises for it. Folded rows are laid out too, so their heights are known.
+     */
+    private fun fitting(room: Int): Int {
+        if (pieces.isEmpty()) return 0
+        val must = pieces.indexOfFirst { it.opened && it.keys.any(lead::contains) }.coerceAtLeast(0) + 1
+        val top = (live.firstOrNull { it.height > 0 && it !== list.artRow } ?: card.firstOrNull())?.top ?: return must
+        val clear = ctx.dp(LockClock.CLEARANCE_DP)
+        val ceiling = if (room == 0) 0 else LockClock.wanted(clockPosition, stage.height, room, clear) + room + clear
+        // What the list has to spare above its rows: without it they would run past the bottom.
+        val spare = list.gap + list.artRoom - listBox.top
+        var n = must
+        for (i in must until minOf(pieces.size, maxOf(must, most))) {
+            // A row not placed yet comes on a later frame, which fits again.
+            val bottom = pieces[i].rows.lastOrNull()?.takeIf { it.height > 0 }?.bottom ?: break
+            if (bottom - top > stage.height) break
+            val target = stage.height - decoHeight(pieces.size - i - 1) - ctx.dp(8)
+            // The last one can fit where the one before didn't: nothing is left to count under it.
+            if (target - (bottom - top) >= ceiling && spare + target - bottom >= 0) n = i + 1
+        }
+        return n
+    }
+
+    /**
+     * Makes room for the clock above the list, rests as many cards whole as fit under it, ending
+     * at the bottom of the screen when scrolled to the top, and keeps enough below for the unfold. Returns true if anything
      * changed, so the frame is laid out again before it's drawn.
      */
     private fun fit(): Boolean {
@@ -215,7 +290,7 @@ class LockPile(
         val featured = list.featured?.takeIf { it.height > 0 }
         val artwork = featured?.artwork
         // Nothing it reads has changed since it last found everything in place.
-        if (!fitStale && !settling && fitPlaced == rowsPlaced && fitArtwork === artwork) return false
+        if (!fitStale && !settling && !keepOpen && fitPlaced == rowsPlaced && fitArtwork === artwork) return false
         fitStale = false
         fitPlaced = rowsPlaced
         fitArtwork = artwork
@@ -225,14 +300,19 @@ class LockPile(
             clockRoom.layoutParams = clockRoom.layoutParams.apply { height = room }
             changed = true
         }
+        // Mid-unfold the cards stay as they are: folding one there would show.
+        val fullyOpen = keepOpen || progress >= 1f
+        refit = !(resting || settling || fullyOpen)
+        if (!refit) fitting(room).let { if (it != whole) rest(it) }
         val top = card.lastOrNull()
         val first = top ?: after.firstOrNull()
+        val before = list.gap + list.artRoom
         var gap = list.gap
         var art = 0
         val sp = list.spacer
         // What rests at the bottom: the Pile, or with nothing to unfold the last call or player.
         val lastLive = live.lastOrNull { it.height > 0 }
-        val target = if (first == null) stage.height - ctx.dp(24) else stage.height - decoHeight() - ctx.dp(8)
+        val target = if (first == null) stage.height - ctx.dp(24) else stage.height - decoHeight(pieces.size - whole) - ctx.dp(8)
         val at = listBox.top + when {
             top != null -> top.bottom
             first != null -> first.top
@@ -256,15 +336,19 @@ class LockPile(
         }
         if (art == 0) gap = if (first == null && lastLive == null) 0 else list.gap + list.artRoom + target - at
         // An opened card taller than the room rests scrolled by what doesn't fit.
-        val rest = if (top != null && list.pileOpened) maxOf(0, -gap) else 0
+        val rest = if (top != null && pieces.take(whole).any { it.opened }) maxOf(0, -gap) else 0
         gap = maxOf(0, gap)
         if (rest != restAt) {
-            if (resting) settling = true
+            if (resting && !fullyOpen) settling = true
             restAt = rest
             changed = true
         }
         if (art != list.artRoom) { list.artRoom = art; changed = true }
         if (gap != list.gap) { list.gap = gap; changed = true }
+        if (fullyOpen) {
+            shift += gap + art - before
+            if (changed) keepOpen = true
+        }
         // Scroll room for the unfold, even when the list is short.
         val bottom = listBox.top + listBox.height - listBox.paddingBottom
         // With artwork, room to scroll it all the way into the player, too.
@@ -282,17 +366,24 @@ class LockPile(
                 changed = true
             }
         }
+        if (keepOpen && !changed) {
+            val to = maxOf(scroll.scrollY + shift, restAt + unfold.toInt())
+            keepOpen = false
+            shift = 0
+            if (scroll.scrollY != to) {
+                scroll.scrollTo(0, to)
+                changed = true
+            }
+        }
         return changed
     }
 
-    private fun decoHeight(): Int {
-        val n = list.pilePieces
-        var h = when {
-            n > 2 -> ctx.dp(14)
-            n > 1 -> ctx.dp(7)
-            else -> 0
-        }
-        if (countLabel() != null) {
+    private fun sliversHeight(folded: Int): Int = ctx.dp(7) * minOf(folded, 2)
+
+    /** The slivers and the count with [folded] cards under the last resting one. */
+    private fun decoHeight(folded: Int): Int {
+        var h = sliversHeight(folded)
+        if (folded > 0 || countLabel() != null) {
             if (count.height == 0) count.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             h += ctx.dp(10) + maxOf(count.height, count.measuredHeight)
         }
@@ -300,14 +391,15 @@ class LockPile(
     }
 
     private fun countLabel(): String? {
-        val n = list.pilePieces
-        val e = list.earlierPieces
-        if (n != labelNew || e != labelEarlier) {
-            labelNew = n
+        val folded = pieces.size - whole
+        // Earlier is only counted when nothing in Priority or New rests above it.
+        val e = if (pieces.isEmpty()) list.earlierPieces else 0
+        if (folded != labelFolded || e != labelEarlier) {
+            labelFolded = folded
             labelEarlier = e
             label = when {
-                n > 1 -> ctx.getString(R.string.more_in_stack, n - 1)
-                n == 0 && e > 0 -> ctx.getString(R.string.earlier_count, e)
+                folded > 0 -> ctx.getString(R.string.more_in_stack, folded)
+                e > 0 -> ctx.getString(R.string.earlier_count, e)
                 else -> null
             }
         }
@@ -316,7 +408,7 @@ class LockPile(
 
     /** [countLabel] for the counts it was last made for. */
     private var label: String? = null
-    private var labelNew = -1
+    private var labelFolded = -1
     private var labelEarlier = -1
 
     /** Rows moved or faded by the fold, to put back once the Pile is open. */
@@ -332,7 +424,7 @@ class LockPile(
     /** Whether every row to fold is in [moved], since [rows] last changed. */
     private var allMoved = false
 
-    /** The part of a folded row that shows past the Pile's card; reused, as the row copies it. */
+    /** The part of a folded row that shows past the last resting card; reused, as the row copies it. */
     private val cut = Rect()
 
     /**
@@ -341,7 +433,7 @@ class LockPile(
      * With nothing scrolled, laid out or placed since the last frame, only the artwork is drawn again.
      *
      * Folded rows sit [unfold] higher than their place, so while the list scrolls through the
-     * unfold they hold still on screen and the Pile's card slides up off them, uncovering them.
+     * unfold they hold still on screen and the last resting card slides up off them, uncovering them.
      * Whatever is still under the card is clipped, since the cards are translucent. A folded row
      * off screen is only hidden; it's moved and faded when it comes on screen.
      */
@@ -389,24 +481,23 @@ class LockPile(
             allMoved = true
         }
 
-        // Slivers and the count, under the Pile's card (or where Earlier folds), fading as it unfolds.
+        // Slivers and the count, under the last resting card (or where Earlier folds), fading as it unfolds.
         val label = countLabel()
         // Where the count stands with nothing New: the clock clears it too.
         var countTop = Int.MAX_VALUE
-        if (first == null || p >= 1f || (label == null && list.pilePieces < 2)) {
+        if (first == null || p >= 1f || label == null) {
             deco.visibility = View.GONE
         } else {
             deco.visibility = View.VISIBLE
             deco.alpha = 1f - p
             val base = listBox.top + (if (top != null) first.bottom else first.top) - sy
-            val n = if (top != null) list.pilePieces else 0
-            placeDeco(sliver1, ctx.dp(14), base, n > 1)
-            placeDeco(sliver2, ctx.dp(30), base + ctx.dp(7), n > 2)
-            val slivers = if (n > 2) ctx.dp(14) else if (n > 1) ctx.dp(7) else 0
-            count.visibility = if (label != null) View.VISIBLE else View.GONE
-            if (label != null && count.text != label) count.text = label
+            val folded = pieces.size - whole
+            placeDeco(sliver1, ctx.dp(14), base, folded > 0)
+            placeDeco(sliver2, ctx.dp(30), base + ctx.dp(7), folded > 1)
+            val slivers = sliversHeight(folded)
+            if (count.text != label) count.text = label
             count.translationY = (base + slivers + ctx.dp(10)).toFloat()
-            if (top == null && label != null) countTop = base + slivers + ctx.dp(10)
+            if (top == null) countTop = base + slivers + ctx.dp(10)
         }
 
         // The clock stays until the list's top edge reaches it, then is pushed up and fades.

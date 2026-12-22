@@ -214,9 +214,9 @@
     <string name="tutorial_unlock_here">On the lock screen, this asks you to unlock.</string>
     <string name="tutorial_slept">On the real lock screen, the display sleeps now.</string>
     <string name="tutorial_pile_title">The pile</string>
-    <string name="tutorial_pile_body">Show the lock screen, where New waits in a pile. Drag it up to unfold it, then press Back to fold it.</string>
+    <string name="tutorial_pile_body">Show the lock screen, where what doesn\'t fit waits in a pile. Drag it up to unfold it, then press Back to fold it.</string>
     <string name="tutorial_pile_tap_title">Tap N more</string>
-    <string name="tutorial_pile_tap_body">Tap the count under the pile to unfold it with New at the top. Tapping the card itself opens just that card.</string>
+    <string name="tutorial_pile_tap_body">Tap the count under the pile to unfold it with New at the top. Tapping a card opens just that card.</string>
     <string name="tutorial_lock_reply_title">Reply without unlocking</string>
     <string name="tutorial_lock_reply_body">Press and hold Maya\'s card and reply from its Preview. On the lock screen it sends without unlocking.</string>
     <string name="tutorial_lock_clock_title">Clock and date</string>
@@ -309,7 +309,7 @@
     <string name="tip_move_title">Move the edge handle</string>
     <string name="tip_move_body">Hold it until it buzzes, then drag it to any height on either side. Let go without dragging to run Hold\'s action.</string>
     <string name="tip_lock_title">Lock screen</string>
-    <string name="tip_lock_body">Tap the pile to see everything. Double-tap empty space to sleep, or hold a corner button to use it.</string>
+    <string name="tip_lock_body">Tap the count to see everything. Double-tap empty space to sleep, or hold a corner button to use it.</string>
     <string name="tip_close_title">Close the panel</string>
     <string name="tip_close_body">Tap an empty space, press Back, or flick up at the end of the list.</string>
     <string name="settings_sections">Sections</string>

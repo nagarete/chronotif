@@ -271,6 +271,124 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** The [titles] the lock-screen view shows, top to bottom. */
+    private fun LockActivity.shownOf(titles: List<String>) = seen(window.decorView).filter { it in titles }
+
+    /** Thirteen New cards, newest first, over one already checked. */
+    private fun thirteenNew(): List<String> {
+        plain("Old news", 500, 100, "example.news")
+        Prefs.markChecked(1000)
+        return (1..13).map { "New $it" }.onEachIndexed { i, title -> plain(title, 5000L - i, 1 + i, "example.app$i") }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun newFillsTheRoomUnderTheClockAndTheRestFoldsIntoThePile() {
+        val new = thirteenNew()
+        val (clockAlone, _) = withLockView { it.clockSpan() }
+        withLockView { activity ->
+            val whole = activity.shownOf(new)
+            assertTrue("Several rest whole: $whole", whole.size in 3..11)
+            assertEquals("the newest ones, in order", new.take(whole.size), whole)
+            val shown = seen(activity.window.decorView)
+            assertTrue("The others are counted", shown.contains("${13 - whole.size} more"))
+            assertFalse("Earlier never shows at rest", shown.any { it == "Old news" || it == "EARLIER" || it == "1 earlier" })
+            val (top, bottom) = activity.clockSpan()
+            assertEquals("The clock stays where it is set", clockAlone, top)
+            assertEquals(1f, activity.clockAlpha())
+            val first = activity.onScreenTop("New 1")
+            assertTrue("clear of the cards", first >= bottom + activity.dp(LockClock.CLEARANCE_DP))
+            val step = activity.onScreenTop("New 2") - first
+            assertTrue("with no room for another card", first - bottom < step + activity.dp(LockClock.CLEARANCE_DP + 24))
+
+            activity.scroll().scrollTo(0, 100_000)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Unfolded, all of it shows in the same order", new + "Old news", activity.shownOf(new + "Old news"))
+            activity.back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertEquals("Back rests it the same way", whole, activity.shownOf(new + "Old news"))
+        }
+        Prefs.lockClockPosition = 40
+        withLockView { activity ->
+            val whole = activity.shownOf(new)
+            assertTrue("A lowered clock keeps its place and leaves room for fewer: $whole", whole.size in 1..6)
+            assertEquals(1f, activity.clockAlpha())
+            assertTrue(activity.clockSpan().first > clockAlone + activity.dp(100))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun oneNewCardRestsAtTheBottomWithNoCount() {
+        plain("Old news", 500, 100, "example.news")
+        Prefs.markChecked(1000)
+        plain("Lunch?", 4000, 1, "example.chat")
+        val alone = withLockView { activity ->
+            val shown = seen(activity.window.decorView)
+            assertFalse(shown.toString(), shown.any { it.endsWith(" more") || it.endsWith(" earlier") || it == "Old news" || it.startsWith("NEW") })
+            activity.onScreenTop("Lunch?")
+        }
+        plain("Meeting", 3000, 2, "example.calendar")
+        withLockView { activity ->
+            assertEquals(listOf("Lunch?", "Meeting"), activity.shownOf(listOf("Lunch?", "Meeting")))
+            assertEquals("The last resting card takes the bottom spot", alone, activity.onScreenTop("Meeting"))
+            assertFalse(seen(activity.window.decorView).any { it.endsWith(" more") })
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun priorityRestsAboveNewWithNewsHeaderBetweenThem() {
+        // These cards are dated near 1970, so the Priority time limit is off.
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
+        Prefs.markChecked(1000)
+        plain("Your code is 4821", 2000, 1, "example.bank")
+        plain("Lunch?", 3000, 2, "example.chat")
+        withLockView { activity ->
+            assertEquals("Priority's own header stays folded", listOf("Your code is 4821", "NEW  1", "Lunch?"),
+                seen(activity.window.decorView).filter { it.startsWith("PRIORITY") || it.startsWith("NEW") || it in setOf("Your code is 4821", "Lunch?") })
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aRestingCardUnderTheFirstOpensInPlaceAndTheOnesUnderItFoldForIt() {
+        val new = thirteenNew()
+        chat("on my way", "see you at 5", "or 6", from = 4998, id = 50)
+        withLockView { activity ->
+            val before = activity.shownOf(new)
+            activity.tapOn("or 6")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            val shown = seen(activity.window.decorView)
+            assertTrue("The stack opens", shown.containsAll(listOf("on my way", "see you at 5", "or 6")))
+            assertTrue("and later cards fold", activity.shownOf(new).size < before.size)
+            assertEquals("The clock stays", 1f, activity.clockAlpha())
+            assertFalse(unlockAsked)
+            activity.back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertFalse("Back closes it", seen(activity.window.decorView).contains("on my way"))
+            assertEquals(before, activity.shownOf(new))
+            assertFalse(activity.isFinishing)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun clearingACardInTheOpenListKeepsTheCardsAboveItInPlace() {
+        val new = thirteenNew()
+        withLockView { activity ->
+            activity.scroll().scrollTo(0, activity.dp(400))
+            shadowOf(Looper.getMainLooper()).idle()
+            val at = activity.onScreenTop("New 3")
+            NotifStore.remove(NotifStore.visible().first { it.pkg == "example.app4" }.key, ranking)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertFalse(seen(activity.window.decorView).contains("New 5"))
+            assertEquals(at, activity.onScreenTop("New 3"))
+        }
+        assertEquals(13, new.size)
+    }
+
     @Test
     fun aLongListStaysFoldedUnderThePileUntilItUnfoldsAndFoldsAgain() {
         val older = (1..40).map { "Earlier $it" }
@@ -484,13 +602,13 @@ class NotificationBehaviorTest {
         plain("Lunch?", 4000, 3, "example.chat")
         withLockList { list, container ->
             list.render()
-            assertEquals("The bank's stack, then Lunch?", 2, list.pilePieces)
+            assertEquals("The bank's stack, then Lunch?", 2, list.pile.size)
             assertFalse(shownTexts(container).contains("Payment sent"))
-            assertTrue(list.openPileCard())
-            assertTrue(list.pileOpened)
+            assertTrue(list.openPileCard(list.pile.first()))
+            assertTrue(list.pile.first().opened)
             assertTrue("Both of the stack's cards show", shownTexts(container).containsAll(listOf("Your code is 4821", "Payment sent")))
-            list.closePileCard()
-            assertFalse(list.pileOpened)
+            list.closePileCards(list.pile.take(1))
+            assertFalse(list.pile.first().opened)
         }
     }
 
@@ -566,8 +684,7 @@ class NotificationBehaviorTest {
             val shown = seen(activity.window.decorView)
             assertTrue("The stack opens into its messages", shown.contains("on my way") && shown.contains("see you at 5"))
             assertTrue("with the newest one's buttons", shown.contains("Mark as read"))
-            assertFalse("The rest of New stays folded", shown.contains("Meeting"))
-            assertTrue("under its count", shown.contains("1 more"))
+            assertTrue("The rest of New stays under it", shown.contains("Meeting"))
             assertFalse("and Earlier stays folded", shown.contains("Old news") || shown.contains("EARLIER"))
             assertEquals("The clock stays", 1f, activity.clockAlpha())
             assertFalse("Opening the card asks for no unlock", unlockAsked)
@@ -584,15 +701,13 @@ class NotificationBehaviorTest {
     @Test
     @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
     fun tappingThePilesCountUnfoldsTheWholeList() {
-        plain("Old news", 500, 1, "example.news")
-        Prefs.markChecked(1000)
-        plain("Meeting", 1500, 2, "example.calendar")
-        chat("on my way", "see you at 5", from = 2000)
+        val new = thirteenNew()
+        chat("on my way", "see you at 5", from = 6000, id = 50)
         withLockView { activity ->
-            activity.tapOn("1 more")
+            activity.tapOn("${14 - 1 - activity.shownOf(new).size} more")
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
             val shown = seen(activity.window.decorView)
-            assertTrue("New unfolds, then Earlier", shown.contains("Meeting") && shown.contains("Old news"))
+            assertTrue("New unfolds, then Earlier", shown.containsAll(new + "Old news"))
             assertFalse("The stack itself stays as it was", shown.contains("on my way"))
         }
     }
@@ -2866,7 +2981,7 @@ class NotificationBehaviorTest {
             val shown = shownTexts(container)
             assertTrue(shown.contains("seen"))
             assertFalse(shown.contains("new"))
-            assertEquals("The Pile is empty", 0, list.pilePieces)
+            assertEquals("The Pile is empty", 0, list.pile.size)
             assertEquals(1, list.earlierPieces)
         }
     }
@@ -2920,7 +3035,7 @@ class NotificationBehaviorTest {
             assertTrue(dismissed.isEmpty())
             list.render()
             assertTrue(shownTexts(container).contains("three"))
-            assertEquals(1, list.pilePieces)
+            assertEquals(1, list.pile.size)
         }
         // Once its New message is swiped away too, what Earlier shows is all of it, and clearing cancels it.
         NotifStore.remove(chat.key, ranking)

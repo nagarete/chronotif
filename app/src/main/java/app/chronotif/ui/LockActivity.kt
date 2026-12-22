@@ -50,8 +50,8 @@ import kotlin.math.abs
 
 /**
  * Shown over the (still locked) keyguard when the screen turns on. It rests with the clock big, unless Show time and Show date hide it (ADR 0046),
- * and New as a Pile at the bottom (ADR 0011), and a Media player's artwork large between them (ADR 0012); scrolling up unfolds the list, New then Earlier,
- * and a tap on the Pile's card opens that card in place (ADR 0018, [LockPile]). Content follows the
+ * and as many New cards as fit whole under it, the rest folded into the Pile at the bottom (ADR 0011, ADR 0091), with a Media player's artwork large in the room they leave (ADR 0012);
+ * scrolling up unfolds the list, New then Earlier, and a tap on a resting card opens that card in place (ADR 0018, [LockPile]). Content follows the
  * lock-screen privacy rules. Replies and background buttons work while locked; anything that opens
  * an app goes through the system unlock first (ADR 0013). Tap outside a card,
  * swipe up from Tap to unlock (or unlock with fingerprint/face) to continue to the phone, or tap the
@@ -224,7 +224,9 @@ class LockActivity : Activity(), NotifList.Host {
         }
 
         list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real)
-        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop, look.position) { openPile() }
+        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop, look.position,
+            // One of the Tutorial's steps taps the count, so its three New samples never all rest whole.
+            most = if (practice) PRACTICE_WHOLE else Int.MAX_VALUE) { openPile() }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -244,7 +246,7 @@ class LockActivity : Activity(), NotifList.Host {
     }
 
     /**
-     * Back folds the open list back into the Pile, then closes the Pile's card if it was opened,
+     * Back folds the open list back into the Pile, then closes any resting card that was opened,
      * then shows the stock lock screen. Not while dark.
      */
     internal fun back() {
@@ -254,10 +256,7 @@ class LockActivity : Activity(), NotifList.Host {
             if (practice) Tutorial.notice(TutorialSource.Event.PILE_FOLDED)
             return
         }
-        if (list.pileOpened) {
-            list.closePileCard()
-            return
-        }
+        if (pile.closeCards()) return
         finish()
     }
 
@@ -524,8 +523,8 @@ class LockActivity : Activity(), NotifList.Host {
     private var downY = 0f
     private var downAt = 0L
     private var onHint = false
-    /** The gesture started on the Pile's card while folded: a tap opens that card rather than the app. */
-    private var onPile = false
+    /** The resting card the gesture started on while folded: a tap opens that card rather than the app. */
+    private var onCard: NotifList.PileCard? = null
     /** The gesture started on the count under the Pile: a tap unfolds it. */
     private var onCount = false
     private var moved = false
@@ -579,7 +578,7 @@ class LockActivity : Activity(), NotifList.Host {
      * the Pile unfolds from is empty space.
      */
     private fun emptyAt(ev: MotionEvent): Boolean {
-        if (onHint || onPile || onCount) return false
+        if (onHint || onCard != null || onCount) return false
         val x = ev.rawX.toInt()
         val y = ev.rawY.toInt()
         val r = android.graphics.Rect()
@@ -703,8 +702,8 @@ class LockActivity : Activity(), NotifList.Host {
                 downY = ev.rawY
                 downAt = ev.eventTime
                 moved = false
-                onPile = pile.hitsCard(ev)
-                onCount = !onPile && pile.hitsCount(ev)
+                onCard = pile.cardAt(ev)
+                onCount = onCard == null && pile.hitsCount(ev)
                 val r = android.graphics.Rect()
                 onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
                 downX = ev.rawX
@@ -740,14 +739,15 @@ class LockActivity : Activity(), NotifList.Host {
                 val vy = t?.yVelocity ?: 0f
                 t?.recycle()
                 tracker = null
-                // A plain tap on the Pile's card opens that card in place, and one on the count
+                // A plain tap on a resting card opens that card in place, and one on the count
                 // unfolds the Pile. Once the card is open, taps reach it as in the open list.
                 // Holding the card still opens its Preview.
                 val tap = !moved && ev.eventTime - downAt < android.view.ViewConfiguration.getLongPressTimeout()
-                if (tap && (onCount || (onPile && !list.pileOpened))) {
+                val closed = onCard?.takeIf { !it.opened }
+                if (tap && (onCount || closed != null)) {
                     cancelChildren(ev)
                     // A card with nothing more to show unfolds the Pile instead.
-                    if (onCount || !list.openPileCard()) openPile()
+                    if (closed == null || !pile.openCard(closed)) openPile()
                     return true
                 }
                 // Swiping up from Tap to unlock unlocks; swiping up on the list scrolls it.
@@ -784,6 +784,8 @@ class LockActivity : Activity(), NotifList.Host {
         private const val EXTRA_PRACTICE = "practice"
         /** How long a practice double tap keeps the screen black. */
         private const val PRACTICE_DARK_MS = 1200L
+        /** How many cards the stand-in rests whole at most. */
+        private const val PRACTICE_WHOLE = 2
         /** How long a card stays on screen before unlocking checks it. */
         private const val SEEN_AFTER_MS = 1200L
         private val SEEN_TOKEN = Any()
