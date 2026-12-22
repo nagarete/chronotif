@@ -95,7 +95,7 @@ Chronotif works alongside Android's notification shade and lock screen; it doesn
 
 - **Offline Search.** Apps, files, contacts, calendar events and Settings pages, plus math, units,
   currencies, world time, timers, alarms and word definitions.
-- **Lock-screen view.** A big clock, what's new in a pile, music artwork, and two corner shortcuts.
+- **Lock-screen view.** A big clock with what's new under it, music artwork, and two corner shortcuts.
 - **Edge handle.** A small handle on the screen's side; each gesture does the action you pick.
 - **Ten styles.** Classic, Stock, Glass, Frosted, Solid, Clear, Soft, Deep, Smoked and Bright,
   then your own blur, opacity and colours.

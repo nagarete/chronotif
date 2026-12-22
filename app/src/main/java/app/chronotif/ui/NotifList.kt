@@ -106,7 +106,7 @@ class NotifList(
 
     /**
      * Lock screen only: room between the clock and New. The lock-screen view sizes it so that,
-     * scrolled to the top, New's first card rests at the bottom as the Pile (ADR 0011).
+     * scrolled to the top, the cards resting whole and the Pile end at the bottom (ADR 0011, ADR 0091).
      */
     var gap = 0
         set(v) {
@@ -145,34 +145,40 @@ class NotifList(
     private var liveIds: List<String> = emptyList()
 
     /**
-     * The Pile's card: Priority's newest card or stack, else New's newest card or Conversation stack, or
-     * empty when both are empty. Opened,
-     * a stack is several rows (its header and one card per message), and all of them stay out of the fold.
+     * One card or stack of Priority or New, as the lock-screen view rests it: whole under the clock, or
+     * folded into the Pile. Opened, a stack is several rows (its header and one card per message).
      */
-    val pile: List<View> get() = pileIds.mapNotNull { views[it]?.takeIf { v -> v.parent === container } }
-    private var pileIds: List<String> = emptyList()
+    inner class PileCard(
+        /** The notifications it shows, which stay the same as it opens and closes. */
+        val keys: Set<String>,
+        private val ids: List<String>,
+        /** A stack opened in place, or a card expanded. */
+        val opened: Boolean,
+        /** Null when there's nothing to open. */
+        internal val open: (() -> Unit)?,
+        internal val close: () -> Unit,
+    ) {
+        val rows: List<View> get() = ids.mapNotNull { views[it]?.takeIf { v -> v.parent === container } }
+    }
 
-    /** Whether the Pile's card is open: a stack opened in place, or a card expanded. */
-    var pileOpened = false
+    /** Priority's cards and stacks, then New's cards and Conversation stacks, in list order, as last rendered. */
+    var pile: List<PileCard> = emptyList()
         private set
-    private var pileOpen: (() -> Unit)? = null
-    private var pileClose: (() -> Unit)? = null
 
     /**
-     * Opens the Pile's card in place, as tapping it in the open list would: a Conversation stack
+     * Opens [card] in place, as tapping it in the open list would: a Conversation stack
      * opens with its newest message expanded, a card expands. False when there's nothing to open.
      */
-    fun openPileCard(): Boolean {
-        val open = pileOpen?.takeIf { !pileOpened } ?: return false
+    fun openPileCard(card: PileCard): Boolean {
+        val open = card.open?.takeIf { !card.opened } ?: return false
         open()
         render()
         return true
     }
 
-    /** Closes the Pile's card back to how it rests. */
-    fun closePileCard() {
-        val close = pileClose?.takeIf { pileOpened } ?: return
-        close()
+    /** Closes [cards] back to how they rest. */
+    fun closePileCards(cards: List<PileCard>) {
+        cards.forEach { it.close() }
         render()
     }
 
@@ -183,12 +189,7 @@ class NotifList(
         if (replying?.first.let { it == e.key || it?.startsWith("${e.key}#") == true }) replying = null
     }
 
-    /**
-     * What the Pile holds, as last rendered: Priority's cards and stacks, then New's cards and
-     * Conversation stacks. And the cards or stacks in Earlier.
-     */
-    var pilePieces = 0
-        private set
+    /** The cards or stacks in Earlier, as last rendered. */
     var earlierPieces = 0
         private set
     /** An open Preview or image viewer: whose notification it shows, and whether an update still matches it. */
@@ -381,51 +382,41 @@ class NotifList(
             }
         }
 
-        pileIds = emptyList()
-        pileOpened = false
-        pileOpen = null
-        pileClose = null
-        /** The Pile's card is the first thing drawn after [start]: its rows, and how it opens and closes. */
-        fun pileTop(start: Int, opened: Boolean, open: (() -> Unit)?, close: () -> Unit) {
-            if (pileIds.isNotEmpty()) return
-            pileIds = rows.subList(start, rows.size).map { it.id }
-            pileOpened = opened
-            pileOpen = open
-            pileClose = close
+        val pileCards = ArrayList<PileCard>()
+        /** Everything drawn since [start] is one more [PileCard]. */
+        fun piled(start: Int, keys: Set<String>, opened: Boolean, open: (() -> Unit)?, close: () -> Unit) {
+            pileCards += PileCard(keys, rows.subList(start, rows.size).map { it.id }, opened, open, close)
         }
-        var pile = 0
         // Priority apps' cards and pinned cards, above New, never receding at a check. One app's neighbouring cards
         // that arrived close together stack, as in Earlier, but show in full.
         if (priority.isNotEmpty()) {
             rows += header("h:priority", ctx.getString(R.string.section_priority) + "  ${priority.size}", null)
             val stacks = holdOrder("priority", priority, stack = true)
-            stacks.forEachIndexed { i, stack ->
+            stacks.forEach { stack ->
                 val start = rows.size
                 if (stack.size == 1) {
                     val p = stack[0]
                     p.show(CardView.Style.FULL)
-                    if (i == 0) pileTop(start, p.opened, p.open, p.close)
+                    piled(start, setOf(p.e.key), p.opened, p.open, p.close)
                 } else {
                     appStack(stack, rows, today, CardView.Style.FULL)
                     val id = appStackId(stack)
-                    if (i == 0) pileTop(start, appStackOpen(stack), {
+                    piled(start, stack.mapTo(HashSet()) { it.e.key }, appStackOpen(stack), {
                         openStacks += id
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }, { openStacks -= id })
                 }
             }
-            pile += stacks.size
         }
         if (fresh.isNotEmpty()) {
             rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
-            holdOrder("new", fresh, stack = false).map { it.single() }.forEachIndexed { i, p ->
+            holdOrder("new", fresh, stack = false).map { it.single() }.forEach { p ->
                 val start = rows.size
                 p.show(CardView.Style.FULL)
-                if (i == 0) pileTop(start, p.opened, p.open, p.close)
+                piled(start, setOf(p.e.key), p.opened, p.open, p.close)
             }
-            pile += fresh.size
         }
-        pilePieces = pile
+        pile = pileCards
 
         earlierPieces = earlier.size
         if (earlier.isNotEmpty()) {
