@@ -94,6 +94,16 @@ class NewInstallDefaultsTest {
     }
 
     @Test
+    fun theCountKeepsItsUsualSizeUntilTheSliderMoves() {
+        Prefs.init(context)
+        assertEquals(100, Prefs.handleCountSize)
+        Prefs.handleCountSize = 500
+        assertEquals("Held to the slider's range", 160, Prefs.handleCountSize)
+        Prefs.handleCountSize = 10
+        assertEquals(80, Prefs.handleCountSize)
+    }
+
+    @Test
     fun subtleWithCountBecomesSubtleCountingNew() {
         // Saved before ADR 0045, when the count was a third style.
         saved.edit().putInt("handle_look", 2).commit()

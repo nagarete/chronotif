@@ -415,7 +415,7 @@ object Tutorial {
     }
 
     /** What the Look and Colours Tabs change. */
-    private fun handleLook(): List<Any?> = listOf(Prefs.handleShape, Prefs.handleLook, Prefs.handleCount, Prefs.handleOpacity,
+    private fun handleLook(): List<Any?> = listOf(Prefs.handleShape, Prefs.handleLook, Prefs.handleCount, Prefs.handleCountSize, Prefs.handleOpacity,
         Prefs.handleColour, Prefs.handleNewColour, Prefs.handlePendingColour,
         Prefs.handleColourRgb, Prefs.handleNewRgb, Prefs.handlePendingRgb)
 
