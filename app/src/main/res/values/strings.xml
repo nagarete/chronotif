@@ -514,6 +514,7 @@
     <string name="superpowers_on_body">Your edge handle can now open Recents, go Back, take a screenshot, lock the screen and paste.</string>
     <string name="superpowers_pick_gestures">Pick gestures</string>
     <string name="superpowers_tile_hint">Some banking apps won\'t open while they\'re on. Switch them off and on from Quick Settings</string>
+    <string name="superpowers_row_hint">Tap Downloaded apps, then Chronotif Superpowers</string>
     <string name="superpowers_tile_on">On</string>
     <string name="superpowers_tile_off">Off</string>
     <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot, and to cut, copy and paste in the text field you\'re typing in. It doesn\'t read other apps\' screens. Turn it off any time in Chronotif\'s Settings, under Superpowers.</string>
