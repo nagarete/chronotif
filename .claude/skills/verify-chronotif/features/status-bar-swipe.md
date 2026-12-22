@@ -10,7 +10,7 @@ A tap or downward swipe on the left half of the status bar opens the Panel, thro
 - `swipe-not-taken` *(no step yet on the AVD)*: on a phone that doesn't take the swipe (HyperOS), the Panel follows the finger and opens on release. Android 16 always takes it here, so this needs the phone.
 - `swipe-instant-blur` *(no step yet on the AVD)*: with *Settings → Appearance → Background → Instant blur* on, that pull is fully blurred from its first movement instead of the blur fading in once the Panel opens (ADR 0053). It needs the same phone. On the AVD the switch changes nothing visible, since a taken swipe opens the Panel the way a tap does.
 
-- `superpowers-tile` (ADR 0079): Settings → Superpowers → `"+ Chronotif Superpowers"` adds the tile (Android's dialog, then the row goes). In Quick Settings, the switch `"Chronotif Superpowers, On"` turns the service off at once; `"…, Off"` opens Android's Accessibility list scrolled to the `Chronotif Superpowers` row, highlighted for a moment (the AVD's Settings refuses the service's own page to apps without a system permission).
+- `superpowers-tile` (ADR 0079): Settings → Superpowers → `"+ Chronotif Superpowers"` adds the tile (Android's dialog, then the row goes). In Quick Settings, the switch `"Chronotif Superpowers, On"` turns the service off at once; `"…, Off"` opens Android's Accessibility list scrolled to the `Chronotif Superpowers` row, highlighted for a moment (the AVD's Settings refuses the service's own page to apps without a system permission). No hint toast shows on the AVD; on HyperOS, Settings opens on Accessibility → General and the toast *Tap Downloaded apps, then Chronotif Superpowers* shows instead.
 
 ## How to get to it (user POV)
 

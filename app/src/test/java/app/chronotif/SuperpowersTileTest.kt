@@ -59,6 +59,10 @@ class SuperpowersTileTest {
         assertEquals(Intent.FLAG_ACTIVITY_CLEAR_TOP, page.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
+    // Stock Settings highlights the row itself; only HyperOS, which ignores the row extras, gets the hint.
+    @Test fun `no hint off HyperOS`() =
+        assertEquals(false, SuperpowersTile.needsRowHint(SuperpowersTile.page(app)))
+
     @Test fun `opens the Accessibility list where Settings has no such page`() =
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, SuperpowersTile.page(app).action)
 

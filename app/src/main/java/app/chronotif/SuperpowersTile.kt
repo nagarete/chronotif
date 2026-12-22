@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.widget.Toast
 import app.chronotif.core.Usage
 
 /**
@@ -66,8 +67,12 @@ class SuperpowersTile : TileService() {
     }
 
     private fun openPage() {
+        val page = page(this)
+        // Android drops a toast from an app in the background whose notifications are off, so
+        // the hint goes through a page of Chronotif's, which shows it and then opens Settings.
+        if (needsRowHint(page) && tryOpen(Intent(this, RowHintActivity::class.java))) return
         // A Settings app may refuse the page it said it has; the Accessibility list is always there.
-        if (!tryOpen(page(this))) tryOpen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (!tryOpen(page)) tryOpen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
@@ -108,6 +113,20 @@ class SuperpowersTile : TileService() {
          */
         private const val ROW_KEY = ":settings:fragment_args_key"
         private const val ROW_ARGS = ":settings:show_fragment_args"
+
+        /**
+         * Whether to say where the switch is: [opened] is the Accessibility list on HyperOS, whose
+         * Settings ignores the row extras and opens on its General tab, with the downloaded
+         * services a page further in.
+         */
+        fun needsRowHint(opened: Intent) =
+            opened.action == Settings.ACTION_ACCESSIBILITY_SETTINGS && SystemLook.hyperOs != null
+
+        /** Shows the hint for [opened]; call it while one of Chronotif's pages is in front. */
+        fun showRowHint(context: Context, opened: Intent) {
+            if (!needsRowHint(opened)) return
+            Toast.makeText(context.applicationContext, R.string.superpowers_row_hint, Toast.LENGTH_LONG).show()
+        }
 
         /**
          * Android's page for Chronotif Superpowers, one switch away from turning them on. Stock

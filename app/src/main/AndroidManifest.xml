@@ -161,6 +161,15 @@
             android:theme="@style/Theme.Chronotif.Hop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
 
+        <!-- Shows the Superpowers tile's hint from the front on HyperOS, then opens Settings (ADR 0079). -->
+        <activity
+            android:name=".RowHintActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.hop"
+            android:theme="@style/Theme.Chronotif.Hop" />
+
         <activity
             android:name=".ui.SleepActivity"
             android:excludeFromRecents="true"

@@ -1429,7 +1429,8 @@ class SetupActivity : Activity() {
                 granted = { StatusBarSwipe.isEnabled(this) },
                 broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
                 superpowersAsked = !StatusBarSwipe.isEnabled(this)
-                open(app.chronotif.SuperpowersTile.page(this))
+                val page = app.chronotif.SuperpowersTile.page(this)
+                if (tryOpen(page)) app.chronotif.SuperpowersTile.showRowHint(this, page) else open(page)
             }
             // The feature is optional, so the restricted-settings hint waits until someone tries it.
             val restricted = item(null, getString(R.string.perm_restricted_hint))
