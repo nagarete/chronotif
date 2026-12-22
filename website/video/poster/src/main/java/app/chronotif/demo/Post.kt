@@ -18,7 +18,7 @@ import org.json.JSONObject
  *   am broadcast -f 32 -n <pkg>/app.chronotif.demo.Post --es do msg --es conv maya --es from "Maya Chen" --es text "Hi"
  * Commands: msg (adds a message to a conversation and reposts it), note, cancel, read, reset.
  * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
- * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later, and
+ * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later (a negative one never), and
  * `--ez summary true` groups the chats under a group summary that read posts again while chats remain.
  */
 class Post : BroadcastReceiver() {
@@ -34,6 +34,8 @@ class Post : BroadcastReceiver() {
                 val stored = state(context).getString(conv, null)?.let(::JSONObject)
                 val after = stored?.optLong("readafter", 0L) ?: 0L
                 val summary = stored?.optBoolean("summary", false) == true
+                // An app that leaves the chat up after Mark as read.
+                if (after < 0) return
                 val done = goAsync()
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     state(context).edit().remove(conv).commit()
