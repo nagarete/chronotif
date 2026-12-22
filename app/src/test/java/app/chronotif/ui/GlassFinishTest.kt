@@ -42,6 +42,18 @@ class GlassFinishTest {
         assertNotEquals(0, Palette(app, overBlur = false).glass!!.card.under)
     }
 
+    @Test fun `Glass rims round with Corner radius`() {
+        Prefs.applyStyle(Appearance.Style.GLASS)
+        Prefs.cardCorner = 32
+        val pal = Palette(app, overBlur = true)
+        val density = app.resources.displayMetrics.density
+        assertEquals(Math.round(32 * density).toFloat(), (pal.card(pal.corner()) as GlassDrawable).radii[0], 0f)
+        // Slivers are rounded at the bottom only, at their share of the card's radius.
+        val sliver = pal.sliver(1, pal.corner(14)) as GlassDrawable
+        assertEquals(0f, sliver.radii[0], 0f)
+        assertEquals(Math.round(14f * 32 / 22 * density).toFloat(), sliver.radii[4], 0f)
+    }
+
     @Test fun `moving a slider under Glass makes it Custom and keeps the Glass cards`() {
         Prefs.applyStyle(Appearance.Style.GLASS)
         Prefs.blur = 60

@@ -2,6 +2,8 @@
 
 Superseded in part by [ADR 0071](0071-the-colour-picker-picks-hue-and-vividness-on-a-wheel.md): Hue and Vividness are picked on a colour wheel, not on two sliders.
 
+Superseded in part by [ADR 0088](0088-appearance-may-change-the-cards-shape.md): Appearance may also change the cards' shape (Corner radius), still never layout.
+
 People asked for visual customisation: background blur, transparency sliders, frosted glass and colour selectors. *Settings → Appearance* offers a Style (Classic, Frosted, Solid, Clear, Soft, Deep, Smoked, Bright), the Backdrop's blur and dim, card opacity, an Accent colour and a card colour. It changes how the Panel, Search and the lock-screen view look, never what shows, where, or in what order. With nothing picked, everything looks as it did before the page existed, apart from text on a light accent (below).
 
 Frosted is see-through cards over the window's blur, not each card blurring what is behind it. Android offers apps a blur behind a whole window (`FLAG_BLUR_BEHIND`, Android 12+) and a blur of a view's own drawing (`RenderEffect`), but no blur of what lies under one view. Faking one would mean copying the screen for every frame the list moves, which costs a slow phone its frame rate and needs screen-capture permission. With the window blurred, a see-through card shows a softened version of what's behind it, which is what frosted glass looks like.

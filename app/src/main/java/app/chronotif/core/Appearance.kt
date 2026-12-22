@@ -30,6 +30,20 @@ object Appearance {
     const val OPACITY_DEFAULT = 95
     const val OPACITY_STEP = 5
 
+    /**
+     * Cards' corner radius in dp (ADR 0088). The default is the radius cards had before the
+     * setting, so nothing changes until it's moved.
+     */
+    const val CORNER_MAX_DP = 32
+    const val CORNER_DEFAULT_DP = 22
+    const val CORNER_STEP_DP = 2
+
+    /**
+     * A radius drawn as [baseDp] on a card with the default corner, at a card corner of
+     * [cornerDp]: compact cards, slivers and the media artwork keep their share of the card's.
+     */
+    fun corner(baseDp: Int, cornerDp: Int): Float = baseDp * cornerDp / CORNER_DEFAULT_DP.toFloat()
+
     /** How a card's surface is drawn, apart from its colour and opacity (ADR 0035). */
     enum class Finish(val key: String) {
         FLAT("flat"),

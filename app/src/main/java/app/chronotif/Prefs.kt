@@ -487,6 +487,11 @@ object Prefs {
         get() = sp.getInt("card_size", CardSize.DEFAULT).coerceIn(CardSize.MIN, CardSize.MAX)
         set(v) = sp.edit().putInt("card_size", v.coerceIn(CardSize.MIN, CardSize.MAX)).apply()
 
+    /** Cards' corner radius in dp, in the Panel, Search and the lock-screen view (ADR 0088). */
+    var cardCorner: Int
+        get() = sp.getInt("appearance_card_corner", Appearance.CORNER_DEFAULT_DP).coerceIn(0, Appearance.CORNER_MAX_DP)
+        set(v) = sp.edit().putInt("appearance_card_corner", v.coerceIn(0, Appearance.CORNER_MAX_DP)).apply()
+
     /**
      * How long Chronotif's own animations take: one of the ANIMATION_ constants. Android's
      * animation scale applies on top, so Remove animations still turns them off.

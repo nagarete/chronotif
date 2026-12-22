@@ -112,10 +112,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     init {
         orientation = VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(12))
-        background = pal.pressableCard(dp(22).toFloat())
+        background = pal.pressableCard(pal.corner())
 
         art.scaleType = ImageView.ScaleType.CENTER_CROP
-        Ui.clipRounded(art, dp(14).toFloat())
+        Ui.clipRounded(art, pal.corner(ART_RADIUS_DP))
         Ui.clipRounded(badge, dp(6).toFloat())
         artBox.apply {
             addView(art, FrameLayout.LayoutParams(dp(64), dp(64)))
@@ -388,4 +388,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     }
 
     private fun clock(ms: Long) = DateUtils.formatElapsedTime(ms / 1000)
+
+    companion object {
+        /** The artwork's corner on a default card; the lock screen's large artwork shrinks into it. */
+        const val ART_RADIUS_DP = 14
+    }
 }

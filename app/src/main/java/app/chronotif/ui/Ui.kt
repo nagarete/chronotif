@@ -65,6 +65,16 @@ class Palette(context: Context, val overBlur: Boolean = !Ui.isLockView(context) 
 
     private fun rimWidth() = 1.5f * density
 
+    // Read once with the rest of the Palette, so a card bound again never reads it (ADR 0088).
+    private val cornerDp = Prefs.cardCorner
+
+    /**
+     * The corner radius in px for a shape drawn as [baseDp] on a default card: a card's own
+     * at 22. Rounded to whole px as dp() is, so the default draws exactly as before.
+     */
+    fun corner(baseDp: Int = Appearance.CORNER_DEFAULT_DP): Float =
+        (Appearance.corner(baseDp, cornerDp) * density).roundToInt().toFloat()
+
     /** A card's background, Flat or Glass as Appearance has it. */
     fun card(radius: Float, receded: Boolean = false): Drawable = glass?.let {
         GlassDrawable(if (receded) it.receded else it.card, radius, rimWidth())

@@ -66,6 +66,9 @@ class LockPile(
     private val unfold = ctx.dp(UNFOLD_DP).toFloat()
     private val sliver1 = sliver(1, 14)
     private val sliver2 = sliver(2, 12)
+    /** The large artwork's corners at rest, as a card's, and as the player's thumbnail it shrinks into. */
+    private val artRadius = pal.corner()
+    private val thumbRadius = pal.corner(MediaPlayerView.ART_RADIUS_DP)
     private val count = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
         gravity = Gravity.CENTER
         background = pal.pressablePill(ctx.dp(15).toFloat())
@@ -502,7 +505,7 @@ class LockPile(
         val cx = (artW - cw) / 2f
         val cy = (artH - ch) / 2f
         // Only touch the outline when it changes: invalidating it asks for another frame.
-        val r = (ctx.dp(ART_RADIUS_DP) + (ctx.dp(14) - ctx.dp(ART_RADIUS_DP)) * e) / scale
+        val r = (artRadius + (thumbRadius - artRadius) * e) / scale
         val l = cx.toInt()
         val t = cy.toInt()
         val rr = (cx + cw).toInt()
@@ -560,19 +563,18 @@ class LockPile(
     }
 
     private fun sliver(depth: Int, r: Int) = View(ctx).apply {
-        background = pal.sliver(depth, ctx.dp(r).toFloat())
+        background = pal.sliver(depth, pal.corner(r))
     }
 
     private companion object {
         /** How far the list scrolls while the Pile unfolds. */
         const val UNFOLD_DP = 140
 
-        /** The large artwork: space above and below it, side inset, smallest worth showing, corners. */
+        /** The large artwork: space above and below it, side inset, smallest worth showing. */
         const val ART_ABOVE_DP = 8
         const val ART_BELOW_DP = 16
         const val ART_INSET_DP = 16
         const val ART_MIN_DP = 120
-        const val ART_RADIUS_DP = 22
 
         const val BACKDROP_PX = 12
         /** Darkens the backdrop so white text stays readable on bright artwork. */

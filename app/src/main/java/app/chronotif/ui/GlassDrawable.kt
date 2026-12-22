@@ -25,7 +25,7 @@ import app.chronotif.core.Appearance
  */
 class GlassDrawable(
     private val glass: Appearance.Glass,
-    private val radii: FloatArray,
+    internal val radii: FloatArray,
     private val rimWidth: Float,
 ) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -1014,11 +1014,13 @@
     <string name="appearance_dim_plain">When there\'s no blur</string>
     <string name="appearance_cards">Cards</string>
     <string name="appearance_opacity">Card opacity: %1$d%%</string>
+    <string name="appearance_corner">Corner radius: %1$d dp</string>
     <string name="appearance_finish">Card finish</string>
     <string name="appearance_finish_desc">Glass lets what\'s behind show through</string>
     <string name="finish_flat">Flat</string>
     <string name="finish_glass">Glass</string>
     <string name="settings_keywords_finish">glass liquid rim shine shiny translucent see-through</string>
+    <string name="settings_keywords_corner">round rounded corners square sharp shape card</string>
     <string name="appearance_card_colour_glass">Glass cards take the colour behind them</string>
     <string name="appearance_card_colour_stock">Stock uses your phone\'s card colour</string>
     <string name="appearance_card_colour">Card colour</string>

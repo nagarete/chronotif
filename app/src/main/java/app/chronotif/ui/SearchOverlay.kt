@@ -189,7 +189,7 @@ class SearchOverlay private constructor(
         })
         favouritesRows.apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.card(dp(22).toFloat())
+            background = pal.card(pal.corner())
             setPadding(dp(6), dp(12), dp(6), dp(10))
             isClickable = true
         }
@@ -205,7 +205,7 @@ class SearchOverlay private constructor(
         })
         suggestionsRow.apply {
             orientation = LinearLayout.HORIZONTAL
-            background = pal.card(dp(22).toFloat())
+            background = pal.card(pal.corner())
             setPadding(dp(6), dp(12), dp(6), dp(10))
             isClickable = true // Taps between icons don't fall through and close.
         }
@@ -233,7 +233,7 @@ class SearchOverlay private constructor(
         fieldBox.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = pal.card(dp(14).toFloat())
+            background = pal.card(pal.corner(14))
             setPadding(dp(12), 0, dp(12), 0)
             isClickable = true
             addView(ImageView(context).apply {
@@ -279,7 +279,7 @@ class SearchOverlay private constructor(
         }
         actionAnswer.apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.pressableCard(dp(22).toFloat())
+            background = pal.pressableCard(pal.corner())
             setPadding(dp(18), dp(12), dp(18), dp(14))
             addView(actionAnswerTitle, Ui.lp())
             addView(actionAnswerText.apply { setTextIsSelectable(false) }, Ui.lp().apply { topMargin = dp(2) })
@@ -592,8 +592,8 @@ class SearchOverlay private constructor(
     /** A rounded card with an optional section title over its rows. */
     private fun card(title: Int?, rows: List<View>): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = pal.card(dp(22).toFloat())
-        Ui.clipRounded(this, dp(22).toFloat())
+        background = pal.card(pal.corner())
+        Ui.clipRounded(this, pal.corner())
         isClickable = true // Taps between rows don't fall through and close.
         if (title != null) addView(Ui.text(context, 13f, pal.textSecondary, bold = true, lines = 1).apply {
             setText(title)
@@ -635,7 +635,7 @@ class SearchOverlay private constructor(
 
     private fun resultCard(small: String, big: String, note: String, onClick: () -> Unit): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = pal.pressableCard(dp(22).toFloat())
+        background = pal.pressableCard(pal.corner())
         setPadding(dp(18), dp(14), dp(18), dp(14))
         if (small.isNotEmpty()) addView(Ui.text(context, 13f, pal.textSecondary, lines = 2).apply { text = small })
         addView(Ui.text(context, if (big.length > 24) 20f else 30f, pal.text, bold = true, lines = 3).apply {
