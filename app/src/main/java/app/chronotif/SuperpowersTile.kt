@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -101,17 +102,32 @@ class SuperpowersTile : TileService() {
         private const val DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
 
         /**
+         * AOSP Settings' extras naming the row to scroll to and highlight, as its own search results
+         * do. The key must sit in the fragment arguments for Android 15 and earlier; Android 16 also
+         * reads it straight from the intent.
+         */
+        private const val ROW_KEY = ":settings:fragment_args_key"
+        private const val ROW_ARGS = ":settings:show_fragment_args"
+
+        /**
          * Android's page for Chronotif Superpowers, one switch away from turning them on. Stock
-         * Android keeps that page for apps holding a system permission; where Settings asks for
-         * one, or has no such page, this is the Accessibility list instead.
+         * Android 11 and later keep that page for apps holding OPEN_ACCESSIBILITY_DETAILS_SETTINGS,
+         * which only system apps can hold; there, and where Settings has no such page, this is the
+         * Accessibility list scrolled to the Chronotif Superpowers row, which Settings highlights.
          */
         fun page(context: Context): Intent {
-            val details = Intent(DETAILS)
-                .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(context, StatusBarSwipe::class.java).flattenToString())
+            val service = ComponentName(context, StatusBarSwipe::class.java).flattenToString()
+            val details = Intent(DETAILS).putExtra(Intent.EXTRA_COMPONENT_NAME, service)
             val target = context.packageManager.resolveActivity(details, 0)?.activityInfo
             val allowed = target != null && (target.permission == null ||
                 context.checkSelfPermission(target.permission) == PackageManager.PERMISSION_GRANTED)
-            return if (allowed) details else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            if (allowed) return details
+            // A list already open in Settings' task would take the intent as a new one and skip the
+            // highlight; clearing to it makes Settings open the list afresh.
+            return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ROW_KEY, service)
+                .putExtra(ROW_ARGS, Bundle().apply { putString(ROW_KEY, service) })
         }
     }
 }

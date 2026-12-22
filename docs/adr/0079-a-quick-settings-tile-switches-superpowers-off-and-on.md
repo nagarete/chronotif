@@ -6,7 +6,7 @@ A tester keeps Superpowers off because some banking apps refuse to run while any
 
 The **Chronotif Superpowers** tile is a Quick Settings switch, lit while Superpowers are on. A tap while they're on turns them off at once, through the service's own `disableSelf()`, and works on the lock screen without unlocking. Android lets an app turn its own service off but not on, so a tap while they're off unlocks the phone if needed and opens Android's page for the service, where one switch and Android's warning turn them back on.
 
-That page is the service's own details page where the phone's Settings lets any app open it, and the Accessibility list otherwise. Stock Android 16 guards the details page with a permission only system apps hold, so there it is the list. The Superpowers page's Grant button opens the same page.
+That page is the service's own details page where the phone's Settings lets any app open it, and the Accessibility list otherwise. Stock Android 11 and later guard the details page with `OPEN_ACCESSIBILITY_DETAILS_SETTINGS`, a permission only system apps and the package installer hold, so there it is the list. The list opens scrolled to the *Chronotif Superpowers* row and highlights it, through the `:settings:fragment_args_key` extra that Settings' own search results use, so turning them on is the row, the switch and Android's warning. The Superpowers page's Grant button opens the same page.
 
 The Superpowers page offers to add the tile on Android 13 and later, under the Accessibility row, saying why someone would want it, until the tile is in Quick Settings. Android 11 and 12 have no call to offer a tile, so there it is added by editing Quick Settings.
 
@@ -17,6 +17,7 @@ Sleep without Superpowers stays as ADR 0014 has it. An ordinary app has no call 
 ## Considered Options
 
 - **Turning Superpowers on from the tile, with `WRITE_SECURE_SETTINGS` granted once over adb**: one tap both ways, and Sleep could even turn the service on for a moment to lock. But the app would declare a broad permission that only adb can grant, the Play build would have to explain it, and a banking app open at that moment could see the service. The page is one switch away.
+- **Reaching the details page on stock Android another way**: Settings' exported activities that take a fragment name from the intent could open the details fragment without the permission. That gets around a guard Android put there on purpose, so a Settings update can close it any time, and it isn't ours to bypass.
 - **A tile that only turns them off**, doing nothing while they're off: the way back on would then be a trip through Settings that the tile could have started.
 - **A faster Sleep without the service**: device admin's `lockNow()` and Shizuku stay rejected (ADR 0014); nothing else gets below Android's minimum timeout.
 - **The name *Superpowers***: shorter in a tile, but *Chronotif Superpowers* is the name Android's Accessibility list shows, so the tile and the page it opens match.
@@ -26,4 +27,5 @@ Sleep without Superpowers stays as ADR 0014 has it. An ordinary app has no call 
 - *Chronotif Superpowers* is cut short in a two-column Quick Settings grid on some phones; the sparkles icon and the On/Off state still say what it is.
 - Turning Superpowers off from the tile also stops the Status-bar swipe, the System actions and Sleep's instant lock until they're back on. The Status-bar swipe switch keeps its setting.
 - If Settings refuses the page it claimed to have, the tile opens the Accessibility list instead.
+- A Settings app that doesn't know the highlight extra ignores it and opens the list at the top, as before.
 - Usage data sends `set_superpowers_tile` and counts taps that turned Superpowers off as `n_superpowers_tile_off`, and taps that opened the page to turn them on as `n_superpowers_tile_on`.

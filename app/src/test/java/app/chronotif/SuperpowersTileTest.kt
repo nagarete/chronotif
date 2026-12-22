@@ -43,10 +43,20 @@ class SuperpowersTileTest {
         assertEquals("${app.packageName}/app.chronotif.StatusBarSwipe", page.getStringExtra(Intent.EXTRA_COMPONENT_NAME))
     }
 
-    // Stock Android 16 guards that page with a permission only system apps hold.
+    // Stock Android 11 and later guard that page with a permission only system apps hold.
     @Test fun `opens the Accessibility list where the page needs a system permission`() {
         settingsHasDetails(permission = "android.permission.OPEN_ACCESSIBILITY_DETAILS_SETTINGS")
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, SuperpowersTile.page(app).action)
+    }
+
+    // Settings scrolls to and highlights the row named by its search results' extras, the key being
+    // the service's flattened component name; Android 15 and earlier read it from the fragment arguments.
+    @Test fun `the Accessibility list opens at the Chronotif Superpowers row`() {
+        val page = SuperpowersTile.page(app)
+        val row = "${app.packageName}/app.chronotif.StatusBarSwipe"
+        assertEquals(row, page.getStringExtra(":settings:fragment_args_key"))
+        assertEquals(row, page.getBundleExtra(":settings:show_fragment_args")?.getString(":settings:fragment_args_key"))
+        assertEquals(Intent.FLAG_ACTIVITY_CLEAR_TOP, page.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
     @Test fun `opens the Accessibility list where Settings has no such page`() =
