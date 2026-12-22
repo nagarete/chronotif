@@ -115,12 +115,12 @@ class SuperpowersTile : TileService() {
         private const val ROW_ARGS = ":settings:show_fragment_args"
 
         /**
-         * Whether to say where the switch is: [opened] is the Accessibility list on HyperOS, whose
-         * Settings ignores the row extras and opens on its General tab, with the downloaded
-         * services a page further in.
+         * Whether to say where the switch is: [opened] is the Accessibility list, and the phone
+         * runs HyperOS ([hyperOs] is its version). HyperOS's Settings ignores the row extras and
+         * opens on its General tab, with the downloaded services a page further in.
          */
-        fun needsRowHint(opened: Intent) =
-            opened.action == Settings.ACTION_ACCESSIBILITY_SETTINGS && SystemLook.hyperOs != null
+        fun needsRowHint(opened: Intent, hyperOs: Int? = SystemLook.hyperOs) =
+            opened.action == Settings.ACTION_ACCESSIBILITY_SETTINGS && hyperOs != null
 
         /** Shows the hint for [opened]; call it while one of Chronotif's pages is in front. */
         fun showRowHint(context: Context, opened: Intent) {

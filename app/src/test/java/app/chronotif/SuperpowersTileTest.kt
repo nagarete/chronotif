@@ -10,6 +10,8 @@ import android.content.pm.ResolveInfo
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -61,7 +63,16 @@ class SuperpowersTileTest {
 
     // Stock Settings highlights the row itself; only HyperOS, which ignores the row extras, gets the hint.
     @Test fun `no hint off HyperOS`() =
-        assertEquals(false, SuperpowersTile.needsRowHint(SuperpowersTile.page(app)))
+        assertFalse(SuperpowersTile.needsRowHint(SuperpowersTile.page(app), hyperOs = null))
+
+    @Test fun `a hint on HyperOS when the Accessibility list opens`() =
+        assertTrue(SuperpowersTile.needsRowHint(SuperpowersTile.page(app), hyperOs = 4))
+
+    // Where HyperOS lets any app open the service's own page, the switch is right there.
+    @Test fun `no hint on HyperOS when the service's own page opens`() {
+        settingsHasDetails(permission = null)
+        assertFalse(SuperpowersTile.needsRowHint(SuperpowersTile.page(app), hyperOs = 3))
+    }
 
     @Test fun `opens the Accessibility list where Settings has no such page`() =
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, SuperpowersTile.page(app).action)

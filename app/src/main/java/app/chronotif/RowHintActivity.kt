@@ -9,11 +9,17 @@ import android.os.Bundle
 import android.provider.Settings
 
 /**
- * A blank, see-through page the Superpowers tile opens on HyperOS (ADR 0079). With Chronotif in
- * front, Android shows the hint toast even when Chronotif's notifications are off, which it
- * refuses a tile in the background. It then opens the Accessibility list and closes.
+ * A blank, see-through page the Superpowers tile opens on HyperOS (ADR 0079). It shows the hint
+ * toast from Chronotif's own page, which Android refuses to a tile in the background while
+ * Chronotif's notifications are off; on a HyperOS 4 phone with them off, the hint showed this way.
+ * It then opens the Accessibility list and closes.
  */
 class RowHintActivity : Activity() {
+    companion object {
+        /** Starts Settings; tests replace it to see what was asked, or to make it fail. */
+        internal var start: (Activity, Intent) -> Unit = { activity, intent -> activity.startActivity(intent) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
@@ -27,7 +33,7 @@ class RowHintActivity : Activity() {
     }
 
     private fun tryOpen(intent: Intent) = try {
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        start(this, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
     } catch (_: ActivityNotFoundException) {
         false
