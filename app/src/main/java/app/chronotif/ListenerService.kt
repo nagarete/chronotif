@@ -2,6 +2,8 @@
 
 package app.chronotif
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -12,7 +14,9 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import app.chronotif.core.Kind
 import app.chronotif.ui.LockActivity
+import app.chronotif.ui.Panel
 
 /**
  * Bound by the system while notification access is granted and Chronotif is on; purely event-driven
@@ -146,15 +150,42 @@ class ListenerService : NotificationListenerService() {
     // Callbacks already on their way when Chronotif was turned off still arrive, so each checks.
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (instance !== this) return
+        // Read first: the store takes the new one in its place.
+        val opened = NotifStore.get(sbn.key)?.let { callOpened(it, sbn, rankingMap) } == true
         NotifStore.post(sbn, rankingMap)
+        if (opened) Panel.appOpened()
         // Only what arrived: the rest were warmed as they came, or on connecting.
         NotifStore.get(sbn.key)?.let { Apps.warm(this, listOf(it)) }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         if (instance !== this) return
         NotifStore.remove(sbn.key, rankingMap)
+        // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
+        if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
     }
+
+    /** Whether tapping [n] brings up an activity, by the intent the system shade sends. */
+    private fun opensActivity(n: Notification): Boolean {
+        val tap = n.contentIntent ?: n.fullScreenIntent ?: return false
+        return Build.VERSION.SDK_INT < 31 || tap.isActivity
+    }
+
+    /**
+     * Whether [next] says the call in [last] was opened or answered (ADR 0092). A call stays when
+     * its banner is tapped, so there's no click to hear. Instead the phone app moves it off the
+     * channel that pops up once its call screen shows, or marks it as an ongoing call.
+     */
+    private fun callOpened(last: Entry, next: StatusBarNotification, map: RankingMap): Boolean {
+        if (last.kind != Kind.CALL || Content.kind(next) != Kind.CALL) return false
+        val importance = Ranking().also { map.getRanking(next.key, it) }.importance
+        val quieted = last.ranking.importance >= NotificationManager.IMPORTANCE_HIGH &&
+            importance < NotificationManager.IMPORTANCE_HIGH
+        return quieted || (!ongoingCall(last.n) && ongoingCall(next.notification))
+    }
+
+    private fun ongoingCall(n: Notification) = Build.VERSION.SDK_INT >= 31 &&
+        n.extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_ONGOING
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
         if (instance !== this) return

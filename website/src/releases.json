@@ -19,7 +19,8 @@
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Appearance has a Corner radius slider for how round cards are.",
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
-      "The lock screen now fills the room under the clock with your new notifications."
+      "The lock screen now fills the room under the clock with your new notifications.",
+      "Fixed apps opening behind the Panel when you tap a heads-up banner."
     ]
   },
   "stable": [
