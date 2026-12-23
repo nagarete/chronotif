@@ -381,11 +381,16 @@ object Prefs {
         get() = app.chronotif.core.SwipeAction.of(sp.getString("swipe_right", null))
         set(v) = sp.edit().putString("swipe_right", v.key).apply()
 
-    /** How long a swipe set to Snooze snoozes for: one of the Preview's own lengths, 1 hour unless changed. */
+    /** How long a swipe set to Snooze snoozes for: one of the Preview's own lengths or [swipeSnoozeMinutes], 1 hour unless changed. */
     var swipeSnooze: app.chronotif.core.SnoozeFor
         get() = sp.getString("swipe_snooze", null)
             ?.let { k -> app.chronotif.core.SnoozeFor.entries.firstOrNull { it.name == k } } ?: app.chronotif.core.SnoozeFor.HOUR_1
         set(v) = sp.edit().putString("swipe_snooze", v.name).apply()
+
+    /** The Custom Snooze length in minutes (ADR 0094), kept while another length is picked. */
+    var swipeSnoozeMinutes: Int
+        get() = app.chronotif.core.Snooze.custom(sp.getInt("swipe_snooze_minutes", app.chronotif.core.Snooze.CUSTOM_START))
+        set(v) = sp.edit().putInt("swipe_snooze_minutes", app.chronotif.core.Snooze.custom(v)).apply()
 
     /** Swiping a card sideways clears it; off, cards clear from their Preview or a section's Clear. */
     var swipeToClear: Boolean

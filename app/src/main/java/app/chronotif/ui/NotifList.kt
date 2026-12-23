@@ -30,8 +30,6 @@ import app.chronotif.Viewable
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
 import app.chronotif.core.Level
-import app.chronotif.core.Snooze
-import app.chronotif.core.SnoozeFor
 import app.chronotif.core.SwipeAction
 
 /**
@@ -956,7 +954,7 @@ class NotifList(
 
     private fun snoozeFromSwipe(e: Entry) {
         hideUntilGone(listOf(e))
-        source.snooze(e, Snooze.until(Prefs.swipeSnooze, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
+        source.snooze(e, SnoozeLength.until(System.currentTimeMillis()))
     }
 
     /** Presses the app's own button, unlocking first on the lock screen when it needs that, as its card's button would. */
@@ -978,20 +976,13 @@ class NotifList(
     private fun band(outcome: SwipeAction): SwipeDismiss.Band =
         when (outcome) {
             SwipeAction.CLEAR -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_clear), R.drawable.ic_close, 0x8E8E93)
-            SwipeAction.SNOOZE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_band_snooze, ctx.getString(snoozeBand(Prefs.swipeSnooze))),
+            SwipeAction.SNOOZE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_band_snooze, SnoozeLength.onBand(ctx)),
                 R.drawable.ic_snooze, 0xFF9F0A)
             SwipeAction.MARK_READ -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_mark_read), R.drawable.ic_check,
                 Ui.accent(ctx) and 0xFFFFFF)
             SwipeAction.ARCHIVE -> SwipeDismiss.Band(ctx.getString(R.string.swipe_action_archive), R.drawable.ic_archive, 0x30D158)
             SwipeAction.NONE -> SwipeDismiss.Band("", 0, 0, springs = true)
         }
-
-    private fun snoozeBand(s: SnoozeFor) = when (s) {
-        SnoozeFor.MINUTES_15 -> R.string.swipe_band_15_minutes
-        SnoozeFor.HOUR_1 -> R.string.swipe_band_1_hour
-        SnoozeFor.HOURS_3 -> R.string.swipe_band_3_hours
-        SnoozeFor.TOMORROW_MORNING -> R.string.swipe_band_tomorrow
-    }
 
     /**
      * Takes [entries]' cards out of the list at once, so it closes up while Android takes them away;

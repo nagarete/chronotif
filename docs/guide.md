@@ -317,7 +317,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
 - **Swipe actions** (*Settings → Panel → General*, off at first): pick what swiping left and right
   does. Mark as read and Archive press the app's own button, and a card without one is cleared.
   For Gmail, swiping to Archive needs *Archive* picked in Gmail under *Settings → General settings
-  → Default notification action*. Mark as read works for Google accounts.
+  → Default notification action*. Mark as read works for Google accounts. *Snooze length* sets how
+  long a swipe snoozes for; *Custom* takes any length from 5 minutes to 24 hours.
 - **Expand**: chevron or long-press. Expanded cards show full text, all conversation messages
   Android currently supplies, pictures and actions. Conversation history includes already-checked
   messages without requiring you to open EARLIER first.

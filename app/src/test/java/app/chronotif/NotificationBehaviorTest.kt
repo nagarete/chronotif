@@ -1706,6 +1706,25 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aSwipeSnoozesForACustomLengthAndTheBandNamesIt() {
+        Prefs.swipeActions = true
+        Prefs.swipeLeft = app.chronotif.core.SwipeAction.SNOOZE
+        Prefs.swipeSnooze = app.chronotif.core.SnoozeFor.CUSTOM
+        post(mailWithButtons("Trip photos"), pkg = "example.mail")
+        withSwipingPanelList { list, container, got ->
+            list.render()
+            val card = cardShowing(container, "Trip photos")
+            for ((minutes, label) in listOf(5 to "Snooze 5 min", 120 to "Snooze 2 h", 1440 to "Snooze 24 h", 150 to "Snooze 2 h 30 min")) {
+                Prefs.swipeSnoozeMinutes = minutes
+                assertEquals(label, card.swipePlan(-1).band?.label)
+            }
+            val before = System.currentTimeMillis()
+            card.swipePlan(-1).run()
+            assertTrue(got.snoozed.single().second - before in 150 * 60_000L..150 * 60_000L + 5_000)
+        }
+    }
+
+    @Test
     fun aSwipeSetToNoneSpringsBack() {
         Prefs.swipeActions = true
         Prefs.swipeLeft = app.chronotif.core.SwipeAction.NONE
