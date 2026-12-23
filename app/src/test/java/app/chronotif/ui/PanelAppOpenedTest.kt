@@ -241,11 +241,80 @@ class PanelAppOpenedTest {
         post(call(ongoing = true), id = 201)
         pass(5000)
         openPanel()
-        val second = post(call(), id = 202)
-        ringingEnds(second)
-        post(call(ongoing = true), id = 201)
+        ringingEnds(post(call(), id = 202))
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 204)
         pass(2000)
         assertOpen(true)
+        // Marked as an ongoing call, it is the second one answered.
+        ringingEnds(post(call(), id = 202))
+        post(call(ongoing = true), id = 205)
+        assertOpen(false)
+    }
+
+    /** Opens the Panel and answers a call as Telegram does, before the phone's audio has followed. */
+    private fun answerBeforeAudio(): StatusBarNotification {
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        return post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+    }
+
+    @Test fun `audio that follows within the second closes it`() {
+        answerBeforeAudio()
+        pass(600)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        assertOpen(true)
+        pass(500)
+        assertOpen(false)
+    }
+
+    @Test fun `audio that follows later leaves it open`() {
+        answerBeforeAudio()
+        pass(1100)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(10_000)
+        assertOpen(true)
+    }
+
+    @Test fun `a service's notification that goes again leaves it open`() {
+        remove(answerBeforeAudio(), NotificationListenerService.REASON_APP_CANCEL)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    @Test fun `a service's notification put up again still closes it`() {
+        remove(answerBeforeAudio(), NotificationListenerService.REASON_APP_CANCEL)
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(300)
+        assertOpen(false)
+    }
+
+    @Test fun `a call that rings again before the audio follows leaves it open`() {
+        answerBeforeAudio()
+        post(call(), id = 202)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    @Test fun `a listener that disconnects before the audio follows leaves it open`() {
+        answerBeforeAudio()
+        listener.onListenerDisconnected()
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    @Test fun `a service's notification that comes before the ringing one goes closes it`() {
+        openPanel()
+        val ring = post(call(), id = 202)
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(500)
+        assertOpen(true)
+        ringingEnds(ring)
+        assertOpen(false)
     }
 
     @Test fun `another app's call, or one that comes later, leaves it open`() {
@@ -259,11 +328,11 @@ class PanelAppOpenedTest {
     }
 
     @Test fun `a ringing call taken down and put up again leaves it open`() {
-        audio(AudioManager.MODE_IN_COMMUNICATION)
         openPanel()
         ringingEnds(post(call(), id = 202))
         post(call(), id = 202)
         post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
         pass(2000)
         assertOpen(true)
     }
