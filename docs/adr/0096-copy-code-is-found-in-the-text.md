@@ -4,7 +4,7 @@ A tester asked for "Copy OTP" on messages, as the system shade offers. A card th
 
 - **On the card, without opening it.** Cards in Priority and New show it as they are, one tap away; an Earlier card, whose code has usually run out, once it's opened. The Preview has it above the app's buttons.
 - **It names what it copies**: "Copy 482913", so a wrong match shows before the tap.
-- **The card stays.** Copying isn't opening: nothing is cleared, checked or pressed, and a Priority card stays in Priority. The code can be copied again.
+- **The card stays.** Copying isn't opening: nothing is cleared, checked or pressed, and a Priority card stays in Priority. The code can be copied again. The button says "Copied" for a moment, because Android's own confirmation doesn't show over the lock screen.
 - **Any app.** Codes come by text, chat, mail and from banks' own apps.
 - **On the lock-screen view too, without unlocking.** The code can already be read on that card, and buttons that work in the background run there (ADR 0013). A card whose content is hidden has no button.
 - **Always there, with no setting.** It only shows where there's a code.

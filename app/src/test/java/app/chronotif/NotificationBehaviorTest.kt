@@ -1150,6 +1150,25 @@ class NotificationBehaviorTest {
         }
     }
 
+    @Test
+    fun onTheLockScreenARestingCardCopiesItsCodeAtOneTapWithoutOpeningOrUnlocking() {
+        post(card("Northbank", "Your code is 771204"), time = 4000, pkg = "example.bank")
+        withLockView { activity ->
+            settleCodes()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val button = copyButtons(activity.window.decorView).single()
+            val at = IntArray(2).also(button::getLocationInWindow)
+            val top = button.top
+            activity.tapAt(at[0] + button.width / 2f, at[1] + button.height / 2f)
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+            assertEquals("771204", clip?.getItemAt(0)?.text?.toString())
+            assertEquals("Copied", (button as android.widget.TextView).text.toString())
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("The card didn't open", top, copyButtons(activity.window.decorView).single().top)
+            assertFalse(unlockAsked)
+        }
+    }
+
     // Swipe actions (ADR 0069).
 
     /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */

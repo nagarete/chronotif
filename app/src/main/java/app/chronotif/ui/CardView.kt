@@ -5,6 +5,7 @@ package app.chronotif.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.util.TypedValue
@@ -356,11 +357,25 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             ) VISIBLE else GONE
     }
 
+    /** Whether a touch at [x], [y] on the screen is for the Copy code button, which takes them 48 dp tall. */
+    fun hitsCopyCode(x: Int, y: Int): Boolean {
+        val r = Rect()
+        if (copyCode.visibility != VISIBLE || !copyCode.getGlobalVisibleRect(r)) return false
+        r.inset(0, -((dp(48) - r.height()) / 2).coerceAtLeast(0))
+        return r.contains(x, y)
+    }
+
     private fun showCode(code: String?) {
         copyCode.visibility = if (code != null) VISIBLE else GONE
         if (code == null) return
         copyCode.text = context.getString(R.string.copy_code, code)
-        copyCode.setOnClickListener { CopyCode.copy(context, code) }
+        copyCode.setOnClickListener {
+            CopyCode.copy(context, code)
+            // Android's own confirmation doesn't show over the lock screen, so the button says it too.
+            copyCode.setText(R.string.search_copied)
+            val shown = binds
+            copyCode.postDelayed({ if (shown == binds) showCode(code) }, 1_500)
+        }
     }
 
     private fun actionChip(a: android.app.Notification.Action, e: Entry, index: Int): View {
