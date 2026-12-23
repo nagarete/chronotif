@@ -6,23 +6,32 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** How long a notification is snoozed for, as the Preview offers it (ADR 0010). */
-enum class SnoozeFor { MINUTES_15, HOUR_1, HOURS_3, TOMORROW_MORNING }
+/** How long a notification is snoozed for: the Preview's choices (ADR 0010), and a swipe's own Custom length (ADR 0094). */
+enum class SnoozeFor { MINUTES_15, HOUR_1, HOURS_3, TOMORROW_MORNING, CUSTOM }
 
 object Snooze {
     const val MORNING_HOUR = 8
     /** Before this hour it's still night: "tomorrow morning" is the morning about to come. */
     const val NIGHT_ENDS_HOUR = 4
 
+    /** A Custom length runs from the shortest to a whole day, in steps of the shortest (ADR 0094). */
+    const val CUSTOM_STEP = 5
+    const val CUSTOM_MAX = 24 * 60
+    const val CUSTOM_START = 30
+
+    /** [minutes] as a Custom length can be: within its range and on a step. */
+    fun custom(minutes: Int): Int = (minutes / CUSTOM_STEP * CUSTOM_STEP).coerceIn(CUSTOM_STEP, CUSTOM_MAX)
+
     /** Midnight at the end of [now]'s day: when a pin until tonight ends (ADR 0031). */
     fun tonight(now: Long, zone: ZoneId): Long =
         java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
-    /** When a notification snoozed at [now] for [choice] comes back. */
-    fun until(choice: SnoozeFor, now: Long, zone: ZoneId): Long = when (choice) {
+    /** When a notification snoozed at [now] for [choice] comes back; [customMinutes] is how long Custom is. */
+    fun until(choice: SnoozeFor, now: Long, zone: ZoneId, customMinutes: Int = CUSTOM_START): Long = when (choice) {
         SnoozeFor.MINUTES_15 -> now + 15 * 60_000L
         SnoozeFor.HOUR_1 -> now + 60 * 60_000L
         SnoozeFor.HOURS_3 -> now + 3 * 60 * 60_000L
+        SnoozeFor.CUSTOM -> now + custom(customMinutes) * 60_000L
         SnoozeFor.TOMORROW_MORNING -> {
             val t = Instant.ofEpochMilli(now).atZone(zone)
             val day = if (t.hour < NIGHT_ENDS_HOUR) t.toLocalDate() else t.toLocalDate().plusDays(1)

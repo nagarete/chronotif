@@ -421,6 +421,14 @@ class AttentionTest {
     }
 
     @Test
+    fun aCustomSnoozeLengthStaysInItsRangeAndOnAStep() {
+        assertEquals(1_000 + 150 * 60_000L, Snooze.until(SnoozeFor.CUSTOM, 1_000, java.time.ZoneId.of("UTC"), 150))
+        assertEquals(5, Snooze.custom(0))
+        assertEquals(10, Snooze.custom(14))
+        assertEquals(1440, Snooze.custom(24 * 60 + 55))
+    }
+
+    @Test
     fun aPickedSnoozeTimeIsTheNextTimeItComesRound() {
         val zone = java.time.ZoneId.of("Asia/Jakarta")
         fun at(day: Int, hour: Int, minute: Int = 0) =

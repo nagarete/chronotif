@@ -602,6 +602,7 @@ class SetupActivity : Activity() {
         app.chronotif.core.SnoozeFor.HOUR_1 to R.string.swipe_band_1_hour,
         app.chronotif.core.SnoozeFor.HOURS_3 to R.string.swipe_band_3_hours,
         app.chronotif.core.SnoozeFor.TOMORROW_MORNING to R.string.snooze_tomorrow_morning,
+        app.chronotif.core.SnoozeFor.CUSTOM to R.string.snooze_custom,
     )
     private val usualColours = listOf(
         Prefs.COLOUR_GREY to R.string.colour_grey,
@@ -1244,11 +1245,24 @@ class SetupActivity : Activity() {
             note = getString(R.string.swipe_action_fallback_desc)) {
             Prefs.swipeRight = swipeChoices[it].first
         }
-        segmented(R.string.swipe_snooze_length, snoozeLengths.map { getString(it.second) },
-            snoozeLengths.indexOfFirst { it.first == Prefs.swipeSnooze }, note = getString(R.string.swipe_snooze_length_desc)) {
-            Prefs.swipeSnooze = snoozeLengths[it].first
+        tiles(R.string.swipe_snooze_length, snoozeLengths.map { snoozeName(it) to null }, columns = 3,
+            selected = snoozeLengths.indexOfFirst { it.first == Prefs.swipeSnooze }, note = getString(R.string.swipe_snooze_length_desc)) {
+            val picked = snoozeLengths[it].first
+            // Custom counts once its length is set; shown again after, so a cancel puts the old pick back.
+            if (picked == app.chronotif.core.SnoozeFor.CUSTOM) SnoozeLength.pick(this, c.dark) { reshow() }
+            else {
+                val named = Prefs.swipeSnooze == app.chronotif.core.SnoozeFor.CUSTOM
+                Prefs.swipeSnooze = picked
+                if (named) reshow()
+            }
         }
     }
+
+    /** A Snooze length's name; Custom says how long it is while it's the one in use (ADR 0094). */
+    private fun snoozeName(option: Pair<app.chronotif.core.SnoozeFor, Int>): String =
+        if (option.first == app.chronotif.core.SnoozeFor.CUSTOM && Prefs.swipeSnooze == option.first)
+            getString(R.string.snooze_custom_set, SnoozeLength.text(this, Prefs.swipeSnoozeMinutes))
+        else getString(option.second)
 
     /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
     private fun pickColour(start: Appearance.Custom, readable: Boolean, onUse: (ColourPicker) -> Unit) {
@@ -2670,7 +2684,7 @@ class SetupActivity : Activity() {
             R.string.swipe_actions -> onOff(Prefs.swipeActions)
             R.string.swipe_left -> picked(swipeChoices, Prefs.swipeLeft)
             R.string.swipe_right -> picked(swipeChoices, Prefs.swipeRight)
-            R.string.swipe_snooze_length -> picked(snoozeLengths, Prefs.swipeSnooze)
+            R.string.swipe_snooze_length -> snoozeLengths.firstOrNull { it.first == Prefs.swipeSnooze }?.let(::snoozeName)
             R.string.stack_chats -> onOff(Prefs.stackChats)
             R.string.priority_limit -> priorityLimits.getOrNull(Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours))?.let(::getString)
             R.string.appearance_style -> styleName()
@@ -3395,15 +3409,28 @@ class SetupActivity : Activity() {
             ((v as LinearLayout).getChildAt(v.childCount - 1) as TextView).setTextColor(if (on) c.onPrimaryContainer else c.text)
             v.isSelected = on
         }, onPick)
-        views.chunked(columns).forEachIndexed { r, chunk ->
+        val across = if (options.any { it.second != null }) columns
+            else tileColumns(views.map { it.getChildAt(0) as TextView }, columns)
+        views.chunked(across).forEachIndexed { r, chunk ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (col in 0 until columns) {
+            for (col in 0 until across) {
                 val v = chunk.getOrNull(col) ?: View(this)
                 row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(6) })
             }
             grid.addView(row, gap(if (r == 0) 0 else 6))
         }
         return item(title, note, content = grid).also { labelStyle(it, title) }
+    }
+
+    /**
+     * As many of [columns] as leave each name room for its longest word: with large text a narrow
+     * tile would break "Tomorrow" or a Custom length in the middle.
+     */
+    private fun tileColumns(names: List<TextView>, columns: Int): Int {
+        val room = resources.displayMetrics.widthPixels - (if (wide) listWidth else 0) - dp(32 + 36)
+        // Not split at the unbroken spaces inside a Custom length.
+        val widest = names.maxOf { t -> t.text.split(' ', '\n').maxOf { t.paint.measureText(it) } }
+        return (columns downTo 2).firstOrNull { (room - dp(6) * (it - 1)) / it - dp(12) >= widest } ?: 1
     }
 
     /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */

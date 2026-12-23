@@ -144,8 +144,12 @@ The list's order as it was when the Panel opened or the lock-screen view woke, m
 _Avoid_: Frozen order, sticky order, paused sorting
 
 **Swipe action**:
-What swiping a card left or right does, one for each direction: Clear, Snooze, Mark as read, Archive or None. Mark as read and Archive press the app's own button; a card without one is cleared. Snooze is for the one length picked with them. Off unless turned on, and then a swipe either way clears, as it always did (ADR 0069).
+What swiping a card left or right does, one for each direction: Clear, Snooze, Mark as read, Archive or None. Mark as read and Archive press the app's own button; a card without one is cleared. Snooze is for the one Snooze length picked with them. Off unless turned on, and then a swipe either way clears, as it always did (ADR 0069).
 _Avoid_: Swipe gesture (the finger's movement), quick action, Handle action (the edge handle's)
+
+**Snooze length**:
+How long a swipe set to Snooze snoozes for: 15 minutes, 1 hour, 3 hours, Tomorrow morning, or a **Custom length** of the user's own, from 5 minutes to 24 hours (ADR 0094).
+_Avoid_: Snooze time (when it comes back), snooze duration
 
 **Confirmation**:
 What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden for up to 10 seconds (ADR 0080).
