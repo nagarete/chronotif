@@ -36,6 +36,75 @@ class OneTimeCodeTest {
         "Your code is 482913. Open https://example.com/v/991188?c=123456 to finish." to "482913",
     )
 
+    @Test fun `codes after a full stop or a comma`() = check(
+        "Hi Maya. 482913 is your Northbank code." to "482913",
+        "Do not share this OTP. 482913 is your OTP." to "482913",
+        "Your code is ready, 482913" to "482913",
+        "Your sign-in code is below. 482913" to "482913",
+        "Verification code. 482913" to "482913",
+        "Never share your card. 482913 is your OTP" to "482913",
+        "You spent 1.482913 on your code" to null,
+        "It cost 1,4821 and the code is late" to null,
+        "Kode.482913" to null,
+    )
+
+    @Test fun `codes inside a warning or chat marks`() = check(
+        "Never share this code: 482913" to "482913",
+        "Don't share your code 482913 with anyone" to "482913",
+        "Jangan berikan kode OTP 482913 kepada siapapun" to "482913",
+        "Never use code 4821 for this door" to null,
+        "Never share your code. Card 48291357 was charged" to null,
+        "Your Murmur code is *482913*" to "482913",
+        "*482913* is your Murmur code" to "482913",
+        "*Your code: 482913*" to "482913",
+        "Your code was sent to ****482913" to null,
+        "OTP for card no. XX4821 is 773410" to "773410",
+        "OTP for card no. 4821 is 773410" to "773410",
+        "OTP was sent for card XX4821" to null,
+    )
+
+    @Test fun `codes beside words that rule others out`() = check(
+        "Kode OTP transaksi Anda: 482913" to "482913",
+        "Your order OTP is 4821" to "4821",
+        "482913 is the OTP for 20% off at Kopi Kita" to "482913",
+        "Your verification code is 482913. Get 20% off your first order." to "482913",
+        "Your code is 482913. Feel free to reply." to "482913",
+        "Use code 482913 to sign in. New members get 20% off" to "482913",
+        "Your code to approve the deploy is 482913" to "482913",
+        "Your PIN code is 482913" to "482913",
+        "482913 is your PIN" to "482913",
+        "PIN Anda: 482913" to "482913",
+        "PIN code: 4821" to "4821",
+        "Use verification code 482913 for Murmur" to "482913",
+        "482913 is your Murmur code. Don't share it." to "482913",
+        "Masukkan kode 482913 untuk masuk" to "482913",
+        "Kode OTP 482913 utk transaksi Rp500.000 di Kopi Kita. JANGAN BERIKAN ke siapa pun" to "482913",
+        "Your security code: 482913. We'll never ask for it." to "482913",
+        "Murmur code: 482913. Valid for 10 minutes" to "482913",
+        "Your code to deliver order 48291 is 7734" to "7734",
+    )
+
+    @Test fun `codes of other kinds`() = check(
+        "Use code SAVE20 at checkout" to null,
+        "Use code SAVE20 today" to null,
+        "Use code 2024 at checkout for 20% off" to null,
+        "Flash sale at Kopi Kita! Use code 482913 today" to null,
+        "Enter code 5000 to get a free drink" to null,
+        "Kode pembayaran: 88081234" to null,
+        "Kode unik transfer: 123456" to null,
+        "Kode QRIS: transaksi 150000 berhasil" to null,
+        "Claude Code: build 482913 finished" to null,
+        "Claude Code\n482913" to null,
+        "VS Code 1108 released" to null,
+        "VSCode 1108 is out" to null,
+        "PIN code 560034, Bangalore" to null,
+        "Pincode: 560034" to null,
+        "We don't deliver to your PIN code 560034 yet" to null,
+        "IFSC code HDFC0001" to null,
+        "the code in commit 4821935 broke" to null,
+        "The code from yesterday broke in 4821935" to null,
+    )
+
     @Test fun `codes in other languages`() = check(
         "Kode OTP Anda: 482913. JANGAN BERIKAN kode ini kepada siapa pun." to "482913",
         "482913 adalah kode verifikasi Murmur Anda" to "482913",

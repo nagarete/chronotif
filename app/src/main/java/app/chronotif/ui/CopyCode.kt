@@ -3,7 +3,6 @@
 package app.chronotif.ui
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
@@ -20,6 +19,7 @@ import app.chronotif.core.OneTimeCode
 /** Copy code: a one-time code found in what a card shows, and copying it (ADR 0096). */
 object CopyCode {
     internal val lane = Lane("chronotif-codes")
+    private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
     /** What was found in a card's words, "" for no code. Kept in memory only, and used on the main thread. */
     private val found = LruCache<String, String>(100)
 
@@ -48,12 +48,12 @@ object CopyCode {
         return text.takeIf { t -> t.any(Char::isDigit) }
     }
 
-    /** Copies [code], marked sensitive so Android 13 and later hide it in their clipboard preview. */
+    /** Copies [code], marked sensitive, which hides it in the clipboard preview of Android 13 and later. */
     fun copy(context: Context, code: String) {
         val clip = ClipData.newPlainText(context.getString(R.string.copy_code_label), code)
-        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
+        // Android 13 made this name a constant; its guidance is to set it by name below that too, where
+        // keyboards and clipboard apps read it.
+        clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         // Android 13 shows its own confirmation.
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.search_copied, Toast.LENGTH_SHORT).show()
