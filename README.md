@@ -101,6 +101,8 @@ Chronotif works alongside Android's notification shade and lock screen; it doesn
   then your own blur, opacity and colours.
 - **App levels.** Priority keeps an app on top, Quiet sends it straight to Earlier, Excluded hides it.
 - **Pins.** Hold any card and tap *Pin* to keep it on top.
+- **Copy code.** A card with a one-time code has a button that copies it (Android 15 and later need a
+  [one-time adb step](docs/guide.md#one-time-codes-android-15)).
 - **Swipe actions.** Swipe left or right to clear, snooze, mark as read or archive.
 - **Reply and act** from the card, without opening the app.
 - **Tutorial.** Walks through the panel, Search and the lock screen with made-up notifications.

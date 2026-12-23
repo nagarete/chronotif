@@ -5,6 +5,7 @@ package app.chronotif.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.util.TypedValue
@@ -58,6 +59,8 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val thumbPlay = ImageView(context)
     private val morePhotos = Ui.text(context, 11f, 0xFFFFFFFF.toInt(), bold = true, lines = 1)
     private val thumb = FrameLayout(context)
+    /** Copies the one-time code the card shows; gone without one (ADR 0096). */
+    private val copyCode = Ui.text(context, 14f, pal.text, bold = true, lines = 1)
     private val more = LinearLayout(context)
     private val lines = LinearLayout(context)
     private val picture = ImageView(context)
@@ -134,6 +137,12 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         clipToPadding = false
         addView(top)
 
+        copyCode.gravity = Gravity.CENTER
+        copyCode.setPadding(dp(14), 0, dp(14), 0)
+        copyCode.background = Ui.pressable(pal.chip, dp(17).toFloat(), pal.ripple)
+        copyCode.visibility = GONE
+        addView(copyCode, Ui.lp(LayoutParams.WRAP_CONTENT, dp(34)).apply { marginStart = dp(48); topMargin = dp(8) })
+
         lines.orientation = VERTICAL
         picture.adjustViewBounds = true
         picture.maxHeight = dp(240)
@@ -193,13 +202,15 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             true
         }
         setOnTouchListener(swipe)
-        // The chevron, action chips and send button are drawn under 48 dp, more so at a small Card size.
+        // The chevron, chips and send button are drawn under 48 dp, more so at a small Card size.
         touchDelegate = MinTouch(this) {
-            listOf(chevron, replySend) + (0 until actions.childCount).map { actions.getChildAt(it) }
+            listOf(chevron, copyCode, replySend) + (0 until actions.childCount).map { actions.getChildAt(it) }
         }
     }
 
     private var current: Content? = null
+    /** Counts [bind]s, so what's found for one isn't shown on the next. */
+    private var binds = 0
 
     /**
      * [newSince]: a New card lists every message sent after it, not just the latest. A message
@@ -297,6 +308,13 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         }
         lines.visibility = if (lines.childCount > 0) VISIBLE else GONE
 
+        val shown = ++binds
+        // New and Priority cards offer it as they are; a receded Earlier card once opened.
+        if (style == Style.FULL || expanded) CopyCode.find(e, c) { code ->
+            // Found in the background: by then the view may show another card, or this one closed.
+            if (shown == binds) showCode(code)
+        } else showCode(null)
+
         val pic = if (expanded && !c.redacted) Apps.picture(context, e) else null
         bindImage(picture, pic)
         picture.setOnClickListener(if (pic == null) null else OnClickListener {
@@ -337,6 +355,27 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             if (lines.visibility == VISIBLE || picture.visibility == VISIBLE || progress.visibility == VISIBLE ||
                 actions.visibility == VISIBLE || reply.visibility == VISIBLE
             ) VISIBLE else GONE
+    }
+
+    /** Whether a touch at [x], [y] on the screen is for the Copy code button, which takes them 48 dp tall. */
+    fun hitsCopyCode(x: Int, y: Int): Boolean {
+        val r = Rect()
+        if (copyCode.visibility != VISIBLE || !copyCode.getGlobalVisibleRect(r)) return false
+        r.inset(0, -((dp(48) - r.height()) / 2).coerceAtLeast(0))
+        return r.contains(x, y)
+    }
+
+    private fun showCode(code: String?) {
+        copyCode.visibility = if (code != null) VISIBLE else GONE
+        if (code == null) return
+        copyCode.text = context.getString(R.string.copy_code, code)
+        copyCode.setOnClickListener {
+            CopyCode.copy(context, code)
+            // Android's own confirmation doesn't show over the lock screen, so the button says it too.
+            copyCode.setText(R.string.search_copied)
+            val shown = binds
+            copyCode.postDelayed({ if (shown == binds) showCode(code) }, 1_500)
+        }
     }
 
     private fun actionChip(a: android.app.Notification.Action, e: Entry, index: Int): View {

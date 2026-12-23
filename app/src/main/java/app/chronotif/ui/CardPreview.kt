@@ -166,6 +166,7 @@ class CardPreview private constructor(
 
         buttons.orientation = LinearLayout.VERTICAL
         showButtons()
+        showCopyCode()
         buildReply()
 
         val column = LinearLayout(context).apply {
@@ -228,6 +229,18 @@ class CardPreview private constructor(
             if (pic != null) image.setImageDrawable(pic)
         }
         return box
+    }
+
+    /** Copy code goes above the other buttons (ADR 0096). */
+    private fun showCopyCode() {
+        val top = buttons.getChildAt(0)
+        CopyCode.find(e, c) { code ->
+            // Usually known from the card. Found later, it joins the top unless another list has opened.
+            if (code != null && buttons.getChildAt(0) === top) addButton(context.getString(R.string.copy_code, code), at = 0) {
+                CopyCode.copy(context, code)
+                close()
+            }
+        }
     }
 
     /** The app's buttons, then Snooze and Clear, then Pin and App level. */
@@ -357,7 +370,7 @@ class CardPreview private constructor(
         picker.setOnTimeChangedListener { _, _, _ -> label() }
     }
 
-    private fun addButton(label: CharSequence, onClick: () -> Unit) {
+    private fun addButton(label: CharSequence, at: Int = -1, onClick: () -> Unit) {
         buttons.addView(Ui.text(context, 16f, pal.text, bold = true, lines = 1).apply {
             text = label
             gravity = Gravity.CENTER_VERTICAL
@@ -365,7 +378,7 @@ class CardPreview private constructor(
             setPadding(dp(22), 0, dp(28), 0)
             background = Ui.pressable(pal.card or 0xFF000000.toInt(), dp(26).toFloat(), pal.ripple)
             setOnClickListener { onClick() }
-        }, Ui.lp(LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(8) })
+        }, at, Ui.lp(LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(8) })
     }
 
     private fun buildReply() {

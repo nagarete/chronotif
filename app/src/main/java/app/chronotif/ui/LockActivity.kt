@@ -702,7 +702,8 @@ class LockActivity : Activity(), NotifList.Host {
                 downY = ev.rawY
                 downAt = ev.eventTime
                 moved = false
-                onCard = pile.cardAt(ev)
+                // Copy code works on a resting card, without opening it first (ADR 0096).
+                onCard = pile.cardAt(ev)?.takeIf { !pile.hitsCopyCode(it, ev) }
                 onCount = onCard == null && pile.hitsCount(ev)
                 val r = android.graphics.Rect()
                 onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())

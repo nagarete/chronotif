@@ -1094,6 +1094,161 @@ class NotificationBehaviorTest {
         }
     }
 
+    // Copy code (ADR 0096).
+
+    private fun card(title: String, text: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text).build()
+
+    /** Codes are found on their own lane, then shown from the main thread. */
+    private fun settleCodes() {
+        val read = java.util.concurrent.CountDownLatch(1)
+        app.chronotif.ui.CopyCode.lane.run { read.countDown() }
+        assertTrue(read.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+    }
+
+    private fun copyButtons(root: View) = views(root).filter { it.isShownInTree() && (it as? android.widget.TextView)?.text?.startsWith("Copy ") == true }
+
+    @Test
+    fun aNewCardCopiesItsCodeAndStays() {
+        post(card("Your sign-in code", "482 913"), time = 1000, pkg = "example.mail")
+        post(card("Parcelly", "Your parcel 48291357 is out for delivery"), time = 1100, id = 2, pkg = "example.parcel")
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            val button = copyButtons(container).single()
+            assertEquals("Copy 482913", (button as android.widget.TextView).text.toString())
+            button.performClick()
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+            assertEquals("482913", clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+            assertEquals("The card stays", 2, NotifStore.visible().size)
+        }
+    }
+
+    @Test
+    fun anEarlierCardOffersItsCodeOnceOpened() {
+        val e = post(card("Northbank", "Your code is 482913"), time = 1000, pkg = "example.mail")
+        Prefs.markChecked(2000)
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            assertTrue(copyButtons(container).isEmpty())
+            list.onToggleExpand(e, e.key)
+            settleCodes()
+            assertEquals(1, copyButtons(container).size)
+        }
+    }
+
+    @Test
+    fun aCollapsedChatOffersItsLatestMessagesCode() {
+        post(notification(listOf("Your code is 111222" to 1000L, "Your code is 482913" to 1100L)), 1100)
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            assertEquals(listOf("Copy 482913"), copyButtons(container).map { (it as android.widget.TextView).text.toString() })
+        }
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun belowAndroid13TheCopyIsMarkedSensitiveToo() {
+        app.chronotif.ui.CopyCode.copy(context, "482913")
+        val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+    }
+
+    @Test
+    fun aHiddenCardHasNoCodeEvenWhenItsPublicVersionReadsLikeOne() {
+        val e = post(card("Northbank", "Your code is 482913").apply { publicVersion = card("Northbank", "Your code is 551204") },
+            pkg = "example.bank")
+        fun codes(redact: Boolean): List<String?> {
+            val got = mutableListOf<String?>()
+            app.chronotif.ui.CopyCode.find(e, Content.of(context, e, redact)) { got += it }
+            settleCodes()
+            return got.filterNotNull()
+        }
+        assertEquals(emptyList<String>(), codes(redact = true))
+        assertEquals(listOf("482913"), codes(redact = false))
+    }
+
+    @Test
+    fun thePreviewCopiesTheCodeFromItsFirstButtonAndCloses() {
+        post(card("Northbank", "Your code is 482913"), pkg = "example.bank")
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            views(container).filterIsInstance<app.chronotif.ui.CardView>().single().performLongClick()
+            settleCodes()
+            fun preview() = views(container.rootView).filterIsInstance<app.chronotif.ui.CardPreview>().singleOrNull()
+            val button = copyButtons(preview()!!).single() as android.widget.TextView
+            assertEquals("Copy 482913", button.text.toString())
+            assertEquals("Above the app's buttons, Snooze and Clear", 0, (button.parent as ViewGroup).indexOfChild(button))
+            button.performClick()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+            assertEquals("482913", clip.getItemAt(0).text.toString())
+            assertNull(preview())
+            assertEquals("The card stays", 1, NotifStore.visible().size)
+        }
+    }
+
+    @Test
+    fun anUpdatedChatOffersItsNewCodeThenNoneOnceTheLatestMessageHasNone() {
+        fun codes(container: View) = copyButtons(container).map { (it as android.widget.TextView).text.toString() }
+        post(notification(listOf("Your code is 111222" to 1000L)), 1000)
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            assertEquals(listOf("Copy 111222"), codes(container))
+            post(notification(listOf("Your code is 111222" to 1000L, "Your code is 482913" to 1100L)), 1100)
+            list.render()
+            settleCodes()
+            assertEquals(listOf("Copy 482913"), codes(container))
+            post(notification(listOf("Your code is 482913" to 1100L, "Did it work?" to 1200L)), 1200)
+            list.render()
+            settleCodes()
+            assertEquals(emptyList<String>(), codes(container))
+        }
+    }
+
+    @Test
+    fun aCardReusedBeforeItsCodeIsFoundDoesNotShowIt() {
+        val bank = post(card("Northbank", "Your code is 640913"), id = 1, pkg = "example.bank")
+        val parcel = post(card("Parcelly", "Your parcel 48291357 is out for delivery"), id = 2, pkg = "example.parcel")
+        withPanelList { list, container ->
+            val v = app.chronotif.ui.CardView(container.context, list)
+            container.addView(v)
+            fun show(e: Entry) = v.bind(e, Content.of(context, e, false), app.chronotif.ui.CardView.Style.FULL,
+                expanded = false, replyIndex = -1, today = app.chronotif.ui.Ui.Today())
+            show(bank)
+            show(parcel)
+            settleCodes()
+            assertTrue(copyButtons(v).isEmpty())
+            show(bank)
+            assertEquals("Known by now, so it shows at once", 1, copyButtons(v).size)
+        }
+    }
+
+    @Test
+    fun onTheLockScreenARestingCardCopiesItsCodeAtOneTapWithoutOpeningOrUnlocking() {
+        post(card("Northbank", "Your code is 771204"), time = 4000, pkg = "example.bank")
+        withLockView { activity ->
+            settleCodes()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val button = copyButtons(activity.window.decorView).single()
+            val at = IntArray(2).also(button::getLocationInWindow)
+            val top = button.top
+            activity.tapAt(at[0] + button.width / 2f, at[1] + button.height / 2f)
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+            assertEquals("771204", clip?.getItemAt(0)?.text?.toString())
+            assertEquals("Copied", (button as android.widget.TextView).text.toString())
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("The card didn't open", top, copyButtons(activity.window.decorView).single().top)
+            assertFalse(unlockAsked)
+        }
+    }
+
     // Swipe actions (ADR 0069).
 
     /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
