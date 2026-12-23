@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,8 @@ import org.json.JSONObject
  *   am broadcast -f 32 -n <pkg>/app.chronotif.demo.Post --es do msg --es conv maya --es from "Maya Chen" --es text "Hi"
  * Commands: msg (adds a message to a conversation and reposts it), repost (posts it again as it is), note, cancel, read, reset.
  * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
+ * It also carries Reply, which runs reply: the chat is posted again, silently, with your message at the end.
+ * `--ei replyafter <ms>` does that much later (a negative one never), as an app that doesn't update its chat would.
  * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later (a negative one never), and
  * `--ez summary true` groups the chats under a group summary that read posts again while chats remain.
  */
@@ -49,6 +52,17 @@ class Post : BroadcastReceiver() {
                     done.finish()
                 }, after)
             }
+            "reply" -> {
+                val conv = intent.getStringExtra("conv") ?: "chat"
+                val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY) ?: return
+                val after = state(context).getString(conv, null)?.let(::JSONObject)?.optLong("replyafter", 0L) ?: return
+                if (after < 0) return
+                val done = goAsync()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    message(context, nm, Intent().putExtra("conv", conv).putExtra("text", text.toString()), quiet = true)
+                    done.finish()
+                }, after)
+            }
             "reset" -> {
                 nm.cancelAll()
                 state(context).edit().clear().commit()
@@ -67,13 +81,14 @@ class Post : BroadcastReceiver() {
 
     private fun state(context: Context) = context.getSharedPreferences("convs", Context.MODE_PRIVATE)
 
-    private fun message(context: Context, nm: NotificationManager, i: Intent) {
+    private fun message(context: Context, nm: NotificationManager, i: Intent, quiet: Boolean = false) {
         val conv = i.getStringExtra("conv") ?: "chat"
         val prefs = state(context)
         val stored = JSONObject(prefs.getString(conv, null) ?: "{\"messages\":[]}")
         i.getStringExtra("title")?.let { stored.put("title", it) }
         if (i.hasExtra("group")) stored.put("group", i.getBooleanExtra("group", false))
         if (i.hasExtra("readafter")) stored.put("readafter", i.getIntExtra("readafter", 0).toLong())
+        if (i.hasExtra("replyafter")) stored.put("replyafter", i.getIntExtra("replyafter", 0).toLong())
         if (i.hasExtra("summary")) stored.put("summary", i.getBooleanExtra("summary", false))
         val messages = stored.getJSONArray("messages")
         messages.put(JSONObject()
@@ -82,7 +97,7 @@ class Post : BroadcastReceiver() {
             .put("time", System.currentTimeMillis() - i.getIntExtra("ago", 0) * 60_000L)
             .put("photo", i.getStringExtra("photo") ?: ""))
         prefs.edit().putString(conv, stored.toString()).commit()
-        nm.notify(conv.hashCode(), build(context, conv, stored, messages))
+        nm.notify(conv.hashCode(), build(context, conv, stored, messages, quiet))
         if (stored.optBoolean("summary", false)) summary(context, nm)
     }
 
@@ -101,7 +116,7 @@ class Post : BroadcastReceiver() {
             .build())
     }
 
-    private fun build(context: Context, conv: String, stored: JSONObject, messages: JSONArray): Notification {
+    private fun build(context: Context, conv: String, stored: JSONObject, messages: JSONArray, quiet: Boolean = false): Notification {
         val me = Person.Builder().setName("You").setKey("me").build()
         val group = stored.optBoolean("group", false)
         val title = stored.optString("title", "")
@@ -124,11 +139,19 @@ class Post : BroadcastReceiver() {
         val b = builder(context, "messages")
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setStyle(style)
+            .setOnlyAlertOnce(quiet)
             .setShowWhen(true)
             .setWhen(messages.getJSONObject(messages.length() - 1).getLong("time"))
         if (stored.optBoolean("summary", false)) b.setGroup(GROUP)
         val large = if (group) Art.avatar(title, group = true) else lastSender?.let { Art.avatar(it.name.toString()) }
         large?.let { b.setLargeIcon(it) }
+        val reply = PendingIntent.getBroadcast(context, conv.hashCode() + 1,
+            Intent(context, Post::class.java).putExtra("do", "reply").putExtra("conv", conv),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        b.addAction(Notification.Action.Builder(null, "Reply", reply)
+            .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Reply").build())
+            .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+            .build())
         val read = PendingIntent.getBroadcast(context, conv.hashCode(),
             Intent(context, Post::class.java).putExtra("do", "read").putExtra("conv", conv),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -153,6 +176,7 @@ class Post : BroadcastReceiver() {
     }
 
     companion object {
+        private const val REPLY = "reply"
         private const val GROUP = "chats"
         private const val SUMMARY_ID = 9_999
 

@@ -24,6 +24,8 @@ interface Meta {
      * when it arrives, and behind the Running pill once checked (ADR 0090).
      */
     val arrivesInNew: Boolean get() = false
+    /** A conversation that lists only the user's Own replies: nothing in it arrived, so it's never New (ADR 0095). */
+    val onlyOwn: Boolean get() = false
 }
 
 /** Only [NOTIFICATION]s take part in NEW/EARLIER, and Running that [Meta.arrivesInNew] in NEW; the rest are live state. */
@@ -124,13 +126,14 @@ object Attention {
      * Where a notification splits ([Place]). A [pinned] card sits whole in PRIORITY, a conversation with
      * every message. A Priority app's split moves when the notification is opened ([openedAt]) and
      * trails [now] by the Priority time limit ([limit]), not at a check. A Normal app's splits at the
-     * check. A Quiet or Excluded app's cards are never New.
+     * check. A Quiet or Excluded app's cards are never New, nor is a conversation of [onlyOwn] replies.
      */
     fun place(
         level: AppLevel, lastCheck: Long, openedAt: Long = 0L, pinned: Boolean = false,
-        now: Long = 0L, limit: Long = NO_LIMIT,
+        now: Long = 0L, limit: Long = NO_LIMIT, onlyOwn: Boolean = false,
     ): Place = when {
         pinned -> Place(Long.MIN_VALUE, true)
+        onlyOwn -> Place(Long.MAX_VALUE, false)
         level.level == Level.PRIORITY ->
             Place(maxOf(level.since, openedAt, if (limit == NO_LIMIT) Long.MIN_VALUE else now - limit), true)
         level.level == Level.NORMAL -> Place(maxOf(lastCheck, level.since), false)
@@ -176,10 +179,10 @@ object Attention {
     /**
      * Whether [item] arrived since the last check, for whatever announces arrivals (the lock-screen
      * view, the edge handle's count): a New card, or a Priority card that came in since. A Quiet app's
-     * never did, and neither did Running work shown in NEW (ADR 0090).
+     * never did, and neither did Running work shown in NEW (ADR 0090) or a conversation of [Meta.onlyOwn] replies.
      */
     fun isNew(item: Meta, lastCheck: Long, level: AppLevel = AppLevel.NORMAL) =
-        item.kind == Kind.NOTIFICATION && above(item, arrivedSince(level, lastCheck))
+        item.kind == Kind.NOTIFICATION && !item.onlyOwn && above(item, arrivedSince(level, lastCheck))
 
     /**
      * What [isNew] measures arrivals from: the last check, or the app's setting changing if later.

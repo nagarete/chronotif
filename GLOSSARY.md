@@ -69,6 +69,10 @@ Still-active notifications the user has already checked, receded but still newes
 **Conversation stack**:
 A conversation shown as one card per message, collapsed to its latest message with a count until opened.
 
+**Own reply**:
+A message the user sent, as the app lists it in the conversation, whether typed in Chronotif or sent another way. It shows as a "You: …" line on the card of the message it came after and never counts as New. A conversation that lists only Own replies shows them on one card in Earlier.
+_Avoid_: Outgoing message, sent message
+
 **App stack**:
 One app's cards that sit next to each other in Earlier or Priority and arrived within 30 minutes of the newest of them, collapsed to that newest card, with a count of its cards, until opened. Opening it shows its cards in the same place, so it never puts an old card above a newer one from another app. A Conversation stack with several messages never joins one. With *Stack chats from different people* off, a chat's card joins only cards from the same chat.
 _Avoid_: Group, per-app stack (the old design that gathered all of an app's cards)

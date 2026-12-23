@@ -4,6 +4,7 @@
 // split at the check the same way: messages since it stack in New, checked ones stack in Earlier
 // (ADR 0002). In Earlier, one app's neighbouring cards that arrived within 30 minutes of the newest
 // of them fold into a stack (ADR 0004). Earlier's Clear keeps a chat's New messages (ADR 0019).
+// Your own replies show under the message they came after, and never count (ADR 0095).
 // A Priority app's cards and a pinned card sit in PRIORITY above NEW, stacked the same way, and a
 // check doesn't move them; a Quiet app's go straight to EARLIER (ADR 0031). Nothing here is older
 // than the Priority time limit, and an Excluded app would only be missing, so neither shows.
@@ -30,7 +31,7 @@ const chat = (id, title, messages) => ({
   app: "messages",
   title,
   alert: messages.at(-1)[1],
-  messages: messages.map(([body, time], i) => ({ id: i + 1, body, time })),
+  messages: messages.map(([body, time, reply], i) => ({ id: i + 1, body, time, reply })),
 });
 
 function initialState() {
@@ -57,7 +58,7 @@ function initialState() {
       chat("climb", "Climbing group", [
         ["Mia: Who’s in for Thursday?", 396],
         ["Noor: Me!", 403],
-        ["Leo: Thursday works for me", 410],
+        ["Leo: Thursday works for me", 410, "See you there"],
       ]),
       { id: "digest", app: "mail", title: "Weekly digest", body: "Five things worth reading this week.", alert: 380 },
       { id: "receipt", app: "mail", title: "Receipt", body: "Thanks for your order.", alert: 366 },
@@ -159,6 +160,7 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">"
 function card(state, p, extra = "", cards = 1) {
   const app = APPS[p.item.app];
   const body = p.msgs ? p.msgs.at(-1).body : p.item.body;
+  const reply = p.msgs?.at(-1).reply;
   // A collapsed stack carries its count on the icon, as the app does on the Avatar: a Conversation
   // stack's messages, or an App stack's cards (ADR 0048).
   const n = cards > 1 ? cards : (p.msgs?.length ?? 0);
@@ -172,6 +174,7 @@ function card(state, p, extra = "", cards = 1) {
           <span class="d-time">${ago(state, p.time)}</span>
         </div>
         <div class="d-body">${esc(body)}</div>
+        ${reply ? `<div class="d-body d-own">You: ${esc(reply)}</div>` : ""}
       </div>
     </div>`;
 }

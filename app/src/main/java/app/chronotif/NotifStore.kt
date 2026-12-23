@@ -29,6 +29,8 @@ class Entry(
     /** One app for one user. */
     val appId = "${sbn.packageName}|${sbn.user.hashCode()}"
     override val kind = Content.kind(sbn)
+    /** Read from the messages when first asked for, rather than on every post. */
+    override val onlyOwn by lazy { Content.onlyOwn(sbn.notification) }
     val clearable: Boolean get() = sbn.isClearable
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
     /** Includes the system's auto-grouping, so its empty summaries can be hidden too. */

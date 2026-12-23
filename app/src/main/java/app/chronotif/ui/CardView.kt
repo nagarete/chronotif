@@ -54,6 +54,8 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val time = Ui.text(context, 13f, pal.textSecondary, lines = 1)
     private val chevron = ImageView(context)
     private val body = Ui.text(context, 15f, pal.text)
+    /** The user's Own replies to the message, under it and quieter (ADR 0095). */
+    private val own = Ui.text(context, 15f, pal.textSecondary)
     /** The right-hand thumbnail: a message's Attachment, or another notification's large icon. */
     private val large = ImageView(context)
     private val thumbPlay = ImageView(context)
@@ -107,6 +109,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             addView(app, Ui.lp().apply { bottomMargin = dp(2) })
             addView(head)
             addView(body, Ui.lp().apply { topMargin = dp(3) })
+            addView(own, Ui.lp().apply { topMargin = dp(2) })
         }
         Ui.clipRounded(large, dp(10).toFloat())
         large.scaleType = ImageView.ScaleType.CENTER_CROP
@@ -236,6 +239,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             val textSp = if (style == Style.FULL) 15f else 14f
             title.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
             body.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+            own.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
             val vpad = dp(if (style == Style.FULL) 12 else 10)
             setPadding(dp(14), vpad, dp(14), vpad)
         }
@@ -276,6 +280,12 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             else -> 1
         }
         body.ellipsize = android.text.TextUtils.TruncateAt.END
+
+        // Collapsed, only the latest Own reply shows, on one line; opened, all of them in full.
+        own.text = if (expanded) c.replies.joinTo(android.text.SpannableStringBuilder(), "\n") else c.replies.lastOrNull()
+        own.visibility = if (c.replies.isEmpty()) GONE else VISIBLE
+        own.maxLines = if (expanded) 24 else 1
+        own.ellipsize = android.text.TextUtils.TruncateAt.END
 
         // A conversation's large icon is its avatar, already shown on the left; its thumbnail is
         // the latest Attachment the card shows. Tapping it opens the app, like the rest of the card.

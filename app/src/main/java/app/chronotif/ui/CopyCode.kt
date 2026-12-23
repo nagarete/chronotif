@@ -39,11 +39,12 @@ object CopyCode {
     }
 
     /**
-     * A chat's latest message, since an older one's code has been replaced; otherwise the title too,
-     * because mail often has "Your code" there and the number below. Null when it holds no digits.
+     * A chat's latest incoming message, since an older one's code has been replaced and a code in the
+     * user's Own reply is one they sent; otherwise the title too, because mail often has "Your code"
+     * there and the number below. Null when it holds no digits.
      */
     private fun text(c: Content): String? {
-        val text = if (c.messages.isNotEmpty()) c.messages.last().line.toString()
+        val text = if (c.messages.isNotEmpty()) (c.messages.lastOrNull { it.incoming } ?: return null).line.toString()
         else "${c.title}\n${c.bigText ?: c.text ?: ""}"
         return text.takeIf { t -> t.any(Char::isDigit) }
     }

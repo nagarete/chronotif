@@ -21,6 +21,7 @@
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
       "Appearance has a Corner radius slider for how round cards are.",
       "Cards with a one-time code have a button that copies it. From Android 15, codes must first be allowed over adb.",
+      "Your replies now show under the message you answered, in chats like WhatsApp.",
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
       "The lock screen now fills the room under the clock with your new notifications.",
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner."

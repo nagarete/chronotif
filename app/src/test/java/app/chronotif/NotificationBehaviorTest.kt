@@ -658,6 +658,236 @@ class NotificationBehaviorTest {
         return post(n, from + texts.size - 1, id, "example.chat")
     }
 
+    /** A chat of what [sender] and the user (null) said, in order, a second apart from [from]. */
+    private fun talk(vararg said: Pair<Person?, String>, from: Long = 1000, id: Int = 1, pkg: String = "example.chat"): Entry {
+        val style = Notification.MessagingStyle(me)
+        said.forEachIndexed { i, (who, text) -> style.addMessage(text, from + i * 1000, who) }
+        return post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setCategory(Notification.CATEGORY_MESSAGE).setStyle(style).build(), from + (said.size - 1) * 1000, id, pkg)
+    }
+
+    @Test
+    fun anOwnReplyShowsUnderItsMessageWithoutMovingOrRenewingTheChat() {
+        talk(sender to "Lunch at 1?")
+        plain("Out for delivery", 1500, 2, "example.courier")
+        Prefs.markChecked(1500)
+        talk(sender to "Lunch at 1?", null to "On my way", from = 1000)
+        assertEquals("A reply isn't New", 0, NotifStore.newCount())
+        withPanelList { list, container ->
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue("Under its message: $shown", shown.indexOf("Lunch at 1?") + 1 == shown.indexOf("You: On my way"))
+            assertTrue("The chat keeps its place by its message: $shown", shown.indexOf("Out for delivery") < shown.indexOf("Lunch at 1?"))
+            assertFalse(shown.contains("NEW  1"))
+        }
+    }
+
+    @Test
+    fun aCardShowsItsLatestOwnReplyAndAllOfThemOpened() {
+        val e = talk(sender to "Lunch at 1?", null to "On my way", null to "5 min")
+        withPanelList { list, container ->
+            list.render()
+            assertTrue("You: 5 min" in shownTexts(container))
+            assertFalse("You: On my way" in shownTexts(container))
+            list.focus(e.key, -1)
+            list.render()
+            assertTrue("${shownTexts(container)}", "You: On my way\nYou: 5 min" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun anOpenStackShowsEachOwnReplyInItsPlaceAndClearsItWithItsMessage() {
+        val e = talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good", sender to "I'm here")
+        withPanelList { list, container ->
+            list.render()
+            assertTrue("A message not answered yet shows alone", shownTexts(container).none { it.startsWith("You: ") })
+            list.openPileCard(list.pile.single())
+            val shown = shownTexts(container)
+            assertEquals("$shown", listOf("I'm here", "Rosa's?", "You: Good", "Lunch at 1?", "You: Yes"),
+                shown.filter { it in setOf("I'm here", "Rosa's?", "Lunch at 1?") || it.startsWith("You: ") })
+            NotifStore.hideMessage(e.key, idOf(e, "Rosa's?"))
+            list.render()
+            assertFalse("You: Good" in shownTexts(container))
+            assertTrue("You: Yes" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun anOwnPhotoIsNamedAndAGroupsRepliesReadTheSame() {
+        val photo = Notification.MessagingStyle.Message("", 2000, null as Person?).setData("image/png", android.net.Uri.parse("content://x/1.png"))
+        val e = post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(Notification.MessagingStyle(me).setGroupConversation(true).setConversationTitle("Hiking crew")
+                .addMessage("Who's in?", 1000, sender).addMessage(photo).addMessage("Me!", 3000, me)).build())
+        val message = Content.of(context, e, false).messages.first()
+        assertEquals(listOf("You: Photo", "You: Me!"), message.replies.map { it.toString() })
+    }
+
+    @Test
+    fun aChatOfOnlyOwnRepliesIsNeverNew() {
+        val e = talk(null to "On my way")
+        assertEquals(0, NotifStore.newCount())
+        withPanelList { list, container ->
+            list.render()
+            assertTrue("${shownTexts(container)}", shownTexts(container).containsAll(listOf("EARLIER", "You: On my way")))
+            Prefs.pin(e.key, Prefs.PIN_FOREVER)
+            list.render()
+            assertFalse("Pinned, it stays in Priority", "EARLIER" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun ownRepliesShowAndHideWithTheMessagesOnTheLockScreen() {
+        talk(sender to "Lunch at 1?", null to "On my way")
+        val said = listOf("Lunch at 1?", "You: On my way")
+        withLockList { list, container ->
+            Prefs.lockHideContent = false
+            list.render()
+            assertTrue("${shownTexts(container)}", shownTexts(container).containsAll(said))
+            Prefs.lockHideContent = true
+            list.render()
+            val hidden = shownTexts(container)
+            assertTrue("The card is there: $hidden", context.getString(R.string.hidden_content) in hidden)
+            assertTrue("$hidden", hidden.none { t -> said.any { it in t } || "On my way" in t })
+        }
+    }
+
+    @Test
+    fun aReplyStaysUnderItsMessageWhenTheSendersClockIsAhead() {
+        val style = Notification.MessagingStyle(me).addMessage("Lunch at 1?", 9_000, sender).addMessage("On my way", 5_000, null as Person?)
+        val e = post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build())
+        val message = Content.of(context, e, false).messages.single { it.incoming }
+        assertEquals(listOf("You: On my way"), message.replies.map { it.toString() })
+        assertEquals("The card keeps its message's time", 9_000, message.time)
+    }
+
+    @Test
+    fun aReplyStaysUnderAMessageTheAppListsAsHistoricAndActive() {
+        fun said(text: String, at: Long, who: Person?) = Notification.MessagingStyle.Message(text, at, who)
+        val lunch = said("Lunch at 1?", 2000, sender)
+        val yes = said("Yes", 3000, null)
+        fun repliesTo(message: String, vararg historic: Notification.MessagingStyle.Message): List<String> {
+            val style = Notification.MessagingStyle(me).addMessage(lunch)
+            historic.forEach { style.addHistoricMessage(it) }
+            val e = post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build())
+            return Content.of(context, e, false).messages.single { it.line.toString() == message }.replies.map { it.toString() }
+        }
+        val morning = said("Morning!", 1000, sender)
+        assertEquals(listOf("You: Yes"), repliesTo("Lunch at 1?", morning, lunch, yes))
+        assertEquals(emptyList<String>(), repliesTo("Morning!", morning, lunch, yes))
+        assertEquals("With nothing before the message", listOf("You: Yes"), repliesTo("Lunch at 1?", lunch, yes))
+    }
+
+    @Test
+    fun keysSayWhoseAMessageIsWhateverTheNames() {
+        val user = Person.Builder().setName("Leo Martin").setKey("self").build()
+        val namesake = Person.Builder().setName("Leo Martin").setKey("other").build()
+        val renamed = Person.Builder().setName("Leo M.").setKey("self").build()
+        val e = post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(Notification.MessagingStyle(user).addMessage("Lunch at 1?", 1000, sender)
+                .addMessage("Me too", 2000, namesake).addMessage("On my way", 3000, renamed)).build())
+        val messages = Content.of(context, e, false).messages
+        assertEquals(listOf("Lunch at 1?", "Me too"), messages.filter { it.incoming }.map { it.line.toString() })
+        assertEquals(listOf("You: On my way"), messages.single { it.line.toString() == "Me too" }.replies.map { it.toString() })
+    }
+
+    @Test
+    fun onlyACodeSomeoneSentGetsAButtonNeverOneInTheUsersReply() {
+        val codes = { root: View -> copyButtons(root).map { (it as TextView).text.toString() } }
+        fun shown(vararg said: Pair<Person?, String>): Pair<List<String>, List<String>> {
+            val e = talk(*said)
+            return withPanelList { list, container ->
+                (container.context as Activity).setContentView(container)
+                list.render()
+                list.focus(e.key, -1)
+                list.render()
+                settleCodes()
+                val onCard = codes(container)
+                cardsIn(container).single().performLongClick()
+                settleCodes()
+                onCard to codes(container.rootView).drop(onCard.size)
+            }
+        }
+        val one = listOf("Copy 482913")
+        assertEquals("The code they sent, on the card and in the Preview", one to one,
+            shown(sender to "Your code is 482913", null to "Thanks, my code is 111222"))
+        val none = emptyList<String>() to emptyList<String>()
+        assertEquals(none, shown(sender to "What was it?", null to "Your code is 482913"))
+        assertEquals("A chat of only replies", none, shown(null to "Your code is 482913"))
+    }
+
+    @Test
+    fun aReplyListedBeforeAnyMessageIsLeftOut() {
+        val e = talk(null to "Morning!", sender to "Lunch at 1?", null to "Yes")
+        withPanelList { list, container ->
+            list.render()
+            assertTrue("You: Yes" in shownTexts(container))
+            assertTrue(shownTexts(container).none { "Morning!" in it })
+        }
+        assertEquals(listOf("You: Yes"), Content.of(context, e, false).messages.flatMap { it.replies }.map { it.toString() })
+    }
+
+    @Test
+    fun aReplyWithNeitherTextNorPhotoIsLeftOut() {
+        for (from in listOf(null, me)) {
+            val e = talk(sender to "Lunch at 1?", from to "", from to "Yes")
+            val c = Content.of(context, e, false)
+            assertEquals(listOf("You: Yes"), c.messages.first().replies.map { it.toString() })
+            assertEquals(listOf("Lunch at 1?", "You: Yes"), c.lines.map { it.toString() })
+        }
+        val alone = Content.of(context, talk(me to "", id = 2), false)
+        assertTrue("${alone.lines}", alone.lines.isEmpty() && alone.text == null)
+    }
+
+    @Test
+    fun aReplyIsTheUsersByNameWhenOnlyItsSenderHasAKey() {
+        val user = Person.Builder().setName("Leo Martin").build()
+        val keyed = Person.Builder().setName("Leo Martin").setKey("self").build()
+        fun chat(vararg said: Pair<Person, String>) = post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(Notification.MessagingStyle(user).also { s -> said.forEachIndexed { i, (who, text) -> s.addMessage(text, 1000L + i * 1000, who) } })
+            .build(), 1000)
+        chat(sender to "Lunch at 1?")
+        Prefs.markChecked(1500)
+        val e = chat(sender to "Lunch at 1?", keyed to "On my way")
+        assertEquals("The reply isn't a New card", 0, NotifStore.newCount())
+        assertEquals(listOf("You: On my way"), Content.of(context, e, false).messages.single { it.incoming }.replies.map { it.toString() })
+    }
+
+    @Test
+    fun aClosedStackShowsTheReplyToItsNewestMessage() {
+        talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good")
+        withPanelList { list, container ->
+            list.render()
+            val shown = shownTexts(container)
+            assertTrue("$shown", shown.containsAll(listOf("2", "Rosa's?", "You: Good")))
+            assertFalse("$shown", "You: Yes" in shown)
+        }
+    }
+
+    @Test
+    fun repliesStayWithTheirMessagesAcrossNewAndEarlier() {
+        talk(sender to "Lunch at 1?", null to "Yes")
+        Prefs.markChecked(2500)
+        talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good")
+        withPanelList { list, container ->
+            list.render()
+            val shown = shownTexts(container).filter { it.startsWith("NEW") || it == "EARLIER" || it.startsWith("You: ") || it.endsWith("?") }
+            assertEquals(listOf("NEW  1", "Rosa's?", "You: Good", "EARLIER", "Lunch at 1?", "You: Yes"), shown)
+        }
+    }
+
+    @Test
+    fun thePreviewShowsEveryReplyUnderItsMessage() {
+        talk(sender to "Lunch at 1?", null to "On my way", null to "5 min")
+        withPanelList { list, container ->
+            (container.context as Activity).setContentView(container)
+            list.render()
+            cardsIn(container).single().performLongClick()
+            val shown = shownTexts(container.rootView)
+            assertTrue("The card behind shows only the latest: $shown", "You: 5 min" in shown)
+            assertTrue("$shown", "You: On my way\nYou: 5 min" in shown)
+        }
+    }
+
     private fun LockActivity.tapOn(text: String) {
         val v = views(window.decorView).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
         val at = IntArray(2).also { v.getLocationInWindow(it) }
@@ -2154,6 +2384,16 @@ class NotificationBehaviorTest {
         val c = Content.of(context, Entry(sbn, ranking, 1000), false)
         assertEquals("[maya chen] caramel", c.title.toString())
         assertEquals(listOf("sent you a message"), c.lines.map { it.toString() })
+        assertTrue("From them, though the names match", c.messages.single().incoming)
+        assertEquals("and New", 1, post(n, time = 2000, id = 8).let { NotifStore.newCount() })
+    }
+
+    @Test
+    fun aMessageFromSomeoneWithTheUsersNameAndNoKeysStillArrivesInNew() {
+        val name = Person.Builder().setName("sent you a message").build()
+        post(Notification.Builder(context, "messages").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(Notification.MessagingStyle(name).addMessage("hi", 100, name)).build())
+        assertEquals(1, NotifStore.newCount())
     }
 
     @Test
