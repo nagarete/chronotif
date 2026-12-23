@@ -298,7 +298,7 @@ adb shell cmd notification disallow_listener app.chronotif/app.chronotif.Listene
 adb shell cmd notification allow_listener app.chronotif/app.chronotif.ListenerService
 ```
 
-New codes then show in full. `adb shell appops get app.chronotif RECEIVE_SENSITIVE_NOTIFICATIONS`
+New codes then show in full, with a button that copies them. `adb shell appops get app.chronotif RECEIVE_SENSITIVE_NOTIFICATIONS`
 shows the current setting: `allow` once granted, `ignore` or `default` otherwise. Updates keep the
 setting; uninstalling Chronotif clears it, so run the command again after a reinstall. To undo it,
 run the first command with `default` instead of `allow`, then reconnect.
@@ -321,6 +321,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
 - **Expand**: chevron or long-press. Expanded cards show full text, all conversation messages
   Android currently supplies, pictures and actions. Conversation history includes already-checked
   messages without requiring you to open EARLIER first.
+- **Copy a one-time code**: tap *Copy 482913* on the card. On Android 15 and later, codes have to be
+  [allowed over adb](#one-time-codes-android-15) first.
 - **Reply**: expand, tap the reply action, type, send.
 - **Lock screen**: tap outside a card or swipe up (or use fingerprint/face) to unlock; back
   reveals the system lock screen. Left untouched, Chronotif stays visible until Android puts the

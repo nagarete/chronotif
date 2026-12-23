@@ -680,6 +680,8 @@
     <string name="search_web">Search the web for “%1$s”</string>
     <string name="search_open_address">Open %1$s</string>
     <string name="search_copied">Copied</string>
+    <string name="copy_code">Copy %1$s</string>
+    <string name="copy_code_label">One-time code</string>
     <string name="search_tap_to_copy">Tap to copy</string>
     <string name="search_time_same">Same time as here</string>
     <string name="search_time_ahead">%1$s ahead</string>

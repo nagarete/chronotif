@@ -1094,6 +1094,62 @@ class NotificationBehaviorTest {
         }
     }
 
+    // Copy code (ADR 0096).
+
+    private fun card(title: String, text: String) = Notification.Builder(context, "mail")
+        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text).build()
+
+    /** Codes are found on their own lane, then shown from the main thread. */
+    private fun settleCodes() {
+        val read = java.util.concurrent.CountDownLatch(1)
+        app.chronotif.ui.CopyCode.lane.run { read.countDown() }
+        assertTrue(read.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+    }
+
+    private fun copyButtons(root: View) = views(root).filter { it.isShownInTree() && (it as? android.widget.TextView)?.text?.startsWith("Copy ") == true }
+
+    @Test
+    fun aNewCardCopiesItsCodeAndStays() {
+        post(card("Your sign-in code", "482 913"), time = 1000, pkg = "example.mail")
+        post(card("Parcelly", "Your parcel 48291357 is out for delivery"), time = 1100, id = 2, pkg = "example.parcel")
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            val button = copyButtons(container).single()
+            assertEquals("Copy 482913", (button as android.widget.TextView).text.toString())
+            button.performClick()
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+            assertEquals("482913", clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE))
+            assertEquals("The card stays", 2, NotifStore.visible().size)
+        }
+    }
+
+    @Test
+    fun anEarlierCardOffersItsCodeOnceOpened() {
+        val e = post(card("Northbank", "Your code is 482913"), time = 1000, pkg = "example.mail")
+        Prefs.markChecked(2000)
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            assertTrue(copyButtons(container).isEmpty())
+            list.onToggleExpand(e, e.key)
+            settleCodes()
+            assertEquals(1, copyButtons(container).size)
+        }
+    }
+
+    @Test
+    fun aCollapsedChatOffersItsLatestMessagesCode() {
+        post(notification(listOf("Your code is 111222" to 1000L, "Your code is 482913" to 1100L)), 1100)
+        withPanelList { list, container ->
+            list.render()
+            settleCodes()
+            assertEquals(listOf("Copy 482913"), copyButtons(container).map { (it as android.widget.TextView).text.toString() })
+        }
+    }
+
     // Swipe actions (ADR 0069).
 
     /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
