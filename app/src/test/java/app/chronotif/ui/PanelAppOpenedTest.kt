@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.os.Process
 import android.service.notification.NotificationListenerService
@@ -54,6 +55,7 @@ class PanelAppOpenedTest {
 
     @After fun tearDown() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        audio(AudioManager.MODE_NORMAL)
         Panel.reset()
         Prefs.enabled = false
         listener.onListenerDisconnected()
@@ -102,8 +104,8 @@ class PanelAppOpenedTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun sbn(n: Notification) =
-        StatusBarNotification("example.app", "example.app", 1, null, 1000, 0, 0, n, Process.myUserHandle(), 1000)
+    private fun sbn(n: Notification, id: Int = 1, pkg: String = "example.app") =
+        StatusBarNotification(pkg, pkg, id, null, 1000, 0, 0, n, Process.myUserHandle(), 1000)
 
     private fun map(sbn: StatusBarNotification, importance: Int): RankingMap {
         val ranking = Ranking()
@@ -113,8 +115,25 @@ class PanelAppOpenedTest {
             ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, arrayOf(ranking)))
     }
 
-    private fun post(n: Notification, importance: Int = NotificationManager.IMPORTANCE_HIGH) =
-        sbn(n).also { listener.onNotificationPosted(it, map(it, importance)) }
+    private fun post(
+        n: Notification, importance: Int = NotificationManager.IMPORTANCE_HIGH, id: Int = 1, pkg: String = "example.app",
+    ) = sbn(n, id, pkg).also { listener.onNotificationPosted(it, map(it, importance)) }
+
+    /** A foreground service's ongoing notification, not marked as a call: what Telegram shows for an answered one. */
+    private fun service() = Notification.Builder(context, "other")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentText("Leo Martin")
+        .setOngoing(true)
+        .setContentIntent(toActivity)
+        .build().apply { flags = flags or Notification.FLAG_FOREGROUND_SERVICE }
+
+    private fun audio(mode: Int) {
+        context.getSystemService(AudioManager::class.java).mode = mode
+    }
+
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun ringingEnds(ring: StatusBarNotification) = remove(ring, NotificationListenerService.REASON_APP_CANCEL)
 
     private fun remove(sbn: StatusBarNotification, reason: Int) =
         listener.onNotificationRemoved(sbn, map(sbn, NotificationManager.IMPORTANCE_HIGH), reason)
@@ -176,5 +195,97 @@ class PanelAppOpenedTest {
         post(message(toActivity))
         post(message(toActivity), NotificationManager.IMPORTANCE_LOW)
         assertOpen(true)
+    }
+
+    @Test fun `an answered call under a second key closes it, in either order`() {
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        assertOpen(true)
+        val answered = post(call(ongoing = true), id = 201)
+        assertOpen(false)
+        remove(answered, NotificationListenerService.REASON_APP_CANCEL)
+
+        openPanel()
+        val ring = post(call(), id = 202)
+        post(call(ongoing = true), id = 201)
+        assertOpen(true)
+        ringingEnds(ring)
+        assertOpen(false)
+    }
+
+    @Test fun `an answered call shown only as a service's closes it once the phone is in a call`() {
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        assertOpen(true)
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        pass(300)
+        assertOpen(false)
+    }
+
+    @Test fun `a declined or missed call leaves it open`() {
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        post(message(toActivity), id = 203)
+        pass(2000)
+        assertOpen(true)
+        // An app that declines in a foreground service of its own.
+        ringingEnds(post(call(), id = 202))
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    @Test fun `declining a second call leaves it open while the first goes on`() {
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        post(call(ongoing = true), id = 201)
+        pass(5000)
+        openPanel()
+        val second = post(call(), id = 202)
+        ringingEnds(second)
+        post(call(ongoing = true), id = 201)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    @Test fun `another app's call, or one that comes later, leaves it open`() {
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        post(call(ongoing = true), id = 201, pkg = "example.other")
+        assertOpen(true)
+        pass(1500)
+        post(call(ongoing = true), id = 201)
+        assertOpen(true)
+    }
+
+    @Test fun `a ringing call taken down and put up again leaves it open`() {
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        openPanel()
+        ringingEnds(post(call(), id = 202))
+        post(call(), id = 202)
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        pass(2000)
+        assertOpen(true)
+    }
+
+    /** Android 11 can't say whether a tap opens an activity, nor whether a call rings. */
+    @Test @Config(sdk = [30]) fun `on Android 11 any tapped banner closes it, and so does an answered call`() {
+        openPanel()
+        remove(post(message(toBackground)), NotificationListenerService.REASON_CLICK)
+        assertOpen(false)
+
+        openPanel()
+        remove(post(message(null)), NotificationListenerService.REASON_CLICK)
+        assertOpen(true)
+        val ring = Notification.Builder(context, "calls")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setOngoing(true)
+            .setFullScreenIntent(toActivity, true)
+            .build()
+        ringingEnds(post(ring, id = 202))
+        audio(AudioManager.MODE_IN_COMMUNICATION)
+        post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
+        assertOpen(false)
     }
 }

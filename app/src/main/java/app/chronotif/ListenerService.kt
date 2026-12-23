@@ -3,7 +3,6 @@
 package app.chronotif
 
 import android.app.Notification
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -14,7 +13,6 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import app.chronotif.core.Kind
 import app.chronotif.ui.LockActivity
 import app.chronotif.ui.Panel
 
@@ -52,6 +50,7 @@ class ListenerService : NotificationListenerService() {
     }
 
     private var handle: EdgeHandle? = null
+    private val calls by lazy { CallWatch(this) { Panel.appOpened() } }
     private var receiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -145,22 +144,26 @@ class ListenerService : NotificationListenerService() {
         }
         handle?.hide()
         handle = null
+        calls.stop()
     }
 
     // Callbacks already on their way when Chronotif was turned off still arrive, so each checks.
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (instance !== this) return
         // Read first: the store takes the new one in its place.
-        val opened = NotifStore.get(sbn.key)?.let { callOpened(it, sbn, rankingMap) } == true
+        val last = NotifStore.get(sbn.key)
         NotifStore.post(sbn, rankingMap)
-        if (opened) Panel.appOpened()
+        val e = NotifStore.get(sbn.key) ?: return
+        calls.posted(last, e)
         // Only what arrived: the rest were warmed as they came, or on connecting.
-        NotifStore.get(sbn.key)?.let { Apps.warm(this, listOf(it)) }
+        Apps.warm(this, listOf(e))
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         if (instance !== this) return
+        val last = NotifStore.get(sbn.key)
         NotifStore.remove(sbn.key, rankingMap)
+        last?.let(calls::removed)
         // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
         if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
     }
@@ -170,22 +173,6 @@ class ListenerService : NotificationListenerService() {
         val tap = n.contentIntent ?: n.fullScreenIntent ?: return false
         return Build.VERSION.SDK_INT < 31 || tap.isActivity
     }
-
-    /**
-     * Whether [next] says the call in [last] was opened or answered (ADR 0092). A call stays when
-     * its banner is tapped, so there's no click to hear. Instead the phone app moves it off the
-     * channel that pops up once its call screen shows, or marks it as an ongoing call.
-     */
-    private fun callOpened(last: Entry, next: StatusBarNotification, map: RankingMap): Boolean {
-        if (last.kind != Kind.CALL || Content.kind(next) != Kind.CALL) return false
-        val importance = Ranking().also { map.getRanking(next.key, it) }.importance
-        val quieted = last.ranking.importance >= NotificationManager.IMPORTANCE_HIGH &&
-            importance < NotificationManager.IMPORTANCE_HIGH
-        return quieted || (!ongoingCall(last.n) && ongoingCall(next.notification))
-    }
-
-    private fun ongoingCall(n: Notification) = Build.VERSION.SDK_INT >= 31 &&
-        n.extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_ONGOING
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
         if (instance !== this) return

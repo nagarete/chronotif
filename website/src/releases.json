@@ -20,7 +20,7 @@
       "Appearance has a Corner radius slider for how round cards are.",
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
       "The lock screen now fills the room under the clock with your new notifications.",
-      "Fixed apps opening behind the Panel when you tap a heads-up banner."
+      "Tapping a message or call banner while the Panel is open now closes the Panel in most apps."
     ]
   },
   "stable": [
