@@ -48,7 +48,7 @@ interface CardSource {
 
     /** Where [e] splits between Priority or New and Earlier at [now]. */
     fun place(e: Entry, now: Long): Place =
-        Attention.place(level(e), lastCheck, openedAt(e), pinnedUntil(e) > now, now, priorityLimit)
+        Attention.place(level(e), lastCheck, openedAt(e), pinnedUntil(e) > now, now, priorityLimit, e.onlyOwn)
 
     /** The level [appId] was given; Normal until picked. */
     fun appLevel(appId: String): Level = Level.NORMAL

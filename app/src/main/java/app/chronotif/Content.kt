@@ -44,7 +44,7 @@ class Content(
     val redacted: Boolean,
     /** The image or video still sent with each of [lines], if any; empty for non-conversations. */
     val attachments: List<Attachment?> = emptyList(),
-    /** A conversation's messages, oldest first, one per [lines] entry; empty when it has none. */
+    /** A conversation's messages, oldest first; empty when it has none. An Own reply with neither text nor media has no entry in [lines]. */
     val messages: List<Msg> = emptyList(),
     /** Every attachment in the conversation, for the viewer to page through. */
     val gallery: List<Attachment> = attachments.filterNotNull(),
@@ -53,18 +53,26 @@ class Content(
      * ([namesAccount]); never the summary text, which holds counts such as "3 new messages".
      */
     val account: CharSequence? = null,
+    /** On a message's card ([forMessage]), the user's Own replies that came after it, oldest first (ADR 0095). */
+    val replies: List<CharSequence> = emptyList(),
 ) {
     class Progress(val value: Int, val max: Int, val indeterminate: Boolean)
 
-    /** One message of a conversation; [id] stays the same when the app reposts the notification. */
-    class Msg(val id: String, val line: CharSequence, val time: Long, val attachment: Attachment?, val incoming: Boolean)
+    /**
+     * One message of a conversation; [id] stays the same when the app reposts the notification. An
+     * [incoming] one holds the [replies] the user sent after it and before the next incoming one.
+     */
+    class Msg(
+        val id: String, val line: CharSequence, val time: Long, val attachment: Attachment?, val incoming: Boolean,
+        val replies: List<CharSequence> = emptyList(),
+    )
 
     /** What a single message's card shows: the conversation's title over just that message. */
     fun forMessage(m: Msg) = Content(
         appName = appName, title = title, text = m.line, bigText = null,
         lines = listOf(m.line), lineTimes = listOf(m.time), subText = subText, progress = null,
         redacted = redacted, attachments = listOf(m.attachment), messages = listOf(m), gallery = gallery,
-        account = account,
+        account = account, replies = m.replies,
     )
 
     /** An image, or a video's still frame, sent inside a message. */
@@ -73,7 +81,8 @@ class Content(
     }
 
     val expandable: Boolean
-        get() = !redacted && (bigText != null || lines.size > 1 || (text?.length ?: 0) > 80)
+        get() = !redacted && (bigText != null || lines.size > 1 || (text?.length ?: 0) > 80 ||
+            replies.size > 1 || (replies.lastOrNull()?.length ?: 0) > 40)
 
     /** The messages sent after [since] (at least the latest), oldest first; the collapsed New card shows them. */
     fun messagesSince(since: Long): List<CharSequence> {
@@ -129,21 +138,29 @@ class Content(
                     e.ranking.conversationShortcutInfo?.let { it.longLabel ?: it.shortLabel }
                 } else null
                 title = shortcut?.takeIf { it.isNotBlank() } ?: conversation ?: title
-                lines = messages.map { message ->
-                    if (group && message.sender != null) "${message.sender}: ${message.body}" else message.body
+                // Null for an Own reply with nothing to show.
+                val said = messages.map { m ->
+                    when {
+                        m.own -> ownLine(context, m)
+                        group && m.sender != null -> "${m.sender}: ${m.body}"
+                        else -> m.body
+                    }?.let(::uncolored)
                 }
-                lineTimes = messages.map { it.time }
-                attachments = messages.map { it.attachment }
-                val user = user(x)
+                val shown = messages.indices.filter { said[it] != null }
+                lines = shown.map { said[it]!! }
+                lineTimes = shown.map { messages[it].time }
+                attachments = shown.map { messages[it].attachment }
+                val replies = replies(messages, said)
                 val ids = ids(messages)
                 msgs = messages.mapIndexed { i, m ->
                     Msg(
                         id = ids[i],
-                        line = uncolored(lines[i]), time = m.time, attachment = m.attachment,
-                        incoming = !isOwn(m, user),
+                        line = said[i] ?: "", time = m.time, attachment = m.attachment,
+                        incoming = !m.own,
+                        replies = replies[m].orEmpty(),
                     )
                 }
-                text = lines.last()
+                text = lines.lastOrNull()
             }
 
             val progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX)
@@ -282,9 +299,8 @@ class Content(
             val x = n.extras
             val all = conversation(x)
             if (all.isEmpty()) return emptyList()
-            val user = user(x)
             val ids = ids(all)
-            return all.indices.filter { !isOwn(all[it], user) }.map { Incoming(ids[it], all[it].time) }
+            return all.indices.filter { !all[it].own }.map { Incoming(ids[it], all[it].time) }
         }
 
         /** The ids of a conversation's incoming messages, as [Msg.id], without building its [Content]. */
@@ -299,9 +315,36 @@ class Content(
         private fun conversation(x: Bundle): List<Message> {
             val active = messages(x)
             val historic = messages(x, Notification.EXTRA_HISTORIC_MESSAGES)
-            if (historic.isEmpty()) return active.sortedBy { it.time }
-            val activeKeys = active.mapTo(HashSet(), ::keyOf)
-            return (historic.filter { keyOf(it) !in activeKeys } + active).sortedBy { it.time }
+            historic.forEachIndexed { i, m -> m.listed = i }
+            val repeated = historic.groupByTo(HashMap(), ::keyOf)
+            val activeKeys = HashSet<Any>()
+            active.forEachIndexed { i, m ->
+                val key = keyOf(m)
+                activeKeys += key
+                m.active = true
+                // A message in both lists keeps its historic place, before the replies listed after it there.
+                m.listed = repeated[key]?.removeFirstOrNull()?.listed ?: (historic.size + i)
+            }
+            val all = historic.filter { keyOf(it) !in activeKeys } + active
+            markOwn(all, user(x))
+            return all.sortedBy { it.time }
+        }
+
+        /**
+         * The Own replies each incoming message of [messages] holds, as [said]. They go by the order the
+         * app lists messages in, which Android asks to be oldest first, not by time: a sender's clock ahead
+         * of the phone's would put a reply before what it answers. One listed before any incoming message
+         * has no card to sit on and is left out.
+         */
+        private fun replies(messages: List<Message>, said: List<CharSequence?>): Map<Message, List<CharSequence>> {
+            val out = HashMap<Message, MutableList<CharSequence>>()
+            var under: Message? = null
+            for (i in messages.indices.sortedBy { messages[it].listed }) {
+                val m = messages[i]
+                if (!m.own) under = m
+                else said[i]?.let { line -> under?.let { out.getOrPut(it) { ArrayList() } += line } }
+            }
+            return out
         }
 
         /**
@@ -332,24 +375,57 @@ class Content(
             return java.lang.Long.toHexString(h)
         }
 
-        private fun latestIncoming(x: Bundle): Message? {
-            val user = user(x)
-            return messages(x).filter { !isOwn(it, user) }.maxByOrNull { it.time }
-        }
+        private fun latestIncoming(x: Bundle): Message? =
+            conversation(x).filter { it.active && !it.own }.maxByOrNull { it.time }
 
         @Suppress("DEPRECATION")
         private fun user(x: Bundle) = x.getParcelable(Notification.EXTRA_MESSAGING_PERSON) as? Person
 
-        /** The user's own messages have no sender, or the messaging style's user as sender. */
-        private fun isOwn(message: Message, user: Person?): Boolean =
-            message.sender == null || (user != null &&
-                (if (user.key != null && message.senderKey != null) user.key == message.senderKey
-                else user.name?.toString() == message.sender.toString()))
+        /**
+         * An Own reply as its card shows it: "You: …", with a photo or video sent without words named as
+         * one. Null when there is neither.
+         */
+        private fun ownLine(context: Context, m: Message): CharSequence? {
+            val body = when {
+                !m.wordless -> m.body
+                m.attachment == null -> return null
+                else -> context.getString(if (m.attachment.isVideo) R.string.video else R.string.photo)
+            }
+            return android.text.TextUtils.expandTemplate(context.getString(R.string.own_reply), body)
+        }
+
+        /**
+         * Whether [n] is a conversation that lists only the user's Own replies, as when the app has
+         * trimmed what they answer. It's never New (ADR 0095).
+         */
+        fun onlyOwn(n: Notification): Boolean = conversation(n.extras).let { all -> all.isNotEmpty() && all.all { it.own } }
+
+        /**
+         * Marks which of [all] the user sent: those without a sender, or with the messaging style's user as
+         * sender. Two keys settle it; with either missing, the names do. But when that leaves nothing
+         * incoming, a name proves nothing: TikTok gives the user and whoever wrote the same one, and going
+         * by it would keep a real message out of New.
+         */
+        private fun markOwn(all: List<Message>, user: Person?) {
+            for (m in all) m.own = m.sender == null || user != null &&
+                (if (user.key != null && m.senderKey != null) user.key == m.senderKey else user.name?.toString() == m.sender.toString())
+            if (all.any { !it.own }) return
+            for (m in all) m.own = m.sender == null || m.senderKey != null && user?.key == m.senderKey
+        }
 
         private class Message(
             val sender: CharSequence?, val senderKey: String?, val senderIcon: Icon?,
             val body: CharSequence, val time: Long, val attachment: Attachment?,
-        )
+            /** It came without text, so [body] is its sender's name, or blank without one. */
+            val wordless: Boolean,
+        ) {
+            /** Whether the user sent it ([markOwn]). */
+            var own = false
+            /** Its place in the order the app lists the conversation in. */
+            var listed = 0
+            /** Whether it's one of the notification's own messages, not one kept for context. */
+            var active = false
+        }
 
         @Suppress("DEPRECATION")
         private fun messages(x: Bundle, key: String = Notification.EXTRA_MESSAGES): List<Message> {
@@ -367,7 +443,7 @@ class Content(
                 val sender = b.getCharSequence("sender") ?: person?.name
                 // A message with no text (TikTok's image-only DMs) reads as its sender line, as in the shade.
                 val body = if (text.isBlank() && !sender.isNullOrBlank()) sender else text
-                Message(sender, person?.key, person?.icon, body, b.getLong("time"), attachment)
+                Message(sender, person?.key, person?.icon, body, b.getLong("time"), attachment, wordless = text.isBlank())
             }
         }
     }

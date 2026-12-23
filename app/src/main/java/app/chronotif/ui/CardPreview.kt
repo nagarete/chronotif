@@ -138,6 +138,10 @@ class CardPreview private constructor(
             text = if (c.lines.size > 1) c.lines.joinToString("\n") else c.bigText ?: c.text
             visibility = if (text.isNullOrEmpty()) GONE else VISIBLE
         }
+        val own = Ui.text(context, 15f, pal.textSecondary).apply {
+            text = c.replies.joinTo(android.text.SpannableStringBuilder(), "\n")
+            visibility = if (c.replies.isEmpty()) GONE else VISIBLE
+        }
         val head = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -151,6 +155,7 @@ class CardPreview private constructor(
                     addView(time, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
                 })
                 addView(body, Ui.lp().apply { topMargin = dp(2) })
+                addView(own, Ui.lp().apply { topMargin = dp(2) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             background = Ui.pressable(0, 0f, pal.ripple)
             setOnClickListener { actions.open() }

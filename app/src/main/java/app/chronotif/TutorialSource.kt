@@ -128,7 +128,18 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
     override fun action(context: Context, e: Entry, a: Notification.Action) = false
 
     override fun reply(context: Context, e: Entry, a: Notification.Action, text: CharSequence): Boolean {
-        opened[e.key] = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        opened[e.key] = now
+        // As a chat app does: the chat again, with the reply at its end.
+        val b = Notification.Builder.recoverBuilder(context, e.n)
+        (b.style as? Notification.MessagingStyle)?.let { chat ->
+            chat.addMessage(text, now, null as android.app.Person?)
+            val s = e.sbn
+            @Suppress("DEPRECATION") // As [Samples.entry].
+            val again = android.service.notification.StatusBarNotification(
+                s.packageName, s.packageName, s.id, s.tag, s.uid, 0, 0, b.build(), s.user, s.postTime)
+            entries[entries.indexOfFirst { it.key == e.key }.takeIf { it >= 0 } ?: return@let] = Entry(again, e.ranking, e.alertTime)
+        }
         changed()
         onEvent(Event.REPLIED)
         return true

@@ -1019,6 +1019,10 @@ button.d-clear:hover {
   margin-top: 0.1rem;
   color: rgba(255, 255, 255, 0.9);
 }
+.d-body.d-own {
+  color: rgba(235, 235, 245, 0.6);
+  -webkit-line-clamp: 1;
+}
 .d-card--ongoing {
   padding-block: 0.5rem;
 }

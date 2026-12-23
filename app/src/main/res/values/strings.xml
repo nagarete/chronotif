@@ -106,6 +106,9 @@
     <string name="share">Share</string>
     <string name="open_in_app">Open in app</string>
     <string name="video">Video</string>
+    <string name="photo">Photo</string>
+    <!-- The user's own reply on a chat's card, as Android's shade writes it. ^1 is what they wrote. -->
+    <string name="own_reply">You: ^1</string>
     <string name="close">Close</string>
     <string name="image_counter">%1$d of %2$d</string>
     <string name="view_image">View image</string>

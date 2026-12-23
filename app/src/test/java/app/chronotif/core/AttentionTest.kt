@@ -14,7 +14,20 @@ class AttentionTest {
         override val alertTime: Long,
         override val kind: Kind = Kind.NOTIFICATION,
         override val arrivesInNew: Boolean = false,
+        override val onlyOwn: Boolean = false,
     ) : Meta
+
+    @Test
+    fun aConversationOfOnlyOwnRepliesIsEarlierUnlessPinned() {
+        val chat = N("chat", "wa", 30, onlyOwn = true)
+        assertFalse(Attention.isNew(chat, lastCheck = 20))
+        for (level in listOf(Level.NORMAL, Level.PRIORITY)) {
+            val s = Attention.sections(listOf(chat), 20) { Attention.place(AppLevel(level), 20, onlyOwn = it.onlyOwn) }
+            assertEquals(listOf(chat), s.earlier)
+        }
+        val pinned = Attention.sections(listOf(chat), 20) { Attention.place(AppLevel.NORMAL, 20, pinned = true, onlyOwn = it.onlyOwn) }
+        assertEquals(listOf(chat), pinned.priority)
+    }
 
     @Test
     fun splitsAtWatermarkNewestFirst() {

@@ -206,6 +206,16 @@ class TutorialTest {
     }
 
     @Test
+    fun aReplyToASampleShowsUnderItsMessage() {
+        val r = Tutorial.start(context, part)
+        val maya = r.source.visible().first { it.pkg == Samples.murmur.pkg }
+        r.source.reply(context, maya, maya.n.actions.first { Act.replyInput(it) != null }, "On my way")
+        val now = r.source.get(maya.key)!!
+        assertEquals("You: On my way", Content.of(context, now, false).messages.last { it.incoming }.replies.single().toString())
+        assertEquals("The chat keeps its time", maya.alertTime, now.alertTime)
+    }
+
+    @Test
     fun theHandleStepsNameTheGestureThatIsSet() {
         val open = Tutorial.steps(Tutorial.Part.NOTIFICATIONS).first()
         val search = Tutorial.steps(Tutorial.Part.SEARCH)[1]

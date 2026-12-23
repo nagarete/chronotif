@@ -324,7 +324,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   messages without requiring you to open EARLIER first.
 - **Copy a one-time code**: tap *Copy 482913* on the card. On Android 15 and later, codes have to be
   [allowed over adb](#one-time-codes-android-15) first.
-- **Reply**: expand, tap the reply action, type, send.
+- **Reply**: expand, tap the reply action, type, send. Once the app adds it to the chat, your reply
+  shows as "You: …" under the message it came after.
 - **Lock screen**: tap outside a card or swipe up (or use fingerprint/face) to unlock; back
   reveals the system lock screen. Left untouched, Chronotif stays visible until Android puts the
   display to sleep, without a timed handoff to the stock lock screen. This follows the stock lock
