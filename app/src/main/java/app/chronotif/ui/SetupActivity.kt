@@ -1261,7 +1261,8 @@ class SetupActivity : Activity() {
     /** A Snooze length's name; Custom says how long it is while it's the one in use (ADR 0094). */
     private fun snoozeName(option: Pair<app.chronotif.core.SnoozeFor, Int>): String =
         if (option.first == app.chronotif.core.SnoozeFor.CUSTOM && Prefs.swipeSnooze == option.first)
-            getString(R.string.snooze_custom_set, SnoozeLength.text(this, Prefs.swipeSnoozeMinutes))
+            // Unbroken, so a narrow tile puts the whole length on its second line.
+            getString(R.string.snooze_custom_set, SnoozeLength.text(this, Prefs.swipeSnoozeMinutes).replace(' ', '\u00A0'))
         else getString(option.second)
 
     /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
