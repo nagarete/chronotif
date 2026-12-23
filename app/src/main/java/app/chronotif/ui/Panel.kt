@@ -98,6 +98,14 @@ object Panel {
         }
     }
 
+    /**
+     * An app came to the front from outside the panel, such as from a heads-up banner. The overlay
+     * keeps window focus when an activity starts under it, so nothing else closes it (ADR 0092).
+     */
+    fun appOpened() {
+        current?.remove()
+    }
+
     /** A status-bar pull the panel follows, or null when it can't (the caller then just opens it). */
     interface Pull {
         /** The finger is [dy] px below where it started. */
@@ -250,8 +258,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         }
 
         override fun onWindowFocusChanged(hasFocus: Boolean) {
-            // Like the shade: home, recents, another app or the system shade taking over
-            // closes it. The keyboard doesn't take window focus.
+            // Like the shade: home, recents or the system shade taking over closes it. The
+            // keyboard doesn't take window focus, and neither does an app opened under the
+            // panel: see Panel.appOpened.
             if (hasFocus) {
                 if (!hadFocus) {
                     hadFocus = true

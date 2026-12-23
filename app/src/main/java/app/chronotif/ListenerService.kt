@@ -2,6 +2,7 @@
 
 package app.chronotif
 
+import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -13,6 +14,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import app.chronotif.ui.LockActivity
+import app.chronotif.ui.Panel
 
 /**
  * Bound by the system while notification access is granted and Chronotif is on; purely event-driven
@@ -48,6 +50,7 @@ class ListenerService : NotificationListenerService() {
     }
 
     private var handle: EdgeHandle? = null
+    private val calls by lazy { CallWatch(this) { Panel.appOpened() } }
     private var receiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -141,19 +144,34 @@ class ListenerService : NotificationListenerService() {
         }
         handle?.hide()
         handle = null
+        calls.stop()
     }
 
     // Callbacks already on their way when Chronotif was turned off still arrive, so each checks.
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (instance !== this) return
+        // Read first: the store takes the new one in its place.
+        val last = NotifStore.get(sbn.key)
         NotifStore.post(sbn, rankingMap)
+        val e = NotifStore.get(sbn.key) ?: return
+        calls.posted(last, e)
         // Only what arrived: the rest were warmed as they came, or on connecting.
-        NotifStore.get(sbn.key)?.let { Apps.warm(this, listOf(it)) }
+        Apps.warm(this, listOf(e))
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         if (instance !== this) return
+        val last = NotifStore.get(sbn.key)
         NotifStore.remove(sbn.key, rankingMap)
+        last?.let(calls::removed)
+        // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
+        if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
+    }
+
+    /** Whether tapping [n] brings up an activity, by the intent the system shade sends. */
+    private fun opensActivity(n: Notification): Boolean {
+        val tap = n.contentIntent ?: n.fullScreenIntent ?: return false
+        return Build.VERSION.SDK_INT < 31 || tap.isActivity
     }
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
