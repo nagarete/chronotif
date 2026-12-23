@@ -589,14 +589,18 @@ class NotifList(
     private fun clear(pieces: List<Piece>) {
         for (p in pieces) if (!p.whole) p.msgs?.forEach { source.hideMessage(p.e.key, it.id) }
         val whole = pieces.filter { it.whole }.map { it.e } +
-            pieces.filter { !it.whole }.map { it.e }.distinctBy { it.key }.filter(::nothingLeft)
+            pieces.filter { !it.whole }.map { live(it.e) }.distinctBy { it.key }.filter(::nothingLeft)
         if (whole.isNotEmpty()) dismissAll(whole.distinctBy { it.key })
     }
 
-    /** Hides one message card; once that leaves the conversation nothing to show, clears it. */
+    /**
+     * Hides one message card; once that leaves the conversation nothing to show, clears it. It goes
+     * by the conversation as it is now, which may have a message that arrived after the card was made.
+     */
     private fun hideMessage(e: Entry, messageId: String) {
         source.hideMessage(e.key, messageId)
-        if (nothingLeft(e)) dismissAll(listOf(e))
+        val now = live(e)
+        if (nothingLeft(now)) dismissAll(listOf(now))
     }
 
     /**
@@ -730,8 +734,9 @@ class NotifList(
                 // Android can't drop one message from a notification, so only Chronotif hides it.
                 swipeAllowed = { true }
                 onSwiped = { hideMessage(e, m.id) }
-                // A message's Clear hides only it; its other actions act on the conversation (ADR 0069).
-                swipes(this, listOf(Target(e, true) { hideMessage(e, m.id) })) { hideMessage(e, m.id) }
+                // A message's Clear hides only it; its other actions act on the conversation (ADR 0069),
+                // as it is when the drag starts: the card outlives the notification it was made from.
+                swipePlan = { side -> plan(side, listOf(Target(live(e), true) { hideMessage(e, m.id) })) { hideMessage(e, m.id) } }
             }
         }
         return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)

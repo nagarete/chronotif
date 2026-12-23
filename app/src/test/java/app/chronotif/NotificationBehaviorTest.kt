@@ -2046,6 +2046,67 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** The shown card for the message [text], and no other message. */
+    private fun messageCard(container: LinearLayout, text: String) =
+        cardsIn(container).single { card -> texts(card).any { it == text } }
+
+    @Test
+    fun swipingAnOpenStacksOlderMessagesKeepsOneThatArrivedMeanwhile() {
+        val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
+        withClearingPanelList { list, container, dismissed ->
+            (container.context as Activity).setContentView(container)
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+            // The rows for "one" and "two" stay up while the app posts the chat again.
+            post(notification(listOf("one" to 1100L, "two" to 1200L, "three" to 1300L)), 1300)
+            list.render()
+            swipeRight(messageCard(container, "one"))
+            list.render()
+            swipeRight(messageCard(container, "two"))
+            list.render()
+            assertTrue("The chat still has an unread message", dismissed.isEmpty())
+            assertTrue(shownTexts(container).toString(), "three" in shownTexts(container))
+            swipeRight(messageCard(container, "three"))
+            assertEquals("With its last message gone the chat is cleared", listOf(e.key), dismissed)
+        }
+    }
+
+    @Test
+    fun swipingACheckedMessageKeepsTheNewOneThatArrivedMeanwhile() {
+        post(notification(listOf("one" to 1100L)), 1100)
+        Prefs.markChecked(1150)
+        withClearingPanelList { list, container, dismissed ->
+            (container.context as Activity).setContentView(container)
+            list.render()
+            // "one" stays in Earlier as the same row; "two" comes in above it, in New.
+            post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
+            list.render()
+            swipeRight(messageCard(container, "one"))
+            list.render()
+            assertTrue("The chat still has a New message", dismissed.isEmpty())
+            assertTrue(shownTexts(container).toString(), "two" in shownTexts(container))
+            assertFalse(shownTexts(container).toString(), "one" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun aMessageCardsSwipeActionsGoByTheChatAsItIsNow() {
+        Prefs.swipeActions = true
+        Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
+        post(notification(listOf("one" to 1100L)), 1100)
+        withSwipingPanelList { list, container, _ ->
+            list.render()
+            assertEquals("The chat has no such button yet", "Clear", messageCard(container, "one").swipePlan(1).band?.label)
+            val read = android.app.PendingIntent.getBroadcast(context, 1, Intent("example.read"), android.app.PendingIntent.FLAG_IMMUTABLE)
+            post(notification(listOf("one" to 1100L)).also {
+                it.actions = arrayOf(Notification.Action.Builder(null, "Mark as read", read)
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
+            }, 1100)
+            list.render()
+            assertEquals("Mark as read", messageCard(container, "one").swipePlan(1).band?.label)
+        }
+    }
+
     @Test
     fun swipingAMessageCardHidesOnlyThatMessage() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
