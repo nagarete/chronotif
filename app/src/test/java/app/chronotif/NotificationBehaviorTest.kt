@@ -2147,12 +2147,12 @@ class NotificationBehaviorTest {
         val sbn = StatusBarNotification("example.chat", "example.chat", 7, null, 1000, 0, 0,
             n, Process.myUserHandle(), 1000)
         val shortcut = android.content.pm.ShortcutInfo.Builder(context, "dm")
-            .setShortLabel("[samuel irvan] caramel").build()
+            .setShortLabel("[maya chen] caramel").build()
         val ranking = object : Ranking() {
             override fun getConversationShortcutInfo() = shortcut
         }
         val c = Content.of(context, Entry(sbn, ranking, 1000), false)
-        assertEquals("[samuel irvan] caramel", c.title.toString())
+        assertEquals("[maya chen] caramel", c.title.toString())
         assertEquals(listOf("sent you a message"), c.lines.map { it.toString() })
     }
 
