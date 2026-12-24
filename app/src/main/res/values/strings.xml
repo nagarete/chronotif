@@ -151,6 +151,8 @@
     <string name="tutorial_tried">✓\u2002%1$s</string>
     <string name="tutorial_tried_spoken">Tried, %1$s</string>
     <string name="tutorial_back">Back</string>
+    <string name="tutorial_close_for_button">Close the Panel to try it</string>
+    <string name="tutorial_return">Back to the Tutorial</string>
     <string name="tutorial_leave">Leave the Tutorial</string>
     <string name="tutorial_continue">Continue</string>
     <string name="tutorial_finish">Finish</string>

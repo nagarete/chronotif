@@ -26,7 +26,8 @@
       "The lock screen now fills the room under the clock with your new notifications.",
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner.",
       "Settings pages are shorter and calmer, with every setting still there.",
-      "The Tutorial is shorter and calmer, and its card stays in one place while you try things."
+      "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
+      "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it."
     ]
   },
   "stable": [

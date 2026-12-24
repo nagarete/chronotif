@@ -18,9 +18,9 @@ import app.chronotif.Tutorial
  */
 class TutorialGuide(
     context: android.content.Context,
-    /** In the Panel the card has no extras, and finishing closes the Panel. */
+    /** In the Panel the card closes it in place of a step's extras, and on finishing. */
     private val inPanel: Boolean,
-    private val onFinished: () -> Unit,
+    private val onClose: () -> Unit,
 ) : LinearLayout(context) {
 
     private val c = M3(context)
@@ -35,7 +35,7 @@ class TutorialGuide(
     private val extras = LinearLayout(context)
     private val back = button {
         val r = Tutorial.run
-        if (r?.finished == true) onFinished() else Tutorial.back(context)
+        if (r?.finished == true) onClose() else Tutorial.back(context)
     }.also { paint(it, 0, c.text) }
     private val next = button {
         val r = Tutorial.run ?: return@button
@@ -43,7 +43,7 @@ class TutorialGuide(
         when {
             !r.finished -> Tutorial.next(context)
             following != null -> Tutorial.start(context, following, fromStart = Tutorial.placeOf(following) == null)
-            else -> onFinished()
+            else -> onClose()
         }
     }
     private val refresh: () -> Unit = { bind() }
@@ -106,8 +106,16 @@ class TutorialGuide(
         counter.contentDescription = if (r.tried) context.getString(R.string.tutorial_tried_spoken, place) else null
         counter.setTextColor(if (r.tried) c.good else c.textSecondary)
         body.text = step.body(context)
-        // Asking Android or the home screen for something needs an activity in front: not the Panel.
+        // Asking Android or the home screen for something needs an activity in front: not the Panel,
+        // which offers the way to the tutorial screen's buttons instead.
         if (!inPanel) showExtras(step, r.tried)
+        else if (step.extras.any { !it.aside && it.available(context) }) {
+            extras.addView(button(onClose).apply {
+                setText(R.string.tutorial_close_for_button)
+                fill(this, !r.tried)
+            }, LayoutParams(-1, -2))
+            extras.visibility = VISIBLE
+        }
         back.visibility = if (r.step > 0) VISIBLE else INVISIBLE
         back.setText(R.string.tutorial_back)
         next.setText(if (r.step == steps.lastIndex) R.string.tutorial_finish else R.string.tutorial_continue)
