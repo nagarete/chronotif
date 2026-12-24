@@ -959,7 +959,7 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** The Tutorial's parts, each with how far it got and a button to start, continue or redo it. */
+    /** The Tutorial's parts, a line each: what's in it or how far it got, and a button to start, continue or redo it. */
     private fun tutorial() {
         footnote(getString(R.string.tutorial_intro), top = 6)
         group {
@@ -969,45 +969,26 @@ class SetupActivity : Activity() {
 
     private fun tutorialPart(part: Tutorial.Part) {
         val steps = Tutorial.steps(part).size
-        val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
-        val status = text("", 13.5f, secondary = true)
-        val start = button("", filled = true) {
+        val line = text("", 13.5f, secondary = true)
+        val start = button("", filled = false) {
             open(TutorialActivity.intent(this, part, fromStart = Tutorial.placeOf(part) == null && Tutorial.finished(part)))
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(16), dp(14), dp(18), dp(14))
-            tag = part.title
-            addView(mark, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(1) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(getString(part.title), 16f, weight = 500))
-                addView(text(getString(part.desc), 13.5f, secondary = true), gap(3))
-                addView(status, gap(6))
-                addView(start, gap(12).apply { width = -2 })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
-        }
-        target.addView(row, Ui.lp())
+        }.apply { minimumWidth = dp(104) }
+        item(part.title, trailing = start, line = line)
         refreshers += {
             val place = Tutorial.placeOf(part)
             val done = Tutorial.finished(part)
-            mark.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                if (done) setColor(c.goodContainer) else setStroke(dp(2), c.outline)
-            }
-            mark.setImageResource(if (done) R.drawable.ic_check else 0)
-            mark.imageTintList = ColorStateList.valueOf(c.good)
-            status.text = when {
+            line.text = when {
                 place != null -> getString(R.string.tutorial_part_at, place + 1, steps)
                 done -> getString(R.string.tutorial_part_done)
-                else -> resources.getQuantityString(R.plurals.tutorial_part_steps, steps, steps)
+                else -> getString(part.desc)
             }
-            status.setTextColor(if (done && place == null) c.good else c.textSecondary)
+            line.setTextColor(if (done && place == null) c.good else c.textSecondary)
             start.setText(when {
                 place != null -> R.string.tutorial_continue_part
                 done -> R.string.tutorial_again
                 else -> R.string.tutorial_start
             })
+            paint(start, filled = part == Tutorial.upNext())
         }
     }
 
@@ -2968,12 +2949,14 @@ class SetupActivity : Activity() {
         desc: CharSequence? = null,
         trailing: View? = null,
         content: View? = null,
+        /** A [desc] the caller keeps hold of, to change it as things stand. */
+        line: TextView? = null,
         onClick: (() -> Unit)? = null,
     ): LinearLayout {
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             if (title != null) addView(text(getString(title), 16f, weight = 500))
-            if (desc != null) addView(text(desc, 13.5f, secondary = true), if (title != null) gap(3) else Ui.lp())
+            (line ?: desc?.let { text(it, 13.5f, secondary = true) })?.let { addView(it, if (title != null) gap(3) else Ui.lp()) }
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2999,9 +2982,13 @@ class SetupActivity : Activity() {
         gravity = Gravity.CENTER
         minHeight = dp(40)
         setPadding(dp(20), 0, dp(20), 0)
-        setTextColor(if (filled) c.onPrimary else c.text)
-        background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
+        paint(this, filled)
         setOnClickListener { onClick() }
+    }
+
+    private fun paint(button: TextView, filled: Boolean) {
+        button.setTextColor(if (filled) c.onPrimary else c.text)
+        button.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
     }
 
     /**
