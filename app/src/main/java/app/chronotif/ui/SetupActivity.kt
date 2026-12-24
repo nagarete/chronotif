@@ -77,6 +77,9 @@ import kotlin.math.roundToInt
 /** An Intent extra naming the section Settings open on: a [SetupActivity] section, such as "LOCK". */
 internal const val SETTINGS_SECTION = "section"
 
+/** Opened by a Tutorial step: one Back returns to it, in place of the section list and the second Back that leaves. */
+internal const val SETTINGS_FROM_TUTORIAL = "from_tutorial"
+
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
@@ -362,16 +365,19 @@ class SetupActivity : Activity() {
         updateBack()
     }
 
-    private fun backCloses() = supportSheet != null || searching || appLevels?.onApp == true || (!wide && !home)
+    private val fromTutorial by lazy { intent.getBooleanExtra(SETTINGS_FROM_TUTORIAL, false) }
+
+    private fun backCloses() = supportSheet != null || searching || appLevels?.onApp == true || (!wide && !home && !fromTutorial)
 
     /** Back stays in settings: it closes something, or it's the first of the two that leave. */
-    private fun backStays() = backCloses() || !leaveArmed
+    private fun backStays() = backCloses() || (!leaveArmed && !fromTutorial)
 
     private fun back() {
         when {
             supportSheet != null -> closeSupportSheet()
             searching -> closeSearch()
             appLevels?.onApp == true -> appLevels?.showList()
+            fromTutorial -> finish()
             !wide && !home -> goHome()
             else -> armLeave()
         }
@@ -2457,7 +2463,7 @@ class SetupActivity : Activity() {
             contentDescription = getString(name)
             setOnClickListener { act() }
         }
-        addView(icon(R.drawable.ic_arrow_back, R.string.settings_sections) { goHome() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(icon(R.drawable.ic_arrow_back, if (fromTutorial) R.string.tutorial_return else R.string.settings_sections) { if (fromTutorial) finish() else goHome() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         pageTitle = text("", 24f, weight = 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         addView(pageTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         addView(icon(R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))

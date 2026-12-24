@@ -362,6 +362,41 @@ class TutorialTest {
     }
 
     @Test
+    fun anActionIsMadeBeforeItIsPlaced() {
+        val titles = Tutorial.steps(Tutorial.Part.ACTIONS).map { it.title }
+        assertTrue(titles.indexOf(R.string.tutorial_own_action_title) < titles.indexOf(R.string.tutorial_place_action_title))
+    }
+
+    @Test
+    fun oneBackFromSettingsOpenedByAStepLeavesThem() {
+        fun backLeaves(fromTutorial: Boolean): Boolean {
+            val settings = Robolectric.buildActivity(app.chronotif.ui.SetupActivity::class.java,
+                android.content.Intent(context, app.chronotif.ui.SetupActivity::class.java)
+                    .putExtra("section", "ACTIONS").putExtra("from_tutorial", fromTutorial)).setup()
+            idle()
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                settings.get().dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
+            idle()
+            return settings.get().isFinishing.also { settings.pause().stop().destroy() }
+        }
+        assertFalse("Opened by itself, Back goes to the section list", backLeaves(false))
+        // Back as a key ends the Activity itself; Android 13's own Back is tried on the emulator.
+        assertTrue(backLeaves(true))
+    }
+
+    @Test
+    fun aStepWithAButtonSaysToCloseThePanelForIt() {
+        Tutorial.start(context, Tutorial.Part.ACTIONS)
+        var closed = false
+        fun close() = views(app.chronotif.ui.TutorialGuide(context, inPanel = true) { closed = true })
+            .filterIsInstance<TextView>().firstOrNull { it.text == context.getString(R.string.tutorial_close_for_button) }
+        assertNull("The first step has no button", close())
+        repeat(2) { Tutorial.next(context) }
+        close()!!.performClick()
+        assertTrue(closed)
+    }
+
+    @Test
     fun aGestureChangedInSettingsCountsOnceBackFromThere() {
         Tutorial.start(context, Tutorial.Part.HANDLE)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)
@@ -411,7 +446,7 @@ class TutorialTest {
     @Test
     fun anOwnActionMadeInSettingsCountsAgainstTheCountAtTheStepsStart() {
         Tutorial.start(context, Tutorial.Part.ACTIONS)
-        repeat(4) { Tutorial.next(context) }
+        repeat(3) { Tutorial.next(context) }
         val r = Tutorial.run!!
         Tutorial.recheck(context)
         assertFalse(r.tried)

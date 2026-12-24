@@ -380,6 +380,7 @@ object Tutorial {
         if (tab != null) Prefs.setSettingsTab(section, tab)
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
             .putExtra(app.chronotif.ui.SETTINGS_SECTION, section)
+            .putExtra(app.chronotif.ui.SETTINGS_FROM_TUTORIAL, true)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -479,16 +480,17 @@ object Tutorial {
             { _, e -> e == Event.SAMPLE_SENT }),
         Step(R.string.tutorial_share_title, { it.getString(R.string.tutorial_share_body) },
             { _, e -> e == Event.SAMPLE_SHARED }, extras = listOf(shareSample)),
+        // Made before it's placed: the pickers offer the user's own actions, and someone new has none.
+        Step(R.string.tutorial_own_action_title, { it.getString(R.string.tutorial_own_action_body) },
+            triedNow = { ctx, before -> CustomActions.count(ctx) > (before as? Int ?: Int.MAX_VALUE) },
+            baseline = { CustomActions.count(it) },
+            extras = listOf(settings(R.string.setup_actions, "ACTIONS"))),
         Step(R.string.tutorial_place_action_title, { it.getString(R.string.tutorial_place_action_body) },
             triedNow = { _, _ -> actionPlaced() },
             extras = listOf(
                 settings(R.string.tutorial_gestures, "HANDLE", "handle_gestures"),
                 settings(R.string.lock_shortcuts, "LOCK", "lock_shortcuts"),
             )),
-        Step(R.string.tutorial_own_action_title, { it.getString(R.string.tutorial_own_action_body) },
-            triedNow = { ctx, before -> CustomActions.count(ctx) > (before as? Int ?: Int.MAX_VALUE) },
-            baseline = { CustomActions.count(it) },
-            extras = listOf(settings(R.string.setup_actions, "ACTIONS"))),
     )
 
     // --- Search
@@ -512,12 +514,7 @@ object Tutorial {
             )),
         // Search's checklist in Settings shows what each is and does the asking.
         Step(R.string.tutorial_more_title, { it.getString(R.string.tutorial_more_body) }, triedNow = { ctx, _ -> SearchSetup.left(ctx) == 0 },
-            extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
-                Prefs.setSettingsTab("SEARCH", "settings_tab_general")
-                ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
-                    .putExtra(app.chronotif.ui.SETTINGS_SECTION, "SEARCH")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            })),
+            extras = listOf(settings(R.string.tutorial_more_open, "SEARCH", "settings_tab_general"))),
     )
 
     // --- Lock screen, on a stand-in of the lock-screen view while the phone is unlocked.
