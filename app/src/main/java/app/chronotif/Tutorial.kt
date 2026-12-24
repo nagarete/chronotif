@@ -63,6 +63,8 @@ object Tutorial {
         val available: (Context) -> Boolean,
         /** A choice among extras: whether this one is the current pick, shown with a check. */
         val picked: ((Context) -> Boolean)? = null,
+        /** Offered beside what the step is about, so it never stands out as the thing to do. */
+        val aside: Boolean = false,
         val act: (Context) -> Unit,
     )
 
@@ -228,6 +230,9 @@ object Tutorial {
 
     fun finished(part: Part) = part.name in Prefs.tutorialDone
 
+    /** The part to take next: the one left partway, else the first not finished; null once all are. */
+    fun upNext(): Part? = Part.entries.firstOrNull { placeOf(it) != null } ?: Part.entries.firstOrNull { !finished(it) }
+
     /** Starts [part], at the step it was left at, with fresh samples. The Panel opens with them from now on. */
     fun start(context: Context, part: Part, fromStart: Boolean = false): Run {
         run?.takeIf { it.part == part && !it.finished && !fromStart }?.let { return it }
@@ -336,7 +341,7 @@ object Tutorial {
     /** Asking Android to add a tile needs Android 13 and Chronotif in front. */
     private val canAddTile: (Context) -> Boolean = { android.os.Build.VERSION.SDK_INT >= 33 }
 
-    private val panelTile = Extra(R.string.tutorial_add_tile, R.string.tutorial_add_tile_manual, canAddTile) { ctx ->
+    private val panelTile = Extra(R.string.tutorial_add_tile, R.string.tutorial_add_tile_manual, canAddTile, aside = true) { ctx ->
         if (android.os.Build.VERSION.SDK_INT < 33) return@Extra
         ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
             android.content.ComponentName(ctx, PanelTile::class.java),
@@ -358,6 +363,16 @@ object Tutorial {
         HandleGesture.SWIPE_DOWN -> R.string.handle_do_swipe_down
         HandleGesture.SWIPE_UP -> R.string.handle_do_swipe_up
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
+    }
+
+    /** "Tap", as Settings → Edge handle names it, for a list of what each does. */
+    private fun gestureName(g: HandleGesture) = when (g) {
+        HandleGesture.TAP -> R.string.handle_gesture_tap
+        HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
+        HandleGesture.HOLD -> R.string.handle_gesture_hold
+        HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
+        HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
+        HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
     /** Opens Settings at [section], on its Tab [tab] (a Tab's string name) when it has Tabs. */
@@ -424,7 +439,7 @@ object Tutorial {
         Step(R.string.tutorial_handle_try_title, { ctx ->
             if (!handleShown(ctx)) return@Step ctx.getString(R.string.tutorial_handle_off)
             val lines = HandleGesture.entries.filter { Prefs.handleAction(it) != HandleAction.NONE }.joinToString("\n") {
-                ctx.getString(R.string.tutorial_handle_line, ctx.getString(doing(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
+                ctx.getString(R.string.tutorial_handle_line, ctx.getString(gestureName(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
             }
             ctx.getString(R.string.tutorial_handle_try_body) + "\n\n" + lines
         }, { r, e -> e == Event.HANDLE_GESTURE && r.gestures.size >= 2 },
@@ -493,15 +508,10 @@ object Tutorial {
             triedNow = { ctx, _ -> SearchSetup.widgetPlaced(ctx) },
             extras = listOf(
                 Extra(R.string.search_setup_widget, R.string.search_setup_widget_manual, SearchSetup::canPinWidget, act = SearchSetup::pinWidget),
-                Extra(R.string.search_setup_tile, R.string.search_setup_tile_manual, canAddTile) { SearchSetup.addTile(it) },
+                Extra(R.string.search_setup_tile, R.string.search_setup_tile_manual, canAddTile, aside = true) { SearchSetup.addTile(it) },
             )),
-        // The Search checklist's steps, as they stand; they're done in Settings, the same as there.
-        Step(R.string.tutorial_more_title, { ctx ->
-            val lines = SearchSetup.counted.filter { it != SearchSetup.Step.WIDGET }.joinToString("\n") {
-                (if (SearchSetup.done(ctx, it)) "✓  " else "○  ") + ctx.getString(SearchSetup.title(it))
-            }
-            ctx.getString(R.string.tutorial_more_body) + "\n\n" + lines
-        }, triedNow = { ctx, _ -> SearchSetup.left(ctx) == 0 },
+        // Search's checklist in Settings shows what each is and does the asking.
+        Step(R.string.tutorial_more_title, { it.getString(R.string.tutorial_more_body) }, triedNow = { ctx, _ -> SearchSetup.left(ctx) == 0 },
             extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
                 Prefs.setSettingsTab("SEARCH", "settings_tab_general")
                 ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)

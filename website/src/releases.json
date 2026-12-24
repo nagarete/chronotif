@@ -25,7 +25,8 @@
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
       "The lock screen now fills the room under the clock with your new notifications.",
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner.",
-      "Settings pages are shorter and calmer, with every setting still there."
+      "Settings pages are shorter and calmer, with every setting still there.",
+      "The Tutorial is shorter and calmer, and its card stays in one place while you try things."
     ]
   },
   "stable": [

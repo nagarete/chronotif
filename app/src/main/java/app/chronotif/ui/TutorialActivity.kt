@@ -5,11 +5,18 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import app.chronotif.R
 import app.chronotif.Tutorial
 
@@ -32,36 +39,67 @@ class TutorialActivity : Activity() {
 
     /** The part on screen: the one asked for, then whichever the run moves on to. */
     private var part = Tutorial.Part.NOTIFICATIONS
-    private val follow: () -> Unit = { Tutorial.run?.part?.let { part = it } }
+    private lateinit var title: TextView
+    private val follow: () -> Unit = {
+        Tutorial.run?.part?.let {
+            part = it
+            title.setText(it.title)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
         val c = M3(this)
         window.decorView.setBackgroundColor(c.surface)
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
         part = intent.getStringExtra(EXTRA_PART)?.let { runCatching { Tutorial.Part.valueOf(it) }.getOrNull() } ?: part
         Tutorial.start(this, part, fromStart = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FROM_START, false))
-        Tutorial.addListener(follow)
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(24), dp(16), dp(24))
-            addView(Ui.text(context, 28f, c.text, bold = true).apply { setText(R.string.setup_tutorial) }, Ui.lp())
-            addView(Ui.text(context, 15f, c.textSecondary).apply { setText(R.string.tutorial_screen_intro) },
-                Ui.lp().apply { topMargin = dp(8) })
-            addView(TutorialGuide(context, inPanel = false) { finish() }, Ui.lp().apply { topMargin = dp(28) })
+        // One bar, as on a Settings page (ADR 0097), and the card at the bottom, where the Panel and
+        // the lock-screen stand-in keep it too, so it stays put as they come and go.
+        title = Ui.text(this, 24f, c.text).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setText(part.title)
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(4), dp(16), 0)
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_arrow_back)
+                imageTintList = ColorStateList.valueOf(c.text)
+                scaleType = ImageView.ScaleType.CENTER
+                background = c.pressable(0, dp(24).toFloat())
+                contentDescription = getString(R.string.tutorial_leave)
+                setOnClickListener { finish() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(column)
+            clipToPadding = false
+            addView(FrameLayout(context).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                clipToPadding = false // The card's shadow falls on the margin.
+                addView(TutorialGuide(context, inPanel = false) { finish() }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            })
         }
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar, Ui.lp(h = dp(64)))
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        setContentView(scroll)
+        setContentView(root)
+        Tutorial.addListener(follow)
     }
 
     override fun onStart() {

@@ -132,6 +132,30 @@ class TutorialTest {
     }
 
     @Test
+    fun theNextPartIsTheOneLeftPartwayThenTheFirstUnfinished() {
+        assertEquals(Tutorial.Part.NOTIFICATIONS, Tutorial.upNext())
+        Prefs.tutorialDone = setOf(Tutorial.Part.NOTIFICATIONS.name)
+        assertEquals(Tutorial.Part.HANDLE, Tutorial.upNext())
+        Tutorial.start(context, Tutorial.Part.ACTIONS)
+        assertEquals("Left partway", Tutorial.Part.ACTIONS, Tutorial.upNext())
+        Prefs.tutorialPlace = null
+        Prefs.tutorialDone = Tutorial.Part.entries.map { it.name }.toSet()
+        assertNull(Tutorial.upNext())
+    }
+
+    @Test
+    fun theCardShowsTheStepsPlaceAndChecksItOnceTried() {
+        val r = Tutorial.start(context, part)
+        val guide = app.chronotif.ui.TutorialGuide(context, inPanel = true) {}
+        fun shows(text: String) = texts(guide).contains(text)
+        assertTrue(shows("1 of 9"))
+        r.source.noticed(Noticed.PANEL_OPENED)
+        // Out of a window the card doesn't follow the run, so a fresh one stands in for it.
+        val tried = texts(app.chronotif.ui.TutorialGuide(context, inPanel = true) {})
+        assertTrue("$tried", tried.contains(context.getString(R.string.tutorial_tried, "1 of 9")))
+    }
+
+    @Test
     fun stepsNoticeWhatWasTriedAndThePlaceIsKept() {
         val r = Tutorial.start(context, part)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)
