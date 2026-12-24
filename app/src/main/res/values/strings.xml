@@ -124,7 +124,6 @@
     <string name="more_in_stack">%d more</string>
 
     <!-- Setup -->
-    <string name="setup_intro">A notification panel, newest first</string>
     <string name="enabled">Chronotif is on</string>
     <string name="enabled_desc">Off stops everything in the background, update checks too</string>
     <string name="setup_permissions">Permissions</string>
@@ -436,8 +435,8 @@
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
     <string name="settings_keywords_time_format">12 24 hour am pm clock military</string>
-    <string name="settings_keywords_header_short_weekday">abbreviated day date</string>
-    <string name="settings_keywords_header_short_month">abbreviated date</string>
+    <string name="settings_keywords_header_weekday">show short weekday abbreviated day date</string>
+    <string name="settings_keywords_header_month">short month abbreviated date</string>
     <string name="settings_keywords_header_date">day month hide room space</string>
     <string name="settings_keywords_stack_chats">stack stacking group grouping fold chats conversations messages sms</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
@@ -480,24 +479,20 @@
     <string name="handle_placement">Placement</string>
     <string name="search_app_gone">That app isn\'t available any more.</string>
     <string name="search_setup">Set up Search</string>
-    <string name="search_setup_next">Next: %1$s</string>
-    <string name="search_setup_done">Each step is on or put off. The switches below change any of it.</string>
-    <string name="search_setup_contacts_desc">Find people, with buttons to call or message</string>
-    <string name="search_setup_calls_desc">Call buttons call right away, on WhatsApp if they use it</string>
-    <string name="search_setup_currency_desc">Daily rates, fetched when you type a currency</string>
-    <string name="search_setup_definitions_desc">English meanings, from a %1$s dictionary on the phone</string>
-    <string name="search_setup_calendar_desc">Your events, a month back to a year ahead</string>
+    <string name="search_setup_contacts_desc">People, to call or message</string>
+    <string name="search_setup_calls_desc">One tap calls, WhatsApp too</string>
+    <string name="search_setup_currency_desc">Daily exchange rates</string>
+    <string name="search_setup_definitions_desc">A %1$s English dictionary</string>
+    <string name="search_setup_calendar_desc">Events on your calendar</string>
     <string name="search_setup_widget">Add the Search widget</string>
     <string name="search_setup_widget_desc">A search bar on your home screen</string>
     <string name="search_setup_widget_manual">Your home screen doesn\'t let apps add widgets. Touch and hold an empty spot on it, open Widgets and find Chronotif.</string>
     <string name="search_setup_tile">Add the Search tile</string>
     <string name="search_setup_tile_desc">Open Search from Quick Settings</string>
     <string name="search_setup_tile_manual">Open Quick Settings, tap the pencil to edit them, and drag Chronotif Search in.</string>
-    <string name="search_setup_optional">Optional. %1$s</string>
+    <string name="search_setup_later">Change these any time in Finds</string>
     <string name="search_setup_on">On</string>
     <string name="search_setup_added">Added</string>
-    <string name="search_setup_skipped">Not now. Turn it on below whenever you like.</string>
-    <string name="search_setup_skipped_widget">Not now. Add it here whenever you like.</string>
     <string name="turn_on">Turn on</string>
     <string name="add">Add</string>
     <string name="not_now">Not now</string>
@@ -617,16 +612,17 @@
     <string name="header_clock_size">Clock size: %1$d</string>
     <string name="header_date">Date</string>
     <string name="header_date_position">Date position</string>
-    <string name="header_date_under">Under the clock</string>
-    <string name="header_date_beside">Beside the clock</string>
+    <string name="header_date_under">Under</string>
+    <string name="header_date_beside">Beside</string>
     <string name="header_date_align">Line up with the clock</string>
     <string name="header_align_top">Top</string>
     <string name="header_align_center">Center</string>
     <string name="header_align_bottom">Bottom</string>
-    <string name="header_weekday">Show weekday</string>
-    <string name="header_year">Show year</string>
-    <string name="header_short_weekday">Short weekday</string>
-    <string name="header_short_month">Short month</string>
+    <string name="header_weekday">Weekday</string>
+    <string name="header_name_short">Short</string>
+    <string name="header_name_full">Full</string>
+    <string name="header_year">Year</string>
+    <string name="header_month">Month</string>
     <string name="time_format">Time format</string>
     <string name="time_format_system">System</string>
     <string name="time_format_12">12-hour</string>
@@ -746,8 +742,8 @@
     <string name="settings_keywords_search_can_handoff">play store maps youtube spotify music</string>
     <string name="search_find_files_desc">Documents, downloads, photos and music by name. Needs All files access</string>
     <string name="search_find_files_media_desc">Photos, videos and music by name</string>
-    <string name="search_setup_files_desc">Documents, downloads, photos and music by name</string>
-    <string name="search_setup_files_media_desc">Photos, videos and music by name</string>
+    <string name="search_setup_files_desc">Documents, photos and music</string>
+    <string name="search_setup_files_media_desc">Photos, videos and music</string>
     <string name="search_files_page">Allow All files access for Chronotif, then come back.</string>
     <string name="search_permission_denied">Allow the permission in Chronotif\'s app info to turn this on.</string>
     <string name="search_currency_off_title">Convert currencies</string>
@@ -786,7 +782,6 @@
     <string name="search_engine_brave">Brave</string>
     <string name="search_look">Look</string>
     <string name="search_look_desc">Follows the panel\'s Appearance</string>
-    <string name="search_look_open">Open Appearance</string>
     <string name="settings_keywords_search_look">colour color background bar transparency transparent opacity blur dim appearance theme</string>
     <string name="search_engine_desc">For anything Search can\'t answer</string>
     <string name="settings_wifi">Wi-Fi</string>
@@ -828,7 +823,7 @@
     <string name="settings_print">Printing</string>
     <string name="settings_all">All settings</string>
     <string name="header_open_settings">Open settings</string>
-    <string name="tile_hint">Or add the Chronotif tile to Quick Settings</string>
+    <string name="tile_hint">Add the Chronotif tile to Quick Settings</string>
     <string name="open_panel">Open panel now</string>
 
     <string name="setup_lock">Lock screen</string>
@@ -845,10 +840,7 @@
     <string name="lock_show_date">Show date</string>
     <string name="lock_preview_wallpaper">Wallpaper behind the clock</string>
     <string name="lock_preview_wallpaper_desc">Allow All files access, or pick a picture of it</string>
-    <string name="lock_preview_wallpaper_yours">Wrong one? Pick a picture of your wallpaper</string>
     <string name="lock_preview_wallpaper_allow">Allow access</string>
-    <string name="lock_preview_wallpaper_desc_pick">Pick a picture of your lock-screen wallpaper</string>
-    <string name="lock_preview_wallpaper_picked">The preview shows the picture you picked.</string>
     <string name="lock_preview_wallpaper_pick">Pick</string>
     <string name="lock_preview_wallpaper_remove">Remove</string>
     <string name="lock_preview_wallpaper_failed">Couldn\'t open that picture</string>
@@ -888,7 +880,7 @@
     <string name="lock_clock_align_start">Left</string>
     <string name="lock_clock_align_centre">Centre</string>
     <string name="lock_clock_align_end">Right</string>
-    <string name="lock_clock_position">Clock position: %1$d%% down</string>
+    <string name="lock_clock_position">Clock position: %1$d%%</string>
     <string name="lock_clock_position_top">Clock position: top</string>
     <string name="lock_clock_size">Clock size: %1$d</string>
     <string name="lock_clock_desc">Lower down, the clock moves up when cards need room</string>
@@ -996,7 +988,7 @@
     <string name="setup_appearance">Appearance</string>
     <string name="appearance_try_desc">Open the panel to see it over your screen</string>
     <string name="appearance_style">Style</string>
-    <string name="appearance_style_desc">A starting point for the settings below</string>
+    <string name="appearance_style_desc">A starting point. Fine-tune it in Background and Cards</string>
     <string name="appearance_style_custom">Custom: you changed the sliders. Pick a style to start over</string>
     <string name="style_classic">Classic</string>
     <string name="style_stock">Stock</string>

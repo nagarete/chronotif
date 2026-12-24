@@ -28,7 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Settings → Search opens with a checklist like General's, and each step can be put off. */
+/** Settings → Search opens with what's left to set up, until it's on or put off. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SearchChecklistTest {
@@ -77,14 +77,14 @@ class SearchChecklistTest {
         onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
     }
 
-    @Test fun `a new install has six steps left, and the tile never counts`() {
+    @Test fun `a new install has five steps left, and the widget and tile never count`() {
         assertTrue("Currency rates are on for new installs", SearchSetup.done(context, Step.CURRENCY))
         assertFalse("Definitions are off until turned on (ADR 0026)", SearchSetup.done(context, Step.DEFINITIONS))
-        assertEquals(6, SearchSetup.left(context))
+        assertEquals(5, SearchSetup.left(context))
         assertEquals(Step.CONTACTS, SearchSetup.next(context))
 
         SearchSetup.skip(Step.CONTACTS)
-        assertEquals(5, SearchSetup.left(context))
+        assertEquals(4, SearchSetup.left(context))
         assertEquals(Step.CALLS, SearchSetup.next(context))
 
         Prefs.searchCalendar = true
@@ -105,17 +105,20 @@ class SearchChecklistTest {
         assertNull(SearchSetup.next(context))
     }
 
-    @Test fun `the Search page opens with the checklist, and Not now puts a step off`() {
+    @Test fun `Not now puts off what's left and takes the card away, and Finds keeps the switches`() {
         val a = openSearch()
-        val left = { n: Int -> a.resources.getQuantityString(R.plurals.setup_steps_left, n, n) }
-        assertTrue(texts(a.root()).contains(left(6)))
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_next, a.getString(R.string.search_find_contacts))))
+        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup)))
+        assertEquals("One Not now for all of it", 1, texts(a.root()).count { it == a.getString(R.string.not_now) })
 
         a.tap(a.getString(R.string.not_now))
-        assertTrue(texts(a.root()).contains(left(5)))
-
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_next, a.getString(R.string.search_calls))))
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_skipped)))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(0, SearchSetup.left(a))
+        assertFalse(texts(a.root()).contains(a.getString(R.string.search_setup)))
+        assertFalse("What was on isn't put off", SearchSetup.skipped(Step.CURRENCY))
+        assertTrue(Prefs.currencyRates)
+        assertFalse(texts(openSearch().root()).contains(a.getString(R.string.search_setup)))
+        a.openTab(R.string.settings_tab_finds)
+        assertTrue(texts(a.root()).contains(a.getString(R.string.search_find_contacts)))
     }
 
     @Test fun `Allow asks for the permission and turns the switch below on too`() {
@@ -123,9 +126,10 @@ class SearchChecklistTest {
         a.tap(a.getString(R.string.allow))
         a.grantLast(Manifest.permission.READ_CONTACTS)
         assertTrue(Prefs.searchContacts)
-        val left = a.resources.getQuantityString(R.plurals.setup_steps_left, 5, 5)
-        assertTrue(texts(a.root()).contains(left))
-        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_on)))
+        assertEquals(4, SearchSetup.left(a))
+        val row = all(a.root()).first { it.tag == R.string.search_find_contacts }
+        assertTrue("A check takes the button's place", all(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_on) })
+        assertFalse(texts(row).contains(a.getString(R.string.allow)))
         // The switch on the Finds Tab follows.
         a.openTab(R.string.settings_tab_finds)
         val switches = all(a.root()).filterIsInstance<M3Switch>()
@@ -172,6 +176,21 @@ class SearchChecklistTest {
         assertFalse(texts(b.root()).contains(b.getString(R.string.search_setup_widget_manual)))
     }
 
+    @Test fun `the widget's row shows a check once it's on the home screen`() {
+        val manager = shadowOf(AppWidgetManager.getInstance(context))
+        manager.setRequestPinAppWidgetSupported(true)
+        manager.createWidget(SearchWidget::class.java, R.layout.search_widget)
+        val a = openSearch()
+        val row = all(a.root()).first { it.tag == R.string.search_setup_widget }
+        assertTrue(all(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_added) })
+        assertFalse(texts(row).contains(a.getString(R.string.add)))
+    }
+
+    @Test @Config(sdk = [31]) fun `before Android 13 the tile's row says how to add it by hand`() {
+        val a = openSearch()
+        assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_tile_manual)))
+    }
+
     @Test fun `turning Definitions off asks first, and Cancel leaves it on`() {
         Prefs.definitions = true
         app.chronotif.DictionaryFixture.install(context)
@@ -199,7 +218,8 @@ class SearchChecklistTest {
     @Test fun `the Look row says Search follows Appearance and opens it`() {
         val a = openSearch()
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_look_desc)))
-        a.tap(a.getString(R.string.search_look_open))
+        all(a.root()).first { it.tag == R.string.search_look }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("APPEARANCE", Prefs.settingsSection)
         assertTrue(texts(a.root()).contains(a.getString(R.string.appearance_backdrop)))
     }

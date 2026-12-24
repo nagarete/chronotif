@@ -1,5 +1,7 @@
 # Settings lead with the edge handle and name the service Superpowers
 
+Superseded in part by [ADR 0097](0097-settings-pages-are-short-and-quiet.md): on a phone the edge handle's switch sits in the page's bar.
+
 Extended by [ADR 0079](0079-a-quick-settings-tile-switches-superpowers-off-and-on.md): a Quick Settings tile switches Superpowers off and on, and Grant opens the service's own page where the phone allows it.
 
 The edge handle is what sets Chronotif apart, but Settings listed it third under *Features*, after Panel and Appearance. Its on/off switch sat on the Gestures Tab, which opened first, so someone who came to pick a shape saw a switch and gesture rows instead. The page for the accessibility service was called *Status-bar swipe*, which reads like one small gesture. In fact the service is what lets the handle lock the phone, open Recents, go Back, take a screenshot, and cut, copy and paste, and the name gave nobody a reason to turn it on.

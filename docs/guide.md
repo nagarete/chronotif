@@ -344,8 +344,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   show while locked unless the lock screen hides sensitive content; then they stay hidden until
   you unlock. *Settings → Search* turns the pull-down off, picks the web
   search engine, turns currency rates off (on for new installs, off for installs from before 0.2.7 until turned on), and turns on contacts, calendar events and calling from Search, each off until you allow it.
-  It opens with a checklist of those steps and the Search widget, each with *Not now*, and offers
-  the Search tile as an optional extra.
+  Until they're on or put off with *Not now*, it opens with a button for each, and it has buttons
+  to add the Search widget and the Search tile.
 - **Card size**: *Settings → Panel → General → Card size* draws the panel's notifications from
   80% to 150% of their usual size, text, icons and spacing together, with the system font size on
   top. The header and the lock screen keep their size.

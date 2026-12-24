@@ -11,6 +11,7 @@ import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -79,7 +80,7 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.swipe_to_clear)))
     }
 
-    @Test fun `time format and the short-name switches are found`() {
+    @Test fun `time format and how the date's names are written are found`() {
         Prefs.timeFormat = app.chronotif.core.TimeFormat.H24
         val o = open()
         o.field.setText("24 hour")
@@ -87,12 +88,14 @@ class SettingsSearchTest {
         assertTrue(shown.contains(o.activity.getString(R.string.time_format)))
         assertTrue(shown.contains(o.activity.getString(R.string.time_format_24)))
         o.field.setText("short month")
-        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_month)))
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_month)))
         // A keyword only, in neither the title nor the note.
         o.field.setText("military")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.time_format)))
+        o.field.setText("short weekday")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_weekday)))
         o.field.setText("abbreviated day")
-        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_short_weekday)))
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_weekday)))
     }
 
     @Test fun `card size is found by words its name doesn't say`() {
@@ -105,13 +108,14 @@ class SettingsSearchTest {
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")
-        val label = o.activity.getString(R.string.header_clock_size, Prefs.headerClockSize)
         val row = all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }
         row.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val shown = texts(o.root)
         assertTrue(shown.contains(o.activity.getString(R.string.setup_panel)))
-        assertTrue(shown.contains(label))
+        // The name, and the value at the end of its line.
+        assertTrue(shown.contains("Clock size"))
+        assertTrue(shown.contains(Prefs.headerClockSize.toString()))
         assertTrue(!o.field.isShown)
         assertEquals("PANEL", Prefs.settingsSection)
     }
@@ -123,7 +127,8 @@ class SettingsSearchTest {
         all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("LOCK", Prefs.settingsSection)
-        assertTrue(texts(o.root).contains(o.activity.getString(R.string.lock_clock_position, 40)))
+        assertTrue(texts(o.root).contains("Clock position"))
+        assertTrue(texts(o.root).contains("40%"))
         assertTrue(all(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
     }
 
@@ -142,7 +147,6 @@ class SettingsSearchTest {
         all(again.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(texts(again.root).contains(again.activity.getString(R.string.lock_preview_wallpaper_remove)))
-        assertTrue(texts(again.root).contains(again.activity.getString(R.string.lock_preview_wallpaper_picked)))
     }
 
     /** What a page row is set to, read from its views: a switch's On or Off, or the picked option's name. */
@@ -264,8 +268,8 @@ class SettingsSearchTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val list = all(root).filterIsInstance<AppLevelsView>().single()
         assertTrue(list.isShown)
-        // The page's title sits above the list, and the time limit is the list's first row.
-        assertTrue(texts(list).contains(context.getString(R.string.setup_panel)))
+        // The page's name stays in the bar above, once, and the time limit is the list's first row.
+        assertEquals(1, texts(root).count { it == context.getString(R.string.setup_panel) })
         assertTrue(all(list).any { it.tag == R.string.priority_limit && it.isShown })
         assertTrue(all(root).any { it.hint == context.getString(R.string.app_levels_search) })
         // Back on General, the page returns.
@@ -355,5 +359,47 @@ class SettingsSearchTest {
         val preview = all(root).filterIsInstance<PanelHeaderPreview>().single()
         assertTrue(preview.isShown)
         assertTrue(all(preview).any { it is android.widget.TextClock })
+    }
+
+    /** Taps the option [label] in the row for [title]. */
+    private fun tapOption(root: View, title: Int, label: Int) =
+        all(all(root).first { it.tag == title && it.isShown }).filterIsInstance<TextView>()
+            .first { it.text.toString() == context.getString(label) && it.hasOnClickListeners() }.performClick()
+
+    @Test fun `Weekday is one row over the two settings it had, and Off keeps how it was written`() {
+        Prefs.headerWeekday = true
+        Prefs.headerShortWeekday = true
+        val root = openSection(R.string.setup_panel)
+        tabChips(root).first { it.getTag(R.id.settings_tab) == R.string.header_title }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        // Opening the page changes nothing an install had.
+        assertTrue(Prefs.headerWeekday && Prefs.headerShortWeekday)
+        tapOption(root, R.string.header_weekday, R.string.value_off)
+        assertFalse(Prefs.headerWeekday)
+        assertTrue("How it was written is kept", Prefs.headerShortWeekday)
+        tapOption(root, R.string.header_weekday, R.string.header_name_full)
+        assertTrue(Prefs.headerWeekday)
+        assertFalse(Prefs.headerShortWeekday)
+        tapOption(root, R.string.header_month, R.string.header_name_short)
+        assertTrue(Prefs.headerShortMonth)
+    }
+
+    @Test fun `on a phone a page's bar has its name, search and the edge handle's own switch`() {
+        val root = openSection(R.string.handle_enabled)
+        assertEquals(1, texts(root).count { it == context.getString(R.string.handle_enabled) })
+        val on = Prefs.handleEnabled
+        all(root).first { it.tag == R.string.handle_use && it.isShown }.performClick()
+        assertEquals(!on, Prefs.handleEnabled)
+        all(root).first { it.contentDescription == context.getString(R.string.settings_search_hint) && it.isShown }.performClick()
+        assertTrue(all(root).filterIsInstance<android.widget.EditText>().any { it.isShown })
+        // Another page has no switch of its own.
+        assertTrue(all(openSection(R.string.setup_panel)).none { it.tag == R.string.handle_use })
+    }
+
+    @Test @Config(qualifiers = "w900dp-h700dp") fun `on a wide screen the edge handle keeps its switch bar`() {
+        Prefs.settingsSection = "HANDLE"
+        val root = openSection(R.string.handle_enabled)
+        assertTrue(texts(root).contains(context.getString(R.string.handle_use)))
+        indexMatchesThePages()
     }
 }

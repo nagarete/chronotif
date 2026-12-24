@@ -6,7 +6,7 @@ Settings is the launcher activity. On a phone it opens on the section list; a se
 
 - `settings-open` opens on General when a permission is missing, otherwise on the section list (a tablet: the last section used).
 - `settings-list` opens a section from the list and goes back to the list with Back or the bar's "Sections" arrow.
-- `settings-tabs` *(no step yet)* switches Tabs inside Panel, Appearance, Edge handle, Lock screen and Search. Edge handle opens on Look, with its *Use edge handle* switch bar above every Tab.
+- `settings-tabs` *(no step yet)* switches Tabs inside Panel, Appearance, Edge handle, Lock screen and Search. Edge handle opens on Look, with its *Use edge handle* switch in the page's bar on every Tab (a tablet: a switch bar above every Tab; ADR 0097).
 - `settings-header-preview` *(no step yet)*: Panel → Header shows the Panel's header over a backdrop, and it follows Clock size as the slider moves.
 - `settings-search` filters settings by the text in "Search settings".
 - `settings-switch` turns Chronotif off and on with the "Chronotif is on" switch; off, nothing runs in the background (ADR 0075).
@@ -25,9 +25,10 @@ Preconditions:
 - Baseline from `README.md`; `DIR=$(emu.sh evidence settings)`.
 
 - **Open.** Run `$AD open app.chronotif.debug --relaunch`. The snapshot shows `"Search settings"` and the section list: General, Tutorial, Tips; under *Notifications* Edge handle, Panel, Appearance, Superpowers, Lock screen; under *Beyond notifications* Search, Actions; then (scrolled) Updates, Privacy and about, Send feedback, Support. Save `01-list`.
-- **List.** Press `"Appearance"`; its page and Tabs show, with a `"Sections"` arrow at the start of the search bar. Run `$AD back --settle`: the list is back. Press `"Appearance"` again, then `"Sections"`: the list again. Save `02-page`.
+- **List.** Press `"Appearance"`; its page and Tabs show, with a `"Sections"` arrow, the page's name and a `"Search settings"` icon in one bar. Run `$AD back --settle`: the list is back. Press `"Appearance"` again, then `"Sections"`: the list again. Save `02-page`.
 - **Search.** Press `"Search settings"`, `fill` it with `opacity`. Rows from Appearance and Edge handle list; pressing one opens its section with the row in view. Save `03-search`.
-- **Accent hex.** In Appearance, press the last swatch of the Accent colour row, `"Your own colour"`. Fill `"Hex code"` with `FFFF00`: a line `"Shown as #…, the nearest shade that reads on cards."` appears. Fill it with `3A7BD5`: the line goes. Press `"Use colour"`: after a moment Settings redraw in that blue. Save `NN-accent-moved`, `NN-accent-exact`.
+- **Accent hex.** In Appearance → Style, press the last swatch of the Accent colour row, `"Your own colour"`. Fill `"Hex code"` with `FFFF00`: a line `"Shown as #…, the nearest shade that reads on cards."` appears. Fill it with `3A7BD5`: the line goes. Press `"Use colour"`: after a moment Settings redraw in that blue. Save `NN-accent-moved`, `NN-accent-exact`.
+- **Set up Search.** On a clean install open Search from the list: `"Set up Search"` has a line for each thing with `"Allow"` or `"Turn on"`. Press the first `"Allow"` by its ref and run `$AD alert accept`: a check takes its place. Press `"Not now"`: the card goes, and back on the list Search has no number. Save `NN-search-setup`, `NN-search-done`.
 - **Theme.** Open General from the list and press `"Dark"`. Settings redraws dark. Press `"System"` to set it back.
 
 - **Off.** Open General from the list and press the "Chronotif is on" switch by its ref: it reads `[unchecked]` and *Notification access* still says Allowed. Run `$AD home`, wait 10 seconds, then `adb -s <serial> shell dumpsys activity services app.chronotif.debug`: no `ListenerService`. `dumpsys jobscheduler` lists no `app.chronotif.debug` job. Add the tile with `adb -s <serial> shell cmd statusbar add-tile app.chronotif.debug/app.chronotif.PanelTile`, open Quick Settings and press `label="Chronotif debug, Off"`: Settings opens on General. Press the switch again: `ListenerService` is back within 5 seconds. Save `NN-off`, `NN-tile`.
