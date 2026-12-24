@@ -47,8 +47,8 @@
         <setting title="@string/handle_use" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
         <tab title="@string/handle_look">
             <group heading="@string/handle_look">
-                <setting title="@string/handle_side" />
                 <setting title="@string/handle_shape" />
+                <setting title="@string/handle_side" />
                 <setting title="@string/handle_fill" keywords="@string/settings_keywords_handle_fill" />
                 <setting title="@string/handle_count" summary="@string/handle_count_desc" keywords="@string/settings_keywords_handle_count" />
                 <setting title="@string/handle_count_size" keywords="@string/settings_keywords_handle_count_size" />
@@ -101,10 +101,9 @@
                 <setting title="@string/header_date" keywords="@string/settings_keywords_header_date" />
                 <setting title="@string/header_date_position" />
                 <setting title="@string/header_date_align" />
-                <setting title="@string/header_weekday" />
+                <setting title="@string/header_weekday" keywords="@string/settings_keywords_header_weekday" />
+                <setting title="@string/header_month" keywords="@string/settings_keywords_header_month" />
                 <setting title="@string/header_year" />
-                <setting title="@string/header_short_weekday" keywords="@string/settings_keywords_header_short_weekday" />
-                <setting title="@string/header_short_month" keywords="@string/settings_keywords_header_short_month" />
                 <setting title="@string/header_settings" />
             </group>
         </tab>
@@ -117,6 +116,7 @@
     <section name="APPEARANCE" keywords="@string/settings_keywords_appearance">
         <tab title="@string/appearance_style">
             <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
+            <setting title="@string/appearance_accent" keywords="@string/settings_keywords_accent" />
         </tab>
         <tab title="@string/appearance_backdrop">
             <group heading="@string/appearance_backdrop">
@@ -131,7 +131,6 @@
                 <setting title="@string/appearance_opacity" />
                 <setting title="@string/appearance_corner" keywords="@string/settings_keywords_corner" />
                 <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
-                <setting title="@string/appearance_accent" keywords="@string/settings_keywords_accent" />
             </group>
         </tab>
     </section>
@@ -182,13 +181,11 @@
 
     <section name="SEARCH">
         <tab title="@string/settings_tab_general">
-            <group heading="@string/search_setup">
-                <setting title="@string/search_setup_widget" summary="@string/search_setup_widget_desc" keywords="@string/settings_keywords_search_setup_widget" />
-                <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
-            </group>
             <setting title="@string/search_pull_down" summary="@string/search_pull_down_desc" />
             <setting title="@string/search_suggestions_switch" summary="@string/search_suggestions_switch_desc" keywords="@string/settings_keywords_search_suggestions" />
             <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
+            <setting title="@string/search_setup_widget" summary="@string/search_setup_widget_desc" keywords="@string/settings_keywords_search_setup_widget" />
+            <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
             <setting title="@string/search_look" summary="@string/search_look_desc" keywords="@string/settings_keywords_search_look" />
         </tab>
         <tab title="@string/settings_tab_finds">

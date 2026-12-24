@@ -1,5 +1,7 @@
 # Time format can override Android for Chronotif's clocks
 
+Superseded in part by [ADR 0097](0097-settings-pages-are-short-and-quiet.md): the Short switches became the *Weekday* and *Month* rows, over the same saved settings.
+
 Supersedes in part [ADR 0005](0005-header-settings-choose-what-shows-not-how-it-reads.md): 12/24-hour time no longer always follows Android.
 
 A contributor (issue #177) asked for three options from their fork: a panel clock bigger than 64 sp for tablets, a System / 12-hour / 24-hour choice, and separate short-name switches for the weekday and the month. ADR 0005 declined the 24-hour switch, because it disagrees with the rest of the phone. Their reason answers that: they work with people in another country and want a 12-hour clock in front of them without changing the time format of every app on the phone. Changing Android's setting can't do that, so the option earns its place. The user agreed to take all three.

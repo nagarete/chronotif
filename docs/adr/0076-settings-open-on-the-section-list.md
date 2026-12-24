@@ -1,5 +1,7 @@
 # Settings open on the section list
 
+Superseded in part by [ADR 0097](0097-settings-pages-are-short-and-quiet.md): on a phone the search bar stays on the list, and a page has a bar with Back, its name and search.
+
 On a phone, Settings' sections sat in a drawer that slid in from a ☰ button at the start of the search bar. People didn't find the ☰, so they missed sections they never saw. A phone now has no drawer: Settings open on the section list, and a section's page takes its place.
 
 - **The list is the first screen.** It shows what the drawer did: the app's name and version, setup progress while it's unfinished, and the sections in their groups, with the count of steps left beside General and Search. Each group is a card of joined rows, as settings are on the pages, and each row ends in a › for the page it opens. The search bar stays above it.

@@ -72,7 +72,7 @@ import kotlin.math.roundToInt
  * permission is missing, Settings open on General.
  *
  * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
- * the Accent colour ([M3]). General starts with the setup checklist, and Search's General Tab with its own ([SearchSetup]).
+ * the Accent colour ([M3]). General and Search's General Tab start with what's left to set up ([SearchSetup]), until it's done.
  */
 /** An Intent extra naming the section Settings open on: a [SetupActivity] section, such as "LOCK". */
 internal const val SETTINGS_SECTION = "section"
@@ -129,6 +129,11 @@ class SetupActivity : Activity() {
     private var built = false
     /** The bar's leading button: Back to the section list on a narrow screen's page, else the search icon. */
     private lateinit var lead: ImageView
+    private lateinit var searchPill: View
+    /** A narrow screen's page: Back, the page's name, search, and the page's own switch when it has one. */
+    private lateinit var pageBar: View
+    private lateinit var pageTitle: TextView
+    private lateinit var pageSwitch: FrameLayout
     private var current = Section.GENERAL
     /** Superpowers' Accessibility row sent the user to Android's settings with them off. */
     private var superpowersAsked = false
@@ -152,6 +157,8 @@ class SetupActivity : Activity() {
         const val REQUEST_LOCK_PICTURE = 3
         /** A Lock setup's small lock screen on the Setups Tab: three fit across most phones. */
         const val SETUP_TILE_DP = 100
+        /** The Clock Tab's preview: narrow enough for its switches to sit beside it. */
+        const val CLOCK_PREVIEW_DP = 118
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
         const val NEW_ISSUE = "https://github.com/nagarete/chronotif/issues/new/choose"
@@ -215,9 +222,12 @@ class SetupActivity : Activity() {
         val main = FrameLayout(this).apply {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(searchBar(), Ui.lp(h = dp(56)).apply {
+                searchPill = searchBar()
+                addView(searchPill, Ui.lp(h = dp(56)).apply {
                     setMargins(dp(12), dp(8), dp(12), dp(4))
                 })
+                pageBar = pageBar()
+                addView(pageBar, Ui.lp(h = dp(64)))
                 addView(tabBar(), Ui.lp())
                 pageHolder = FrameLayout(context).apply { addView(page, FrameLayout.LayoutParams(-1, -1)) }
                 addView(pageHolder, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -461,6 +471,8 @@ class SetupActivity : Activity() {
         lead.contentDescription = if (wide || home) null else getString(R.string.settings_sections)
         lead.isClickable = !wide && !home
         lead.background = if (lead.isClickable) c.pressable(0, dp(24).toFloat()) else null
+        searchPill.visibility = if (wide || home) View.VISIBLE else View.GONE
+        pageBar.visibility = if (wide || home) View.GONE else View.VISIBLE
         if (wide) return
         tabScroll.visibility = if (home || current.tabs.isEmpty()) View.GONE else View.VISIBLE
         val pageView: View = appLevels?.takeIf { it.parent != null && page.visibility == View.GONE } ?: page
@@ -669,7 +681,9 @@ class SetupActivity : Activity() {
         refreshers.clear()
         pendingPermission.clear()
         target = body
-        body.addView(text(getString(s.title), 30f, weight = 500).apply {
+        pageTitle.text = getString(s.title)
+        pageSwitch.removeAllViews()
+        if (wide) body.addView(text(getString(s.title), 30f, weight = 500).apply {
             setPadding(dp(4), dp(12), dp(4), 0)
         }, Ui.lp())
         build(s)
@@ -770,14 +784,14 @@ class SetupActivity : Activity() {
                 gravity = Gravity.CENTER
                 minHeight = dp(40)
                 maxLines = 1
-                setPadding(dp(18), 0, dp(18), 0)
-                setTextColor(if (on) c.onPrimary else c.text)
-                background = c.pressable(if (on) c.primary else c.high, dp(20).toFloat())
+                setPadding(dp(16), 0, dp(16), 0)
+                setTextColor(if (on) c.text else c.textSecondary)
+                background = c.pressable(if (on) c.picked else 0, dp(20).toFloat())
                 isSelected = on
                 setTag(R.id.settings_tab, t)
                 setOnClickListener { selectTab(t) }
             }
-            tabRow.addView(chip, Ui.lp(-2).apply { if (i > 0) marginStart = dp(8) })
+            tabRow.addView(chip, Ui.lp(-2).apply { if (i > 0) marginStart = dp(2) })
             if (on) picked = chip
         }
         // The open Tab in view, for a row wider than the screen.
@@ -807,8 +821,7 @@ class SetupActivity : Activity() {
                 body.postDelayed(settle, SETTLE_MS)
             }
         }
-        footnote(getString(R.string.setup_intro))
-        progressCard()
+        if (stepsDone() < setupSteps) progressCard()
         group(R.string.setup_permissions) {
             step(R.string.perm_listener, R.string.perm_listener_desc,
                 done = { ListenerService.isEnabled(this) }, broken = { disconnected() },
@@ -915,17 +928,7 @@ class SetupActivity : Activity() {
     private fun openWhatsSent() = open(Intent(Intent.ACTION_VIEW, Uri.parse(UsageData.DOC)))
 
     /** How much of setup is left, in words, with a ring; "All set" once nothing is. */
-    private fun progressCard() = progressCard({ stepsDone() }, setupSteps) {
-        getString(when {
-            !ListenerService.isEnabled(this) -> R.string.setup_next_listener
-            disconnected() -> R.string.setup_next_reconnect
-            !Settings.canDrawOverlays(this) -> R.string.setup_next_overlay
-            else -> R.string.setup_done_desc
-        })
-    }
-
-    /** A checklist's card: [done] of [total] on a ring, the steps left (or "All set"), and [next] under them. */
-    private fun progressCard(done: () -> Int, total: Int, next: () -> String) {
+    private fun progressCard() {
         val ring = ProgressRing(this)
         val title = text("", 17f, weight = 600).apply { setTextColor(c.onPrimaryContainer) }
         val desc = text("", 13.5f).apply { setTextColor(c.onPrimaryContainer); alpha = 0.85f }
@@ -942,12 +945,17 @@ class SetupActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
         }, gap(16))
         refreshers += {
-            val n = done()
-            val left = total - n
-            ring.set(n, total, c.onPrimaryContainer)
+            val n = stepsDone()
+            val left = setupSteps - n
+            ring.set(n, setupSteps, c.onPrimaryContainer)
             title.text = if (left == 0) getString(R.string.setup_all_set)
             else resources.getQuantityString(R.plurals.setup_steps_left, left, left)
-            desc.text = next()
+            desc.text = getString(when {
+                !ListenerService.isEnabled(this) -> R.string.setup_next_listener
+                disconnected() -> R.string.setup_next_reconnect
+                !Settings.canDrawOverlays(this) -> R.string.setup_next_overlay
+                else -> R.string.setup_done_desc
+            })
         }
     }
 
@@ -1034,18 +1042,6 @@ class SetupActivity : Activity() {
             return
         }
         group {
-            item(null, getString(R.string.tile_hint), content = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(button(getString(R.string.open_panel), filled = true) { Panel.open(context, from = Usage.PanelFrom.SETTINGS) })
-                if (Build.VERSION.SDK_INT >= 33) addView(button("+ " + getString(R.string.tile_label), filled = false) {
-                    getSystemService(StatusBarManager::class.java).requestAddTileService(
-                        ComponentName(context, PanelTile::class.java),
-                        getString(R.string.tile_label),
-                        Icon.createWithResource(context, R.drawable.ic_tile),
-                        mainExecutor,
-                    ) {}
-                }, Ui.lp(-2).apply { marginStart = dp(8) })
-            })
             toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
                 Prefs.swipeToClear = it
                 reshow()
@@ -1067,6 +1063,17 @@ class SetupActivity : Activity() {
                 Prefs.animationSpeed, note = getString(R.string.animation_speed_desc)) {
                 Prefs.animationSpeed = it
             }
+        }
+        group {
+            item(null, getString(R.string.appearance_try_desc), trailing = button(getString(R.string.open_panel), filled = false) {
+                Panel.open(this, from = Usage.PanelFrom.SETTINGS)
+            })
+            if (Build.VERSION.SDK_INT >= 33) item(null, getString(R.string.tile_hint), trailing = button(getString(R.string.add), filled = false) {
+                getSystemService(StatusBarManager::class.java).requestAddTileService(
+                    ComponentName(this, PanelTile::class.java), getString(R.string.tile_label),
+                    Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
+                ) {}
+            })
         }
     }
 
@@ -1096,22 +1103,16 @@ class SetupActivity : Activity() {
      */
     private fun appearance() {
         val preview = AppearancePreview(this)
-        group {
-            item(null, content = preview)
-            preview.layoutParams.height = dp(236)
-            item(null, getString(R.string.appearance_try_desc), content = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(button(getString(R.string.open_panel), filled = false) { Panel.open(context, from = Usage.PanelFrom.SETTINGS) })
-            })
-        }
+        body.addView(preview, gap(8).apply { height = (dp(236) * resources.configuration.fontScale.coerceAtLeast(1f)).roundToInt() })
         if (tab == R.string.appearance_style) group {
             tiles(R.string.appearance_style,
                 styles.map { (style, name) -> getString(name) to { AppearancePreview.thumbnail(this, style) } },
-                columns = 4, selected = styles.indexOfFirst { it.first == Prefs.style },
+                columns = 5, selected = styles.indexOfFirst { it.first == Prefs.style },
                 note = getString(if (Prefs.style == null) R.string.appearance_style_custom else R.string.appearance_style_desc)) {
                 Prefs.applyStyle(styles[it].first)
                 reshow()
             }
+            accentRow(preview)
         }
         val offered = Backdrop.offered(this)
         if (tab == R.string.appearance_backdrop) group(R.string.appearance_backdrop) {
@@ -1127,11 +1128,11 @@ class SetupActivity : Activity() {
                 .also { if (!blurs) unavailable(it.parent.parent as View) }
             // One slider for the dim in use: the blurred one, or the one kept for no blur.
             slider(R.string.appearance_dim, Appearance.DIM_MAX / Appearance.DIM_STEP, dimNow() / Appearance.DIM_STEP,
-                label = { getString(R.string.appearance_dim, it * Appearance.DIM_STEP) }, onDone = ::reshow) {
+                label = { getString(R.string.appearance_dim, it * Appearance.DIM_STEP) }, onDone = ::reshow,
+                note = getString(if (blurs) R.string.appearance_dim_blurred else R.string.appearance_dim_plain)) {
                 if (blurs) Prefs.dimBlurred = it * Appearance.DIM_STEP else Prefs.dimPlain = it * Appearance.DIM_STEP
                 preview.refresh()
             }
-            item(null, getString(if (blurs) R.string.appearance_dim_blurred else R.string.appearance_dim_plain))
         }
         if (tab == R.string.appearance_cards) group(R.string.appearance_cards) {
             val glass = Prefs.finish == Appearance.Finish.GLASS
@@ -1169,7 +1170,11 @@ class SetupActivity : Activity() {
                 // Picked under Stock, it leaves Stock, so the Style tiles change too.
                 if (wasStock) reshow() else preview.refresh()
             }.also { if (glass) unavailable(it) }
-            accentRow(preview)
+        }
+        group {
+            item(null, getString(R.string.appearance_try_desc), trailing = button(getString(R.string.open_panel), filled = false) {
+                Panel.open(this, from = Usage.PanelFrom.SETTINGS)
+            })
         }
     }
 
@@ -1218,7 +1223,7 @@ class SetupActivity : Activity() {
         (views + picker).forEachIndexed { i, v ->
             row.addView(v, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = gapPx })
         }
-        item(R.string.appearance_accent, null, content = row).also { labelStyle(it, R.string.appearance_accent) }
+        item(R.string.appearance_accent, null, content = row).also { it.setPadding(dp(18), dp(12), dp(12), dp(8)) }
     }
 
     /**
@@ -1333,11 +1338,6 @@ class SetupActivity : Activity() {
 
     private fun handleLook() {
         group(R.string.handle_look) {
-            segmented(R.string.handle_side, listOf(getString(R.string.side_left), getString(R.string.side_right)),
-                if (Prefs.handleRight) 1 else 0) {
-                Prefs.handleRight = it == 1
-                applyHandle()
-            }
             tiles(R.string.handle_shape, shapes.map { (name, shape) -> getString(name) to { EdgeHandle.preview(this, shape) } },
                 columns = 3, selected = shapes.indexOfFirst { it.second == Prefs.handleShape }) {
                 val wasLine = Prefs.handleShape == Prefs.SHAPE_LINE
@@ -1345,6 +1345,11 @@ class SetupActivity : Activity() {
                 applyHandle()
                 // Style and Count grey out on the thin line, and come back off it.
                 if (wasLine != (Prefs.handleShape == Prefs.SHAPE_LINE)) reshow()
+            }
+            segmented(R.string.handle_side, listOf(getString(R.string.side_left), getString(R.string.side_right)),
+                if (Prefs.handleRight) 1 else 0) {
+                Prefs.handleRight = it == 1
+                applyHandle()
             }
             // The thin line is too thin for a count or the bold style, so it takes neither.
             val line = Prefs.handleShape == Prefs.SHAPE_LINE
@@ -1581,7 +1586,7 @@ class SetupActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(dp(4), dp(4), dp(4), dp(8))
-                    background = c.pressable(if (inUse) c.primaryContainer else 0, dp(24).toFloat())
+                    background = c.pressable(if (inUse) c.picked else 0, dp(24).toFloat())
                     addView(LockClockPreview(context, SETUP_TILE_DP, wallpaper::get) { look }, Ui.lp(-2))
                     addView(text(getString(if (inUse) R.string.lock_setup_in_use else R.string.lock_setup_name, i + 1), 13f,
                         weight = if (inUse) 600 else 500).apply {
@@ -1685,7 +1690,7 @@ class SetupActivity : Activity() {
      */
     private fun lockClock() {
         editingSetup()
-        val preview = LockClockPreview(this)
+        val preview = LockClockPreview(this, CLOCK_PREVIEW_DP)
         lateinit var position: View
         lateinit var size: View
         // Position places whatever part shows; Size only sizes the time. Each keeps its value while greyed out.
@@ -1694,7 +1699,17 @@ class SetupActivity : Activity() {
             available(size, Prefs.lockShowTime)
         }
         group(R.string.lock_clock) {
-            toggle(R.string.lock_show_time, R.string.lock_show_time_desc, { Prefs.lockShowTime }) {
+            val aside = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            target.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(16), 0, dp(16))
+                addView(preview, Ui.lp(-2))
+                addView(aside, LinearLayout.LayoutParams(0, -2, 1f))
+            }, Ui.lp())
+            val card = target
+            target = aside
+            toggle(R.string.lock_show_time, null, { Prefs.lockShowTime }) {
                 Prefs.lockShowTime = it
                 preview.refresh()
                 grey()
@@ -1704,11 +1719,9 @@ class SetupActivity : Activity() {
                 preview.refresh()
                 grey()
             }
-            item(null, content = FrameLayout(this).apply {
-                addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
-            })
             // A setup with its own picture shows that; the phone's wallpaper is for the rest (ADR 0064).
             if (!Prefs.lockPicture) previewWallpaper()
+            target = card
             position = slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
                 label = { lockClockPositionLabel(it * LockClock.POSITION_STEP) }) {
                 Prefs.lockClockPosition = it * LockClock.POSITION_STEP
@@ -1723,7 +1736,7 @@ class SetupActivity : Activity() {
         group(R.string.lock_clock_look) {
             val styles = LockClock.Style.entries
             tiles(R.string.lock_clock_style, styles.map { st -> getString(clockStyleName(st)) to { clockStyleSample(st) } },
-                columns = 3, selected = styles.indexOf(Prefs.lockClockStyle)) {
+                columns = 5, selected = styles.indexOf(Prefs.lockClockStyle)) {
                 Prefs.lockClockStyle = styles[it]
                 preview.refresh()
             }
@@ -1754,7 +1767,7 @@ class SetupActivity : Activity() {
     }
 
     /** A style's tile shows a time in it. */
-    private fun clockStyleSample(st: LockClock.Style): View = text("9:41", 28f).apply {
+    private fun clockStyleSample(st: LockClock.Style): View = text("9:41", 19f).apply {
         gravity = Gravity.CENTER
         includeFontPadding = false
         val family = st.family?.let { android.graphics.Typeface.create(it, android.graphics.Typeface.NORMAL) } ?: android.graphics.Typeface.DEFAULT
@@ -1769,14 +1782,8 @@ class SetupActivity : Activity() {
         val picked = PreviewWallpaper.picked(this)
         val readable = PreviewWallpaper.readable(this)
         val canAllow = Files.allFilesBuild(this) && !readable
-        val desc = when {
-            picked -> R.string.lock_preview_wallpaper_picked
-            readable -> R.string.lock_preview_wallpaper_yours
-            canAllow -> R.string.lock_preview_wallpaper_desc
-            else -> R.string.lock_preview_wallpaper_desc_pick
-        }
         val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (resources.configuration.fontScale > 1.2f) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             if (picked) {
                 addView(button(getString(R.string.lock_preview_wallpaper_remove), filled = false) {
                     PreviewWallpaper.clear(this@SetupActivity) { reshow() }
@@ -1789,7 +1796,7 @@ class SetupActivity : Activity() {
                 addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPreviewWallpaper() }, Ui.lp(-2))
             }
         }
-        item(R.string.lock_preview_wallpaper, getString(desc), content = buttons)
+        item(R.string.lock_preview_wallpaper, null, content = buttons)
         // Back from allowing All files access, or taking it away: the wallpaper shows, or goes.
         refreshers += { if (current == Section.LOCK && readable != PreviewWallpaper.readable(this)) body.post { reshow() } }
     }
@@ -1979,9 +1986,9 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** The checklist, how Search opens and where it sends the web, and where its look is set. */
+    /** What's left to set up, how Search opens and where it sends the web, its widget and tile, and where its look is set. */
     private fun searchGeneral() {
-        searchChecklist()
+        if (SearchSetup.left(this) > 0) searchChecklist()
         group {
             toggle(R.string.search_pull_down, R.string.search_pull_down_desc, { Prefs.pullDownSearch }) {
                 Prefs.pullDownSearch = it
@@ -1992,12 +1999,18 @@ class SetupActivity : Activity() {
             tiles(R.string.search_engine, engines.map { getString(it) to null }, columns = 2, selected = Prefs.searchEngine,
                 note = getString(R.string.search_engine_desc)) { Prefs.searchEngine = it }
         }
+        group {
+            // Where a button can't add it, the row says how to by hand.
+            if (SearchSetup.canPinWidget(this)) searchStep(SearchSetup.Step.WIDGET, getString(R.string.search_setup_widget_desc), R.string.add, filled = false) {
+                SearchSetup.pinWidget(this)
+            } else item(R.string.search_setup_widget, getString(R.string.search_setup_widget_manual))
+            if (Build.VERSION.SDK_INT >= 33) searchStep(SearchSetup.Step.TILE, getString(R.string.search_setup_tile_desc), R.string.add, filled = false) {
+                SearchSetup.addTile(this) { refreshAll() }
+            } else item(R.string.search_setup_tile, getString(R.string.search_setup_tile_manual))
+        }
         // Search's look is the Panel's, set under Appearance (ADR 0041); this says where.
         group {
-            item(R.string.search_look, getString(R.string.search_look_desc), content = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(button(getString(R.string.search_look_open), filled = false) { select(Section.APPEARANCE) })
-            })
+            item(R.string.search_look, getString(R.string.search_look_desc), trailing = chevron()) { select(Section.APPEARANCE) }
         }
     }
 
@@ -2226,8 +2239,8 @@ class SetupActivity : Activity() {
     /** The panel header's clock and date, over a preview that follows each change. */
     private fun header() {
         val preview = PanelHeaderPreview(this)
+        body.addView(preview, gap(8))
         group(R.string.header_title) {
-            item(null, getString(R.string.header_desc), content = preview)
             // Hidden with the clock or the date they set up; the line-up only matters beside the clock.
             val clockOptions = ArrayList<View>()
             val dateOptions = ArrayList<View>()
@@ -2273,20 +2286,20 @@ class SetupActivity : Activity() {
                 Prefs.headerDateAlign = it
                 preview.refresh()
             }
-            dateOptions += toggle(R.string.header_weekday, null, { Prefs.headerWeekday }) {
-                Prefs.headerWeekday = it
+            val full = getString(R.string.header_name_full)
+            val short = getString(R.string.header_name_short)
+            dateOptions += segmented(R.string.header_weekday, listOf(getString(R.string.value_off), short, full),
+                if (!Prefs.headerWeekday) 0 else if (Prefs.headerShortWeekday) 1 else 2) {
+                Prefs.headerWeekday = it > 0
+                if (it > 0) Prefs.headerShortWeekday = it == 1
                 preview.refresh()
-            }.row()
+            }
+            dateOptions += segmented(R.string.header_month, listOf(short, full), if (Prefs.headerShortMonth) 0 else 1) {
+                Prefs.headerShortMonth = it == 0
+                preview.refresh()
+            }
             dateOptions += toggle(R.string.header_year, null, { Prefs.headerYear }) {
                 Prefs.headerYear = it
-                preview.refresh()
-            }.row()
-            dateOptions += toggle(R.string.header_short_weekday, null, { Prefs.headerShortWeekday }) {
-                Prefs.headerShortWeekday = it
-                preview.refresh()
-            }.row()
-            dateOptions += toggle(R.string.header_short_month, null, { Prefs.headerShortMonth }) {
-                Prefs.headerShortMonth = it
                 preview.refresh()
             }.row()
             toggle(R.string.header_settings, null, { Prefs.headerSettings }) {
@@ -2295,6 +2308,7 @@ class SetupActivity : Activity() {
             }
             refresh()
         }
+        footnote(getString(R.string.header_desc))
     }
 
     /**
@@ -2448,6 +2462,26 @@ class SetupActivity : Activity() {
         if (canSpeak) addView(micButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
         contentDescription = getString(R.string.settings_search_hint)
         setOnClickListener { openSearch() }
+    }
+
+    private fun pageBar() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), dp(4), dp(16), 0)
+        fun icon(res: Int, name: Int, act: () -> Unit) = ImageView(context).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(c.text)
+            scaleType = ImageView.ScaleType.CENTER
+            background = c.pressable(0, dp(24).toFloat())
+            contentDescription = getString(name)
+            setOnClickListener { act() }
+        }
+        addView(icon(R.drawable.ic_arrow_back, R.string.settings_sections) { goHome() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        pageTitle = text("", 24f, weight = 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        addView(pageTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+        addView(icon(R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        pageSwitch = FrameLayout(context)
+        addView(pageSwitch, Ui.lp(-2))
     }
 
     /** Search over the page: a field, and results that change as you type. */
@@ -2674,10 +2708,13 @@ class SetupActivity : Activity() {
             R.string.instant_blur -> onOff(Prefs.instantBlur)
             R.string.header_date_position -> getString(if (Prefs.headerDateBeside) R.string.header_date_beside else R.string.header_date_under)
             R.string.header_date_align -> dateAligns.getOrNull(Prefs.headerDateAlign)?.let(::getString)
-            R.string.header_weekday -> onOff(Prefs.headerWeekday)
+            R.string.header_weekday -> getString(when {
+                !Prefs.headerWeekday -> R.string.value_off
+                Prefs.headerShortWeekday -> R.string.header_name_short
+                else -> R.string.header_name_full
+            })
             R.string.header_year -> onOff(Prefs.headerYear)
-            R.string.header_short_weekday -> onOff(Prefs.headerShortWeekday)
-            R.string.header_short_month -> onOff(Prefs.headerShortMonth)
+            R.string.header_month -> getString(if (Prefs.headerShortMonth) R.string.header_name_short else R.string.header_name_full)
             R.string.time_format -> getString(timeFormats[Prefs.timeFormat.ordinal])
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
@@ -2842,7 +2879,11 @@ class SetupActivity : Activity() {
         }
         val title = e.title ?: return
         page.post {
-            val row = body.findViewWithTag<View>(title) ?: return@post
+            val row = body.findViewWithTag<View>(title) ?: run {
+                // A page's own switch sits in the bar on a narrow screen, always in view.
+                pageSwitch.findViewWithTag<View>(title)?.let(::flash)
+                return@post
+            }
             var y = 0
             var v: View = row
             while (v !== body) {
@@ -2901,12 +2942,11 @@ class SetupActivity : Activity() {
     private fun group(heading: Int? = null, block: () -> Unit): SettingGroup {
         // The open Tab's chip already names it.
         @Suppress("NAME_SHADOWING") val heading = heading?.takeIf { it != tab }
-        if (heading != null) body.addView(text(getString(heading), 14f, weight = 600).apply {
-            setTextColor(c.primary)
+        if (heading != null) body.addView(text(getString(heading), 13f, weight = 600, secondary = true).apply {
             setPadding(dp(16), 0, dp(16), 0)
-        }, gap(24))
+        }, gap(18))
         val g = SettingGroup(this, c)
-        body.addView(g, gap(if (heading != null) 10 else 16))
+        body.addView(g, gap(if (heading != null) 8 else 10))
         target = g
         block()
         target = body
@@ -2937,8 +2977,9 @@ class SetupActivity : Activity() {
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setPadding(dp(18), dp(11), dp(18), dp(11))
             minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL
             if (title != null) tag = title
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2970,6 +3011,24 @@ class SetupActivity : Activity() {
     private fun mainSwitch(title: Int, desc: Int, value: () -> Boolean, onChange: (Boolean) -> Unit) {
         val sw = M3Switch(this, c)
         sw.setChecked(value(), animate = false)
+        if (!wide) {
+            pageSwitch.addView(FrameLayout(this).apply {
+                minimumHeight = dp(48)
+                setPadding(dp(8), dp(8), 0, dp(8))
+                addView(sw)
+                contentDescription = getString(title)
+                tag = title
+                accessibilityDelegate = M3Switch.RowAccessibility(sw)
+                setOnClickListener {
+                    sw.setChecked(!sw.isChecked, animate = true)
+                    onChange(sw.isChecked)
+                    changed()
+                    renderList()
+                }
+            })
+            refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
+            return
+        }
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(getString(title), 18f, weight = 500).apply { setTextColor(c.onPrimaryContainer) })
@@ -3014,116 +3073,56 @@ class SetupActivity : Activity() {
 
     // --- Search's checklist ([SearchSetup]).
 
-    /** Search's card and steps: what it can do once allowed, its widget, and the tile as an extra. */
+    /**
+     * What Search can do once allowed: a line and a button each, in one column, so the user can go
+     * straight down it. It's there until each is on or put off; Finds has the same as switches.
+     */
     private fun searchChecklist() {
-        val counted = SearchSetup.counted
-        progressCard({ counted.size - SearchSetup.left(this) }, counted.size) {
-            SearchSetup.next(this)?.let { getString(R.string.search_setup_next, getString(stepTitle(it))) }
-                ?: getString(R.string.search_setup_done)
-        }
         group(R.string.search_setup) {
-            searchStep(SearchSetup.Step.CONTACTS, R.string.search_setup_contacts_desc, R.string.allow,
-                permissionRequest(android.Manifest.permission.READ_CONTACTS) { Prefs.searchContacts = it })
-            searchStep(SearchSetup.Step.CALLS, R.string.search_setup_calls_desc, R.string.allow,
-                permissionRequest(android.Manifest.permission.CALL_PHONE) { Prefs.searchCalls = it })
-            searchStep(SearchSetup.Step.CURRENCY, R.string.search_setup_currency_desc, R.string.turn_on, onAct = {
+            searchStep(SearchSetup.Step.CONTACTS, getString(R.string.search_setup_contacts_desc), R.string.allow,
+                onAct = permissionRequest(android.Manifest.permission.READ_CONTACTS) { Prefs.searchContacts = it })
+            searchStep(SearchSetup.Step.CALLS, getString(R.string.search_setup_calls_desc), R.string.allow,
+                onAct = permissionRequest(android.Manifest.permission.CALL_PHONE) { Prefs.searchCalls = it })
+            searchStep(SearchSetup.Step.CALENDAR, getString(R.string.search_setup_calendar_desc), R.string.allow,
+                onAct = permissionRequest(android.Manifest.permission.READ_CALENDAR) { Prefs.searchCalendar = it })
+            searchStep(SearchSetup.Step.FILES,
+                getString(if (app.chronotif.Files.allFilesBuild(this)) R.string.search_setup_files_desc else R.string.search_setup_files_media_desc),
+                R.string.allow, onAct = askFiles)
+            searchStep(SearchSetup.Step.CURRENCY, getString(R.string.search_setup_currency_desc), R.string.turn_on) {
                 Prefs.currencyRates = true
                 refreshAll()
-            })
+            }
             searchStep(SearchSetup.Step.DEFINITIONS, getString(R.string.search_setup_definitions_desc, size(app.chronotif.Dictionary.DOWNLOAD_BYTES)),
-                R.string.turn_on, onAct = {
-                    app.chronotif.Dictionary.turnOn(this)
-                    refreshAll()
-                })
-            searchStep(SearchSetup.Step.CALENDAR, R.string.search_setup_calendar_desc, R.string.allow,
-                permissionRequest(android.Manifest.permission.READ_CALENDAR) { Prefs.searchCalendar = it })
-            searchStep(SearchSetup.Step.FILES,
-                if (app.chronotif.Files.allFilesBuild(this)) R.string.search_setup_files_desc else R.string.search_setup_files_media_desc,
-                R.string.allow, askFiles)
-            searchStep(SearchSetup.Step.WIDGET, R.string.search_setup_widget_desc, R.string.add, ::addSearchWidget,
-                hint = { getString(R.string.search_setup_widget_manual).takeUnless { canPinWidget() } })
-            searchStep(SearchSetup.Step.TILE, R.string.search_setup_tile_desc, R.string.add, ::addSearchTile,
-                hint = { getString(R.string.search_setup_tile_manual).takeIf { Build.VERSION.SDK_INT < 33 } })
+                R.string.turn_on) {
+                app.chronotif.Dictionary.turnOn(this)
+                refreshAll()
+            }
+            item(null, getString(R.string.search_setup_later), trailing = button(getString(R.string.not_now), filled = false) {
+                SearchSetup.counted.filterNot { SearchSetup.done(this, it) }.forEach(SearchSetup::skip)
+                reshow()
+            })
         }
     }
 
-    private fun stepTitle(step: SearchSetup.Step) = SearchSetup.title(step)
-
-    /**
-     * One step of Search's checklist: a mark, its name and what it does, then [act] (Allow, Turn on
-     * or Add) and Not now. Done, it shows a check and no buttons; put off, it keeps [act] so the
-     * user can still do it here. The optional tile has no Not now and never counts. When the
-     * step's own button can't work, [hint] says how to do it by hand.
-     */
-    private fun searchStep(step: SearchSetup.Step, desc: Int, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) =
-        searchStep(step, getString(desc), act, onAct, hint)
-
-    private fun searchStep(step: SearchSetup.Step, desc: String, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) {
-        val title = stepTitle(step)
-        val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
-        val descView = text("", 13.5f, secondary = true)
-        val hintView = text("", 13f, secondary = true)
-        val action = button(getString(act), filled = true, onAct)
-        val notNow = button(getString(R.string.not_now), filled = false) {
-            SearchSetup.skip(step)
-            refreshAll()
+    /** One line: what [step] gives, [act] on the right, and a check in its place once it's on or added. */
+    private fun searchStep(step: SearchSetup.Step, desc: String, act: Int, filled: Boolean = true, onAct: () -> Unit) {
+        val action = button(getString(act), filled, onAct).apply { minimumWidth = dp(88) }
+        val mark = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            setImageResource(R.drawable.ic_check)
+            imageTintList = ColorStateList.valueOf(c.good)
+            contentDescription = getString(if (act == R.string.add) R.string.search_setup_added else R.string.search_setup_on)
         }
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(action, LinearLayout.LayoutParams(-2, -2))
-            if (step.counted) addView(notNow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(16), dp(14), dp(18), dp(14))
-            tag = title
-            addView(mark, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(1) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(getString(title), 16f, weight = 500))
-                addView(descView, gap(3))
-                addView(hintView, gap(6))
-                addView(buttons, gap(12))
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
-        }
-        target.addView(row, Ui.lp())
+        item(SearchSetup.title(step), desc, trailing = FrameLayout(this).apply {
+            addView(action, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(mark, FrameLayout.LayoutParams(dp(88), dp(40), Gravity.CENTER))
+        })
         refreshers += {
             val done = SearchSetup.done(this, step)
-            val skipped = !done && SearchSetup.skipped(step)
-            mark.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                when {
-                    done -> setColor(c.goodContainer)
-                    skipped -> setColor(c.highest)
-                    else -> setStroke(dp(2), c.outline)
-                }
-            }
-            mark.setImageResource(if (done) R.drawable.ic_check else 0)
-            mark.imageTintList = ColorStateList.valueOf(c.good)
-            val placed = step == SearchSetup.Step.WIDGET || step == SearchSetup.Step.TILE
-            descView.text = when {
-                done -> getString(if (placed) R.string.search_setup_added else R.string.search_setup_on)
-                skipped -> getString(if (placed) R.string.search_setup_skipped_widget else R.string.search_setup_skipped)
-                step.counted -> desc
-                else -> getString(R.string.search_setup_optional, desc)
-            }
-            descView.setTextColor(if (done) c.good else c.textSecondary)
-            val h = if (done) null else hint()
-            hintView.text = h
-            hintView.visibility = if (h == null) View.GONE else View.VISIBLE
-            // A button that can't work is left out; the hint says what to do instead.
-            action.visibility = if (h == null) View.VISIBLE else View.GONE
-            notNow.visibility = if (skipped || !step.counted) View.GONE else View.VISIBLE
-            buttons.visibility = if (done || (action.visibility == View.GONE && notNow.visibility == View.GONE)) View.GONE
-            else View.VISIBLE
+            action.visibility = if (done) View.INVISIBLE else View.VISIBLE
+            mark.visibility = if (done) View.VISIBLE else View.GONE
         }
     }
-
-    private fun canPinWidget() = SearchSetup.canPinWidget(this)
-
-    private fun addSearchWidget() = SearchSetup.pinWidget(this)
-
-    private fun addSearchTile() = SearchSetup.addTile(this) { refreshAll() }
 
     /** What to do with a permission answer, by request code: a switch or a checklist step waits on each. */
     private val pendingPermission = HashMap<Int, (Boolean) -> Unit>()
@@ -3363,23 +3362,41 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Two to four options side by side, one picked, each the same shape ([M3.segment]). */
+    /** How wide a row's content can be: the page less its margins and the row's own padding. */
+    private val rowRoom get() = resources.displayMetrics.widthPixels - (if (wide) listWidth else 0) - dp(32 + 36)
+
+    /** Two to four options in one track: on the name's own line where they fit, else under it. */
     private fun segmented(title: Int, labels: List<String>, selected: Int, note: String? = null, onPick: (Int) -> Unit): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = GradientDrawable().apply { setSize(dp(4), 0) }
-            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        }
         val views = labels.map { l ->
             text(l, 14f, weight = 500).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
-                minHeight = dp(40)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-            }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+                minHeight = dp(36)
+                setPadding(dp(13), dp(4), dp(13), dp(4))
+            }
         }
-        choose(views, selected, { v, on -> c.segment(v as TextView, on) }, onPick)
-        return item(title, note, content = row).also { labelStyle(it, title) }
+        choose(views, selected, { v, on ->
+            v.background = c.pressable(if (on) c.picked else 0, dp(18).toFloat())
+            (v as TextView).setTextColor(if (on) c.text else c.textSecondary)
+            v.isSelected = on
+        }, onPick)
+        val name = text(getString(title), 16f, weight = 500).paint.measureText(getString(title))
+        val each = views.maxOf { it.paint.measureText(it.text.toString()) } + dp(27)
+        val sum = views.sumOf { (it.paint.measureText(it.text.toString()) + dp(27)).toDouble() }.toFloat()
+        val even = name + dp(16) + each * views.size <= rowRoom
+        val inline = even || name + dp(16) + sum <= rowRoom
+        // Sharing the whole width, large text needs the room more than the sides do.
+        if (!inline) views.forEach { it.setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        val track = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = Ui.rounded(c.high, dp(20).toFloat())
+            views.forEach { addView(it, if (inline) LinearLayout.LayoutParams(if (even) each.roundToInt() else -2, -1) else LinearLayout.LayoutParams(0, -1, 1f)) }
+        }
+        return if (inline) item(title, null, trailing = track).also { row ->
+            if (note != null) row.addView(text(note, 13.5f, secondary = true), gap(2))
+            row.setPadding(dp(18), dp(8), dp(14), dp(if (note != null) 12 else 8))
+        } else item(title, note, content = track)
     }
 
     /** Options as tiles in [columns], each with an optional picture above its name, one picked. */
@@ -3396,22 +3413,21 @@ class SetupActivity : Activity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(12), dp(6), dp(12))
-                minimumHeight = dp(52)
-                picture?.let { addView(it(), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(6) }) }
-                addView(text(name, 13f, weight = 500).apply {
+                setPadding(dp(2), dp(if (picture != null) 6 else 10), dp(2), dp(if (picture != null) 8 else 10))
+                minimumHeight = dp(44)
+                picture?.let { addView(it(), LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(4) }) }
+                addView(text(name, if (columns >= 5) 12f else 13f, weight = 500).apply {
                     gravity = Gravity.CENTER
                     maxLines = 3
                 })
             }
         }
         choose(views, selected, { v, on ->
-            v.background = c.pressable(if (on) c.primaryContainer else c.high, dp(if (on) 22 else 14).toFloat())
-            ((v as LinearLayout).getChildAt(v.childCount - 1) as TextView).setTextColor(if (on) c.onPrimaryContainer else c.text)
+            v.background = c.pressable(if (on) c.picked else if (options.any { it.second != null }) 0 else c.high, dp(16).toFloat())
+            ((v as LinearLayout).getChildAt(v.childCount - 1) as TextView).setTextColor(if (on) c.text else c.textSecondary)
             v.isSelected = on
         }, onPick)
-        val across = if (options.any { it.second != null }) columns
-            else tileColumns(views.map { it.getChildAt(0) as TextView }, columns)
+        val across = tileColumns(views.map { it.getChildAt(it.childCount - 1) as TextView }, columns)
         views.chunked(across).forEachIndexed { r, chunk ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (col in 0 until across) {
@@ -3420,7 +3436,7 @@ class SetupActivity : Activity() {
             }
             grid.addView(row, gap(if (r == 0) 0 else 6))
         }
-        return item(title, note, content = grid).also { labelStyle(it, title) }
+        return item(title, note, content = grid)
     }
 
     /**
@@ -3428,10 +3444,10 @@ class SetupActivity : Activity() {
      * tile would break "Tomorrow" or a Custom length in the middle.
      */
     private fun tileColumns(names: List<TextView>, columns: Int): Int {
-        val room = resources.displayMetrics.widthPixels - (if (wide) listWidth else 0) - dp(32 + 36)
+        val room = rowRoom
         // Not split at the unbroken spaces inside a Custom length.
         val widest = names.maxOf { t -> t.text.split(' ', '\n').maxOf { t.paint.measureText(it) } }
-        return (columns downTo 2).firstOrNull { (room - dp(6) * (it - 1)) / it - dp(12) >= widest } ?: 1
+        return (columns downTo 2).firstOrNull { (room - dp(6) * (it - 1)) / it - dp(4) >= widest } ?: 1
     }
 
     /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */
@@ -3466,10 +3482,14 @@ class SetupActivity : Activity() {
             chunk.forEach { row.addView(it, LinearLayout.LayoutParams(size, size).apply { marginEnd = gapPx }) }
             grid.addView(row, gap(if (r == 0) 0 else 4))
         }
-        return item(title, null, content = grid).also { labelStyle(it, title) }
+        val inline = count <= 5
+        if (inline) grid.layoutParams = Ui.lp(-2)
+        return item(title, null, trailing = grid.takeIf { inline }, content = grid.takeIf { !inline }).also {
+            it.setPadding(dp(18), dp(if (inline) 8 else 12), dp(12), dp(8))
+        }
     }
 
-    /** A thick Material 3 slider; [label] replaces the title with one that shows the value. */
+    /** A slider on one line: its name, the bar, then the value when [label] gives one as "Name: value". */
     private fun slider(
         title: Int, max: Int, progress: Int, label: ((Int) -> String)? = null, onDone: (() -> Unit)? = null,
         note: String? = null, onChange: (Int) -> Unit,
@@ -3477,7 +3497,7 @@ class SetupActivity : Activity() {
         val bar = SeekBar(this).apply {
             this.max = max
             this.progress = progress
-            val r = dp(8).toFloat()
+            val r = dp(5).toFloat()
             progressDrawable = LayerDrawable(arrayOf(
                 Ui.rounded(if (c.dark) c.highest else c.primaryContainer, r),
                 ClipDrawable(Ui.rounded(c.primary, r), Gravity.START, ClipDrawable.HORIZONTAL),
@@ -3489,21 +3509,41 @@ class SetupActivity : Activity() {
             thumb = InsetDrawable(GradientDrawable().apply {
                 setColor(c.primary)
                 cornerRadius = dp(2).toFloat()
-                setSize(dp(4), dp(40))
+                setSize(dp(4), dp(26))
             }, dp(6), 0, dp(6), 0)
             splitTrack = true
-            minHeight = dp(16)
-            maxHeight = dp(16)
+            minHeight = dp(10)
+            maxHeight = dp(10)
             setPadding(dp(8), 0, dp(8), 0)
             background = null
         }
-        val row = item(title, note, content = bar).also { labelStyle(it, title) }
-        val titleView = (row.getChildAt(0) as LinearLayout).getChildAt(0).let { (it as LinearLayout).getChildAt(0) as TextView }
-        if (label != null) titleView.text = label(progress)
+        // The label reads "Name: value"; the value goes to the end of the line.
+        fun value(p: Int) = label?.invoke(p)?.substringAfter(": ", "").orEmpty()
+        val name = label?.invoke(progress)?.substringBefore(":") ?: getString(title)
+        val valueView = text(value(progress), 14f, secondary = true).apply { gravity = Gravity.END; maxLines = 1 }
+        // Large text needs the whole width for the name and the value, so the bar goes under them.
+        val stacked = resources.configuration.fontScale > 1.5f
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(if (note != null) 12 else 8))
+            minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL
+            tag = title
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(text(name, 16f, weight = 500), if (stacked) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(dp(118), -2))
+                if (!stacked) addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
+                if (label != null) addView(valueView.apply { minWidth = dp(58) }, Ui.lp(-2))
+            }, Ui.lp())
+            if (stacked) addView(bar, Ui.lp(h = dp(40)))
+            if (note != null) addView(text(note, 13.5f, secondary = true), gap(2))
+        }
+        target.addView(row, Ui.lp())
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                if (label != null) titleView.text = label(p)
+                valueView.text = value(p)
                 onChange(p)
                 changed()
             }
@@ -3513,16 +3553,6 @@ class SetupActivity : Activity() {
             }
         })
         return row
-    }
-
-    /** A control's title reads as a small label over it, so the control is what stands out. */
-    private fun labelStyle(row: View, title: Int) {
-        val texts = ((row as LinearLayout).getChildAt(0) as LinearLayout).getChildAt(0) as LinearLayout
-        (texts.getChildAt(0) as TextView).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(c.textSecondary)
-        }
-        row.tag = title
     }
 
     /** One colour dot; picked, it's ringed in the accent colour. */

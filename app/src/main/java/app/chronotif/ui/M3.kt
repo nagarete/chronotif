@@ -54,6 +54,8 @@ class M3(context: Context) {
     val error = if (dark) 0xFFFFB4AB.toInt() else 0xFFBA1A1A.toInt()
     val errorContainer = if (dark) 0xFF93000A.toInt() else 0xFFFFDAD6.toInt()
     val onErrorContainer = if (dark) 0xFFFFDAD6.toInt() else 0xFF410002.toInt()
+    /** A picked option: a little of the accent, so switches, sliders and buttons are what stand out (ADR 0097). */
+    val picked get() = blend(item, primary, if (dark) 0.28f else 0.30f)
     val good = if (dark) 0xFF8FD8A6.toInt() else 0xFF1F7A45.toInt()
     val goodContainer = if (dark) 0xFF1E5233.toInt() else 0xFFC4EECF.toInt()
     val ripple: Int
@@ -134,8 +136,8 @@ class M3(context: Context) {
      * picking one never reshapes its neighbours; the picked one is told apart by colour alone.
      */
     fun segment(v: TextView, on: Boolean) {
-        v.background = pressable(if (on) primary else highest, v.dp(12).toFloat())
-        v.setTextColor(if (on) onPrimary else text)
+        v.background = pressable(if (on) picked else high, v.dp(12).toFloat())
+        v.setTextColor(if (on) text else textSecondary)
         v.isSelected = on
     }
 
