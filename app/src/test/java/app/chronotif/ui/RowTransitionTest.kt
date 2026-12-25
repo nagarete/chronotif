@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.view.animation.AnimationUtils
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import app.chronotif.GoodTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -168,6 +169,14 @@ class RowTransitionTest {
             2 to { repeat(ROWS - 12) { remove(4) } })
         assertSameMotion("another change halfway", 0 to { size(1, 400) }, 5 to { add(0) }, 9 to { remove(3) }, 12 to { size(0, 250) })
         assertSameMotion("a scroll halfway", 0 to { size(1, 400) }, 4 to { scroll.scrollBy(0, 300) })
+    }
+
+    @GoodTest("A far-off change left Android thinking the list was still, so a card opened just after it snapped open.")
+    @Test
+    fun aChangeRightAfterOneFarFromTheScreenMovesAsWithAndroidsOwnTransition() {
+        assertSameMotion("a card expands after far rows trade places", 0 to { move(60, 70) }, 4 to { size(2, 350) })
+        assertSameMotion("a card expands after far rows resize", 0 to { size(60, 200); size(61, 50); size(62, 50) },
+            4 to { size(2, 350) })
     }
 
     @Test

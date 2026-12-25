@@ -10,8 +10,9 @@ import android.widget.ScrollView
 
 /**
  * [LayoutTransition] for a long list inside a [ScrollView]: rows on or near the screen move as
- * they would with the plain one, and rows further away go straight to their new place. The plain
- * one moves every row on every frame, which with a hundred cards costs more than the change itself.
+ * they would with the plain one, and rows further away, but for the first that moves, go straight
+ * to their new place. The plain one moves every row on every frame, which with a hundred cards
+ * costs more than the change itself.
  */
 internal class RowTransition : LayoutTransition() {
     init {
@@ -24,7 +25,7 @@ internal class RowTransition : LayoutTransition() {
      * Moves one row from where it was to where the layout put it. [LayoutTransition] clones it for
      * each row, reads the row before and after the layout, and drops it when its values are equal.
      */
-    private class RowMove : ValueAnimator() {
+    private inner class RowMove : ValueAnimator() {
         private var row: View? = null
         private var left = 0
         private var top = 0
@@ -60,7 +61,9 @@ internal class RowTransition : LayoutTransition() {
             toRight = v.right
             toBottom = v.bottom
             val moves = left != toLeft || top != toTop || right != toRight || bottom != toBottom
-            setIntValues(0, if (moves && passesNearScreen(v)) 1 else 0)
+            // The first row to move always does, near or not: while one does, Android holds back the
+            // next layout, and a change close behind this one moves as it would with the plain one.
+            setIntValues(0, if (moves && (!isChangingLayout || passesNearScreen(v))) 1 else 0)
         }
 
         /** LayoutTransition seeks only an ObjectAnimator to its start, which also skips the start delay. */
