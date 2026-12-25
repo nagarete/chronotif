@@ -208,7 +208,7 @@ cmd_install() {
   need_serial
   if [[ ${1:-} != --no-build ]]; then
     [[ -n ${JAVA_HOME:-} && -x $JAVA_HOME/bin/java ]] \
-      || die "set JAVA_HOME to a JDK (earlier runs used /tmp/chronotif-jdk), or pass --no-build"
+      || die "set JAVA_HOME to a JDK 21, or pass --no-build"
     (cd "$REPO" && ANDROID_HOME=$SDK ./gradlew -q assembleDebug)
   fi
   # -d: a shared instance may hold the previous thread's newer build.
