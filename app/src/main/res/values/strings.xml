@@ -968,7 +968,7 @@
     <string name="update_error">Update check failed: %s</string>
     <string name="update_rate_limited">GitHub is limiting requests from this network. Try again later.</string>
     <string name="update_done_title">Chronotif updated to %s</string>
-    <string name="update_done_body">See what\'s new on GitHub Releases.</string>
+    <string name="update_done_body">Tap to see what\'s new.</string>
     <string name="update_failed_title">Couldn\'t install Chronotif %s</string>
     <string name="update_failed_signature">The update is signed with a different key than this install. Uninstall and install it manually from GitHub Releases.</string>
     <string name="version">Version %s</string>
