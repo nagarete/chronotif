@@ -141,8 +141,10 @@ class ActionEditorActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // A change of configuration hands the draft over as it is, with nothing to seal.
-        if (!isChangingConfigurations) outState.putString(DRAFT, if (ready) CustomActions.seal(draft) else keptSealed)
+        // A change of configuration hands the draft over as it is, and an unchanged one is read from
+        // the library again, so the keystore works here only for a draft that would be lost. Android
+        // wants the state before this returns, and the screen is already out of sight.
+        if (!isChangingConfigurations) outState.putString(DRAFT, if (!ready) keptSealed else if (changed()) CustomActions.seal(draft) else null)
     }
 
     private fun build() {
@@ -349,13 +351,13 @@ class ActionEditorActivity : Activity() {
     }
 
     /** Whether the draft can be saved and run; says what's missing when it can't. */
-    private fun ready(): Boolean {
+    private fun canRun(): Boolean {
         if (!draft.complete) say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
         return draft.complete
     }
 
     private fun save() {
-        if (!ready()) return
+        if (!canRun()) return
         val list = if (isNew) all + draft else all.map { if (it.id == draft.id) draft else it }
         store(list)
     }
@@ -382,7 +384,7 @@ class ActionEditorActivity : Activity() {
     }
 
     private fun tryIt() {
-        if (!ready()) return
+        if (!canRun()) return
         result.visibility = View.VISIBLE
         result.setTextColor(c.textSecondary)
         result.text = getString(R.string.action_running, draft.name)
