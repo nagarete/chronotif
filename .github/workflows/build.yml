@@ -39,6 +39,14 @@ concurrency:
   # finish: they save the Gradle cache and publish releases.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Every build here starts a fresh JVM and stops it minutes later, so C1 alone mostly finishes
+  # sooner than waiting for C2 to warm up. Without tiered compilation the JVM picks a 48 MB code
+  # cache, which fills up and breaks the build, so it gets a full-size one. Gradle's JVM runs lint
+  # and R8; the Kotlin daemon runs the compiler. The tests' own JVM keeps its defaults.
+  GRADLE_JVM: "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m"
+  KOTLIN_JVM: "-Pkotlin.daemon.jvmargs=-Xmx2g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m"
+
 jobs:
   # A pull request's checks, each on its own runner, so the slowest one sets the wait instead of
   # their sum. They only read main's Gradle cache. Everything else builds in one job below, since
@@ -91,7 +99,13 @@ jobs:
           restore-keys: robolectric-${{ runner.os }}-
 
       - name: Run
-        run: ./gradlew --no-daemon ${{ matrix.tasks }}
+        env:
+          CHECK: ${{ matrix.name }}
+        run: |
+          jvm=("$KOTLIN_JVM")
+          # Lint analyses for over a minute on one thread, long enough for C2 to pay off.
+          if [[ "$CHECK" != lint ]]; then jvm+=("$GRADLE_JVM"); fi
+          ./gradlew --no-daemon "${jvm[@]}" ${{ matrix.tasks }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
       - name: Name the test APK
@@ -207,24 +221,17 @@ jobs:
           CHRONOTIF_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           CHRONOTIF_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           NIGHTLY: ${{ steps.release.outputs.nightly }}
-          PUBLISH: ${{ steps.release.outputs.publish }}
         run: |
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
-          # A publish takes nearly everything from main's cache (ADR 0034), leaving R8 in a fresh
-          # JVM; C1 alone finishes it sooner than waiting for C2 to warm up. Without tiered
-          # compilation the JVM picks a 48 MB code cache, which fills up and breaks the build, so
-          # it gets a full-size one. Don't add --stacktrace: lint takes it as an input, and
-          # its results would then miss the cache.
-          if [[ "$PUBLISH" == true ]]; then
-            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m")
-          fi
+          # Don't add --stacktrace: lint takes it as an input, and its results would then miss the
+          # cache (ADR 0034).
           # lintDebug runs every check on the same sources, so the release build's lintVital is skipped.
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
+          ./gradlew --no-daemon "$GRADLE_JVM" "$KOTLIN_JVM" testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
 
       - name: Check nightly build
         if: steps.release.outputs.nightly == '' && steps.release.outputs.publish != 'true'
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
+        run: ./gradlew --no-daemon "$GRADLE_JVM" "$KOTLIN_JVM" testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
 
       - name: Save Gradle cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
