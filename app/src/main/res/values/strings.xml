@@ -47,6 +47,9 @@
     <string name="section_earlier">Earlier</string>
     <string name="section_running">Running</string>
     <string name="clear">Clear</string>
+    <string name="undo">Undo</string>
+    <string name="cleared_one">Cleared</string>
+    <string name="cleared_many">%d cleared</string>
     <string name="show_less">Show less</string>
     <string name="snooze">Snooze</string>
     <string name="snooze_15_minutes">15 minutes</string>

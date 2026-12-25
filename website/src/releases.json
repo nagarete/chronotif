@@ -19,6 +19,7 @@
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
       "With Find files on, Search keeps showing results while you type fast on a slower phone.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
+      "Clearing a notification now leaves an Undo button in its place for 5 seconds.",
       "Fixed a card coming back after you clear it, in apps like Mattermost.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
       "Fixed the Panel briefly saying notification access is off after a restart.",

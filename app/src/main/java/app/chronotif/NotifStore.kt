@@ -105,25 +105,42 @@ object NotifStore {
 
     /**
      * A notification as it was swiped away: its newest incoming message, or what it said when it has
-     * none, hidden until [until] (uptime).
+     * none, hidden until [until] (uptime). [cleared] are its messages when it was cleared.
      */
-    private class Swiped(val message: MessageStamp?, val signature: Int, val until: Long)
+    private class Swiped(val message: MessageStamp?, val signature: Int, val until: Long, val cleared: Set<String>)
 
     /**
      * [e]'s card was swiped or cleared away: it's hidden everywhere, the counts included, while
      * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
      * there after [waitMs], it shows again. Reposts that only refresh it, such as a player's progress,
      * stay hidden; one that brings something new ([news]), such as a new message, shows at once.
+     * With [cleared], only the new messages then show, not the ones that were cleared.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long) {
+    fun hideUntilGone(e: Entry, waitMs: Long, cleared: Boolean = false) {
         val now = entries[e.key] ?: return
         swiped.remove(e.key)?.let(main::removeCallbacksAndMessages)
-        val s = Swiped(Content.incomingMessage(e.n), Content.signature(e.n), SystemClock.uptimeMillis() + waitMs)
+        val s = Swiped(Content.incomingMessage(e.n), Content.signature(e.n), SystemClock.uptimeMillis() + waitMs,
+            if (cleared) Content.incomingIds(e.n).toSet() else emptySet())
         // Posted again during the swipe: the user never saw what's there now.
-        if (now !== e && news(now.n, s)) return
+        if (now !== e && news(now.n, s)) {
+            hideCleared(e.key, s)
+            return
+        }
         swiped[e.key] = s
         // The lists and counts look again once it's due, whatever is open by then.
         main.postAtTime({ if (swiped.remove(e.key) != null) changed() }, s, s.until)
+        changed()
+    }
+
+    /** [key] got a new message after it was cleared: the ones cleared stay away. */
+    private fun hideCleared(key: String, s: Swiped) {
+        if (s.cleared.isNotEmpty()) hidden.getOrPut(key) { HashSet() } += s.cleared
+    }
+
+    /** Undoes [hideUntilGone] for [key]'s card, and [hideMessage] for [messages] of it. */
+    fun showAgain(key: String, messages: Set<String>) {
+        swiped.remove(key)?.let(main::removeCallbacksAndMessages)
+        hidden[key]?.let { if (it.removeAll(messages) && it.isEmpty()) hidden.remove(key) }
         changed()
     }
 
@@ -322,7 +339,12 @@ object NotifStore {
                 confirming -= sbn.key
             }
         }
-        swiped[sbn.key]?.let { if (news(n, it)) swiped.remove(sbn.key)?.let(main::removeCallbacksAndMessages) }
+        swiped[sbn.key]?.let {
+            if (!news(n, it)) return@let
+            swiped.remove(sbn.key)
+            main.removeCallbacksAndMessages(it)
+            hideCleared(sbn.key, it)
+        }
         val live = Content.kind(sbn) != Kind.NOTIFICATION
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.

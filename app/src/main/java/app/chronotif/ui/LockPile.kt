@@ -169,7 +169,7 @@ class LockPile(
 
     /** The resting card [ev] lands on while the Pile isn't open. */
     fun cardAt(ev: MotionEvent): NotifList.PileCard? =
-        if (progress >= 1f) null else pieces.take(whole).firstOrNull { c -> c.rows.any { on(it, ev) } }
+        if (progress >= 1f) null else pieces.take(whole).firstOrNull { c -> c.rows.any { it !== list.undoRow && on(it, ev) } }
 
     /** Whether [ev] lands on [card]'s Copy code button. */
     fun hitsCopyCode(card: NotifList.PileCard, ev: MotionEvent): Boolean = card.rows.any { row ->
@@ -398,7 +398,7 @@ class LockPile(
     private fun countLabel(): String? {
         val folded = pieces.size - whole
         // Earlier is only counted when nothing in Priority or New rests above it.
-        val e = if (pieces.isEmpty()) list.earlierPieces else 0
+        val e = if (pieces.all { it.keys.isEmpty() }) list.earlierPieces else 0
         if (folded != labelFolded || e != labelEarlier) {
             labelFolded = folded
             labelEarlier = e

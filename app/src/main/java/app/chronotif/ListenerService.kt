@@ -85,6 +85,7 @@ class ListenerService : NotificationListenerService() {
             null
         }
         NotifStore.connect(active, currentRanking)
+        UndoClear.resume(active)
         // The first panel after an update or restart would otherwise read every app's icon and name.
         Apps.warm(this, NotifStore.visible())
         if (!receiverRegistered) {
@@ -103,12 +104,14 @@ class ListenerService : NotificationListenerService() {
 
     /** Reloads every active notification, e.g. after demo mode stops dropping them. */
     fun resync() {
+        UndoClear.finish()
         val active = try {
             activeNotifications
         } catch (_: SecurityException) {
             null
         }
         NotifStore.connect(active, currentRanking)
+        UndoClear.resume(active)
         Apps.warm(this, NotifStore.visible())
     }
 
@@ -127,6 +130,7 @@ class ListenerService : NotificationListenerService() {
 
     /** Lets go of everything at once, then asks Android to unbind; its callbacks come later. */
     private fun disconnect() {
+        UndoClear.finish()
         teardown()
         NotifStore.disconnect()
         runCatching {
@@ -139,6 +143,7 @@ class ListenerService : NotificationListenerService() {
     }
 
     private fun teardown() {
+        UndoClear.disconnected()
         Prefs.flushNotified()
         if (instance === this) instance = null
         if (receiverRegistered) {
