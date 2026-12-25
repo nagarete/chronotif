@@ -63,6 +63,20 @@ class PersonalMatchTest {
         assertEquals(listOf("Gym@1500"), events("gym", weekly))
     }
 
+    @Test fun anAllDayEventLastsUntilLocalMidnight() {
+        val day = 86_400_000L
+        fun utc(date: String) = java.time.Instant.parse("${date}T00:00:00Z").toEpochMilli()
+        fun first(now: String, zone: String): Long {
+            val z = java.time.ZoneId.of(zone)
+            return PersonalMatch.rankEvents(listOf(utc("2026-12-25"), utc("2027-12-25")), "christmas",
+                java.time.LocalDateTime.parse(now).atZone(z).toInstant().toEpochMilli(), { 7L }, { AppMatch.Key("Christmas") },
+                { PersonalMatch.eventTime(it, true, z) }, { PersonalMatch.eventTime(it + day, true, z) }).first()
+        }
+        assertEquals(utc("2026-12-25"), first("2026-12-25T20:00", "America/New_York"))
+        assertEquals(utc("2027-12-25"), first("2026-12-26T06:00", "Asia/Jakarta"))
+        assertEquals("A timed event keeps its time", 5L, PersonalMatch.eventTime(5L, false, java.time.ZoneId.of("Asia/Jakarta")))
+    }
+
     @Test fun theSameEventInTwoCalendarsShowsOnce() {
         val holidays = listOf(E(1, "International Labor Day", 5000), E(2, "International Labor Day", 5000))
         assertEquals(listOf("International Labor Day@5000"), events("lab", holidays))

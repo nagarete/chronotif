@@ -2,6 +2,10 @@
 
 package app.chronotif.core
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
 /**
  * Search's rules for contacts and calendar events (ADR 0008). Both match a name or title from its
  * start or a later word's start: "bu" finds "Budi Santoso" and "Lunch with Budi", but not "Ibu".
@@ -47,6 +51,11 @@ object PersonalMatch {
             .sortedBy { key(it).folded }
         return byName + byNumber
     }
+
+    /** Android keeps an [allDay] event's times at midnight UTC; this is the same day's midnight in [zone]. */
+    fun eventTime(time: Long, allDay: Boolean, zone: ZoneId): Long =
+        if (!allDay) time
+        else Instant.ofEpochMilli(time).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
 
     /**
      * Events whose title matches, soonest first: those not over yet by start time, then past ones,
