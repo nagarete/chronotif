@@ -22,13 +22,14 @@
       "Appearance has a Corner radius slider for how round cards are.",
       "Cards with a one-time code have a button that copies it. From Android 15, codes must first be allowed over adb.",
       "Your replies now show under the message you answered, in chats like WhatsApp.",
+      "Photo thumbnails in Search show up sooner after you type fast.",
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
       "The lock screen now fills the room under the clock with your new notifications.",
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner.",
       "Settings pages are shorter and calmer, with every setting still there.",
       "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
       "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it.",
-      "Photo thumbnails in Search show up sooner after you type fast."
+      "The Panel now opens more smoothly."
     ]
   },
   "stable": [
