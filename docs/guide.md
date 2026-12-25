@@ -82,6 +82,8 @@ permission only when you tap a call button.
 5. **Feedback**, only when you write a message under *Settings → Send feedback* (or at
    [chronotif.com/feedback](https://chronotif.com/feedback)) and tap Send. It's emailed privately
    to the developer and never posted. A way to reach you is optional and only used to reply.
+6. **Custom actions**, only when you run one: a web request goes to the address you set, with what
+   you typed or shared to it; *Public IP* asks Cloudflare, and *Online?* asks Google.
 
 ### The accessibility service
 
