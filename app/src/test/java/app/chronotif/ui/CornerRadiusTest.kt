@@ -174,4 +174,13 @@ class CornerRadiusTest {
             }
         }
     }
+
+    @Test
+    fun pillsKeepTheirShareOfTheCornerAndTodaysShapeAtTheDefault() {
+        eachCorner { c ->
+            assertEquals("Pill at $c dp", expected(15, c), flat(Palette(context).pressablePill()).cornerRadius, 0f)
+        }
+        Prefs.cardCorner = 22
+        assertEquals(context.dp(15).toFloat(), flat(Palette(context).pressablePill()).cornerRadius, 0f)
+    }
 }
