@@ -129,8 +129,6 @@ class SetupActivity : Activity() {
     private var home = false
     /** [current]'s page has been built; a narrow screen opening on the list builds none until one is picked. */
     private var built = false
-    /** The bar's leading button: Back to the section list on a narrow screen's page, else the search icon. */
-    private lateinit var lead: ImageView
     private lateinit var searchPill: View
     /** A narrow screen's page: Back, the page's name, search, and the page's own switch when it has one. */
     private lateinit var pageBar: View
@@ -469,11 +467,6 @@ class SetupActivity : Activity() {
      */
     private fun applyHome(animate: Boolean = true) {
         updateBack()
-        lead.setImageResource(if (wide || home) R.drawable.ic_search else R.drawable.ic_arrow_back)
-        lead.imageTintList = ColorStateList.valueOf(if (wide || home) c.textSecondary else c.text)
-        lead.contentDescription = if (wide || home) null else getString(R.string.settings_sections)
-        lead.isClickable = !wide && !home
-        lead.background = if (lead.isClickable) c.pressable(0, dp(24).toFloat()) else null
         searchPill.visibility = if (wide || home) View.VISIBLE else View.GONE
         pageBar.visibility = if (wide || home) View.GONE else View.VISIBLE
         if (wide) return
@@ -2432,20 +2425,17 @@ class SetupActivity : Activity() {
         setOnClickListener { listen() }
     }
 
-    /** The bar over the list and every page: Back to the list on a narrow screen's page, then a field that opens search. */
+    /** The bar over the section list, and over every page on a wide screen: it opens search. */
     private fun searchBar() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), 0, dp(4), 0)
         background = c.pressable(c.high, dp(28).toFloat())
-        lead = ImageView(context).apply {
+        addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(c.textSecondary)
             scaleType = ImageView.ScaleType.CENTER
-            setOnClickListener { goHome() }
-            isClickable = false
-        }
-        addView(lead, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(text(getString(R.string.settings_search_hint), 16f, secondary = true).apply {
             setPadding(dp(4), 0, 0, 0)
             maxLines = 1
