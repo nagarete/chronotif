@@ -266,6 +266,7 @@ internal class ShortcutPicker(
                 search.setText("")
                 search.clearFocus()
                 hideKeyboard()
+                visibility = View.GONE
                 actions.visibility = View.VISIBLE
             }
         }
