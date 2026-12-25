@@ -412,6 +412,7 @@ class ActionEditorActivity : Activity() {
     }
 
     // Up to Android 15, Back arrives as a key: 13 to 15 use the callback above only for apps that opt in.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) leave()

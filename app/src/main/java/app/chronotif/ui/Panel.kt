@@ -255,7 +255,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             if (Build.VERSION.SDK_INT >= 33) root.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
         }
 
-        // For Android 12 and older, and a hardware Back key; the callback above takes the rest.
+        // Up to Android 15 Back arrives here as a key, and so does a hardware Back key.
         @SuppressLint("GestureBackNavigation")
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
