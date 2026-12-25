@@ -360,17 +360,25 @@ class CardPreview private constructor(
         }, Ui.lp(LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         fun until() = Snooze.at(java.time.LocalTime.of(picker.hour, picker.minute), System.currentTimeMillis(), zone)
-        addButton("") {
-            actions.snooze(until())
-            close()
-        }
-        val confirm = buttons.getChildAt(buttons.childCount - 1) as android.widget.TextView
+        lateinit var confirm: android.widget.TextView
+        /** The time the button says. */
+        var at = 0L
         fun label() {
-            val at = until()
+            at = until()
             val time = Clocks.timeFormat(context).format(java.util.Date(at))
             val today = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == java.time.LocalDate.now(zone)
             confirm.text = context.getString(if (today) R.string.snooze_until else R.string.snooze_until_tomorrow, time)
         }
+        addButton("") {
+            // The picked minute can pass while the picker is open: say tomorrow before doing it.
+            if (at <= System.currentTimeMillis()) {
+                label()
+            } else {
+                actions.snooze(at)
+                close()
+            }
+        }
+        confirm = buttons.getChildAt(buttons.childCount - 1) as android.widget.TextView
         label()
         picker.setOnTimeChangedListener { _, _, _ -> label() }
     }
