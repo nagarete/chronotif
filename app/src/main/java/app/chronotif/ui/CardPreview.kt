@@ -74,7 +74,8 @@ class CardPreview private constructor(
         /** Whether the reply types right here; on the lock screen an app may want it unlocked first. */
         fun canReplyHere(index: Int): Boolean
         fun replyElsewhere(index: Int)
-        fun sendReply(index: Int, text: CharSequence)
+        /** False when the reply couldn't be sent: the Preview then stays, with the text in its box. */
+        fun sendReply(index: Int, text: CharSequence): Boolean
         fun viewImages(anchor: View, items: List<Viewable>, start: Int)
         fun canClear(): Boolean
         /** Clears what the card shows, as swiping it would. */
@@ -110,6 +111,7 @@ class CardPreview private constructor(
     private val buttons = LinearLayout(context)
     private val reply = ReplyField(context, pal, pal.card or 0xFF000000.toInt(), heightDp = 44, textSp = 16f, padXDp = 16, padYDp = 11,
         iconPadDp = 11, lines = 5) { send() }
+    private val replyFailed = replyFailedLine(context)
     private var replyIndex = -1
     private var closing = false
     private val acts: List<Notification.Action> = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
@@ -175,6 +177,7 @@ class CardPreview private constructor(
             addView(card)
             addView(buttons, Ui.lp(LayoutParams.WRAP_CONTENT))
             addView(reply, Ui.lp().apply { topMargin = dp(10) })
+            addView(replyFailed, Ui.lp().apply { topMargin = dp(6) })
         }
         val scroll = ScrollView(context).apply {
             isFillViewport = true
@@ -401,8 +404,7 @@ class CardPreview private constructor(
     private fun send() {
         val text = reply.text
         if (text.isEmpty() || replyIndex < 0) return
-        actions.sendReply(replyIndex, text)
-        close()
+        if (actions.sendReply(replyIndex, text)) close() else replyFailed.visibility = VISIBLE
     }
 
     override fun close() {

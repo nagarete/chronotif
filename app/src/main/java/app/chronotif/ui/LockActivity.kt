@@ -397,7 +397,8 @@ class LockActivity : Activity(), NotifList.Host {
             if (practice) {
                 Prefs.settingsSection = "LOCK"
                 Prefs.setSettingsTab("LOCK", "lock_setups")
-                startActivity(Intent(this@LockActivity, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivity(Intent(this@LockActivity, SetupActivity::class.java).setAction(Tutorial.SETTINGS_ACTION)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 finish()
                 return
             }

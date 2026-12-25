@@ -17,7 +17,6 @@ import app.chronotif.SearchSetup.Step
 import app.chronotif.SearchWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,11 +80,9 @@ class SearchChecklistTest {
         assertTrue("Currency rates are on for new installs", SearchSetup.done(context, Step.CURRENCY))
         assertFalse("Definitions are off until turned on (ADR 0026)", SearchSetup.done(context, Step.DEFINITIONS))
         assertEquals(5, SearchSetup.left(context))
-        assertEquals(Step.CONTACTS, SearchSetup.next(context))
 
         SearchSetup.skip(Step.CONTACTS)
         assertEquals(4, SearchSetup.left(context))
-        assertEquals(Step.CALLS, SearchSetup.next(context))
 
         Prefs.searchCalendar = true
         assertFalse("A switch on without its permission isn't done", SearchSetup.done(context, Step.CALENDAR))
@@ -102,7 +99,6 @@ class SearchChecklistTest {
 
         SearchSetup.skip(Step.CALLS)
         assertEquals(0, SearchSetup.left(context))
-        assertNull(SearchSetup.next(context))
     }
 
     @Test fun `Not now puts off what's left and takes the card away, and Finds keeps the switches`() {

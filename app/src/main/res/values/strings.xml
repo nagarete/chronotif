@@ -97,6 +97,7 @@
     <string name="tap_to_unlock">Tap to unlock</string>
     <string name="reply_hint">Reply</string>
     <string name="send">Send</string>
+    <string name="reply_not_sent">Your reply wasn\'t sent.</string>
     <string name="expand">Expand</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
@@ -1137,8 +1138,12 @@
     <string name="action_no_network">Not connected to a network.</string>
     <string name="action_via_wifi">Wi-Fi</string>
     <string name="action_via_mobile">mobile data</string>
+    <string name="action_via_ethernet">Ethernet</string>
+    <string name="action_via_bluetooth">Bluetooth</string>
     <string name="action_online">Online over %1$s · %2$d ms</string>
     <string name="action_online_not">Connected to %1$s, but no internet</string>
+    <string name="action_online_plain">Online · %1$d ms</string>
+    <string name="action_online_not_plain">Connected, but no internet</string>
     <string name="action_request_failed">Couldn\'t reach the server.</string>
     <string name="action_needs_file">This action sends a file; share one to it.</string>
     <string name="action_file_unreadable">Couldn\'t read the shared file.</string>

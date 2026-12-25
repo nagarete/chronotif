@@ -37,7 +37,7 @@ class MediaPlayerViewTest {
         override fun onTap(e: Entry, c: Content) {}
         override fun onToggleExpand(e: Entry, id: String) {}
         override fun onAction(e: Entry, id: String, index: Int) {}
-        override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) {}
+        override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) = true
         override fun onDismiss(e: Entry) {}
         override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {}
         override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {}

@@ -258,6 +258,16 @@ class TutorialTest {
     }
 
     @Test
+    fun aStepsSettingsButtonIsNotTheIntentThatStartedSettings() {
+        // For the same intent, Android would only bring the task forward and open no page.
+        Tutorial.steps(Tutorial.Part.HANDLE).flatMap { it.extras }.first { it.label == R.string.tutorial_gestures }.act(context)
+        val page = shadowOf(context as Application).nextStartedActivity
+        val settings = android.content.Intent(context, app.chronotif.ui.SetupActivity::class.java)
+        assertEquals(settings.component, page.component)
+        assertFalse(page.filterEquals(settings))
+    }
+
+    @Test
     fun aPartContinuesWhereItWasLeft() {
         Tutorial.start(context, part)
         Tutorial.next(context)
@@ -268,6 +278,30 @@ class TutorialTest {
         assertEquals(2, Tutorial.start(context, part).step)
         Tutorial.pause()
         assertEquals("Start again begins at step one", 0, Tutorial.start(context, part, fromStart = true).step)
+    }
+
+    @Test
+    fun comingBackToAPartFinishedOnTheScreenShowsItsFinishedCard() {
+        val screen = Robolectric.buildActivity(app.chronotif.ui.TutorialActivity::class.java,
+            app.chronotif.ui.TutorialActivity.intent(context, part)).setup()
+        repeat(Tutorial.steps(part).size) { Tutorial.next(context) }
+        val done = context.getString(R.string.tutorial_finished_title)
+        fun assertStillFinished(how: String) {
+            assertTrue(how, done in texts(screen.get().window.decorView))
+            assertNull("$how: not left partway", Tutorial.placeOf(part))
+        }
+        screen.pause().stop()
+        assertNull(Tutorial.run)
+        screen.restart().start().resume()
+        assertStillFinished("After the screen was off")
+        screen.recreate()
+        assertStillFinished("After a rotation")
+        // Moved on, a rotation stays on the next part.
+        Tutorial.start(context, Tutorial.Part.HANDLE)
+        screen.recreate()
+        assertEquals(Tutorial.Part.HANDLE, Tutorial.run?.part)
+        assertEquals(0, Tutorial.placeOf(Tutorial.Part.HANDLE))
+        screen.pause().stop().destroy()
     }
 
     @Test
