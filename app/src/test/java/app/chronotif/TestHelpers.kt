@@ -76,6 +76,15 @@ internal fun allowSetup(context: Context) {
     ShadowSettings.setCanDrawOverlays(true)
 }
 
+/**
+ * Ends the Tutorial. It is one object for the app, and a screen a test destroys without stopping stays
+ * marked as shown, which keeps a run going into the next test.
+ */
+internal fun endTutorial() {
+    Tutorial.Surface.entries.forEach { Tutorial.shown(it, false) }
+    Tutorial.pause()
+}
+
 /** The overlay Panel's window, the newest one if several are up. */
 internal fun panelRoot(context: Context): ViewGroup =
     Shadow.extract<ShadowWindowManagerImpl>(context.getSystemService(WindowManager::class.java)).views

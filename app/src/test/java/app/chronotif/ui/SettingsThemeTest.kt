@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import app.chronotif.Prefs
 import app.chronotif.Tutorial
+import app.chronotif.endTutorial
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +29,7 @@ class SettingsThemeTest {
             assertTrue(M3(tutorial.get()).dark)
         } finally {
             tutorial.pause().stop().destroy()
+            endTutorial()
         }
     }
 }

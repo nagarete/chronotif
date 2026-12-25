@@ -34,12 +34,7 @@ class SearchActivityTest {
         Prefs.init(context)
     }
 
-    // A destroyed controller never stops its activity, so Search stays marked as shown in the
-    // Tutorial, which is one object for the app.
-    @org.junit.After fun forgetSearch() {
-        app.chronotif.Tutorial.Surface.entries.forEach { app.chronotif.Tutorial.shown(it, false) }
-        app.chronotif.Tutorial.pause()
-    }
+    @org.junit.After fun forgetSearch() = app.chronotif.endTutorial()
 
     /** Opens Search with [query] typed, runs [block], then closes it. */
     private inline fun <T> withSearch(query: String = "", block: (ActivityController<SearchActivity>, SearchOverlay) -> T): T {
