@@ -4,14 +4,19 @@ package app.chronotif.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Prefs
 import app.chronotif.R
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +45,7 @@ class ActionEditorTest {
         try {
             val activity = Robolectric.buildActivity(ActionEditorActivity::class.java).setup().get()
             val save = all(activity.window.decorView).filterIsInstance<TextView>()
-                .first { it.text == activity.getString(R.string.action_save) }
+                .first { it.text == activity.getString(R.string.save) }
             assertFalse("Save is off while the library is being read", save.isEnabled)
             held.countDown()
             repeat(200) {
@@ -72,7 +77,7 @@ class ActionEditorTest {
         return Robolectric.buildActivity(ActionEditorActivity::class.java).setup().also(::ready)
     }
 
-    private fun fields(a: ActionEditorActivity) = all(a.window.decorView).filterIsInstance<android.widget.EditText>()
+    private fun fields(a: ActionEditorActivity) = all(a.window.decorView).filterIsInstance<EditText>()
     private fun field(a: ActionEditorActivity, hint: Int) = fields(a).first { it.hint == a.getString(hint) }
     private fun leave(a: ActionEditorActivity) = all(a.window.decorView).first { it.contentDescription == a.getString(R.string.close) }.performClick()
     private fun press(a: ActionEditorActivity, label: Int) =
@@ -101,7 +106,7 @@ class ActionEditorTest {
         val a = editor().get()
         field(a, R.string.action_url_hint).setText("https://lights.example")
         press(a, R.string.action_try)
-        org.junit.Assert.assertEquals(a.getString(R.string.action_needs_name), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(a.getString(R.string.action_needs_name), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     // Android keeps the saved state outside Chronotif, so nothing typed may be readable in it.
@@ -110,11 +115,38 @@ class ActionEditorTest {
         field(c.get(), R.string.action_name_hint).setText("Home lights")
         press(c.get(), R.string.action_kind_request)
         field(c.get(), R.string.action_headers_hint).setText("Authorization: Bearer made-up")
-        val state = android.os.Bundle()
+        val state = Bundle()
         c.pause().stop().saveInstanceState(state)
         val parcel = android.os.Parcel.obtain().apply { writeBundle(state) }
         val bytes = parcel.marshall()
         parcel.recycle()
         for (set in listOf(Charsets.UTF_8, Charsets.UTF_16LE)) assertFalse("made-up" in String(bytes, set))
+    }
+
+    private fun name(a: ActionEditorActivity): EditText {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (fields(a).isEmpty()) Thread.sleep(10)
+        }
+        return fields(a).first { it.hint?.toString() == a.getString(R.string.action_name_hint) }
+    }
+
+    @Test fun `the draft survives dark mode, and Android closing the app`() {
+        Prefs.init(context)
+        CustomActions.forget()
+        val controller = Robolectric.buildActivity(ActionEditorActivity::class.java).setup()
+        val first = controller.get()
+        name(first).setText("Home lights")
+        controller.configurationChange(Configuration(first.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        })
+        val second = controller.get()
+        assertNotSame("recreated", first, second)
+        assertEquals("Home lights", name(second).text.toString())
+
+        val state = Bundle()
+        controller.pause().stop().saveInstanceState(state)
+        val third = Robolectric.buildActivity(ActionEditorActivity::class.java).setup(state).get()
+        assertEquals("Home lights", name(third).text.toString())
     }
 }

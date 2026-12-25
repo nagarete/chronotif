@@ -76,7 +76,7 @@ class SupportSheetTest {
         firstRan(SupportAsk.WAIT + 60_000)
         val activity = open()
         assertTrue(activity.shown(R.string.support_ask_title))
-        activity.tap(R.string.support_ask_later)
+        activity.tap(R.string.not_now)
         assertFalse(activity.shown(R.string.support_ask_title))
         assertFalse(Prefs.supportTapped)
         assertFalse(open().shown(R.string.support_ask_title))

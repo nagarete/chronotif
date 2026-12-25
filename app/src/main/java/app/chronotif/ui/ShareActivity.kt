@@ -19,7 +19,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.CustomActions
-import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.UsageData
 import app.chronotif.core.CustomAction
@@ -41,14 +40,7 @@ class ShareActivity : Activity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
-        }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

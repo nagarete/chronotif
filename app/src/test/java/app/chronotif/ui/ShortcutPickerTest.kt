@@ -80,7 +80,7 @@ class ShortcutPickerTest {
             val dialog = openSheet(R.string.lock_shortcut_left)
             val sheet = dialog.window!!.decorView
             val texts = all(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
-            assertTrue(texts.contains(context.getString(R.string.actions_heading)))
+            assertTrue(texts.contains(context.getString(R.string.setup_actions)))
             clickText(sheet, "Server status")
             assertEquals(LockShortcut.ACTION, Prefs.lockShortcutLeft)
             assertEquals("a1", Prefs.lockShortcutLeftAction)

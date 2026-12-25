@@ -77,6 +77,15 @@ class FirstRunTest {
         assertTrue(panel.getBooleanExtra(PanelActivity.EXTRA_SEE_IT, false))
     }
 
+    @Test fun `the last page's switches read as switches`() {
+        val root = Robolectric.buildActivity(FirstRunActivity::class.java).setup().get().window.decorView
+        for (l in listOf(R.string.first_run_set_up, R.string.not_now, R.string.not_now)) press(root, context.getString(l))
+        fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        val rows = all(root).filterIsInstance<M3Switch>().map { it.parent as View }
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.createAccessibilityNodeInfo().isCheckable })
+    }
+
     @Test fun `See it's Set it up moves Welcome on to Notification access, once`() {
         val controller = Robolectric.buildActivity(FirstRunActivity::class.java).setup()
         val root = controller.get().window.decorView
@@ -103,9 +112,9 @@ class FirstRunTest {
         val root = first.window.decorView
         press(root, context.getString(R.string.first_run_set_up))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_listener_title)))
-        press(root, context.getString(R.string.first_run_not_now))
+        press(root, context.getString(R.string.not_now))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_overlay_title)))
-        press(root, context.getString(R.string.first_run_not_now))
+        press(root, context.getString(R.string.not_now))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_almost)))
         // The done page tells of Auto-update and Usage data, and finishes First run.
         assertTrue(texts(root).contains(context.getString(R.string.usage_notice_title)))

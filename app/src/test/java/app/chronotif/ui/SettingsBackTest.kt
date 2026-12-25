@@ -94,6 +94,49 @@ class SettingsBackTest {
         assertFalse(activity.shown(tipsRow))
     }
 
+    @Test @Config(qualifiers = "ar-ldrtl") fun `a section's arrow points left in a right-to-left language`() {
+        val row = all(open().window.decorView).first { it is android.widget.TextView && it.text == context.getString(R.string.setup_tips) }.parent as ViewGroup
+        assertEquals(90f, row.getChildAt(row.childCount - 1).rotation)
+    }
+
+    @Test fun `the dictionary's progress leaves the section list as it is`() {
+        val activity = open()
+        activity.openSection(R.string.setup_search)
+        activity.back()
+        fun row() = all(activity.window.decorView).first {
+            it is android.widget.TextView && it.isShown && it.text == activity.getString(R.string.setup_tips)
+        }
+        val before = row()
+        app.chronotif.Dictionary.turnOff(context)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(before === row())
+    }
+
+    @Test fun `Pick gestures leaves the section list even when Edge handle was open last`() {
+        val controller = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+        activity.openSection(R.string.superpowers_title)
+        // Off to Android's Accessibility page, and back without turning it on.
+        all(activity.window.decorView).filterIsInstance<android.widget.TextView>()
+            .first { it.isShown && it.text == activity.getString(R.string.grant) }.performClick()
+        activity.back()
+        activity.openSection(R.string.handle_enabled)
+        activity.back()
+        assertTrue(activity.shown(R.string.setup_support))
+        android.provider.Settings.Secure.putString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            android.content.ComponentName(context, app.chronotif.StatusBarSwipe::class.java).flattenToString())
+        controller.pause().resume()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        val light = android.util.TypedValue()
+        dialog.context.theme.resolveAttribute(android.R.attr.isLightTheme, light, true)
+        assertTrue("Light, as Settings is", light.data != 0)
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(activity.shown(R.string.handle_gesture_tap))
+        assertFalse(activity.shown(R.string.setup_support))
+    }
+
     @Test fun `the bar's arrow returns from a page to the list`() {
         val activity = open()
         activity.openSection(R.string.setup_tips)

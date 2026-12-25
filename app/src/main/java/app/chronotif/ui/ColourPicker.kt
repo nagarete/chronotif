@@ -73,11 +73,12 @@ class ColourPicker(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
             InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         imeOptions = EditorInfo.IME_ACTION_DONE
-        // "#" and six hex digits, nothing else; a pasted code with "#" fits too.
-        filters = arrayOf(InputFilter.LengthFilter(7), InputFilter { src, start, end, _, _, _ ->
+        // "#" and six hex digits, nothing else; a pasted code with "#" fits too. The length is
+        // counted last, so a space pasted in front doesn't push the last digit out.
+        filters = arrayOf(InputFilter { src, start, end, _, _, _ ->
             val kept = src.subSequence(start, end).filter { it in "#0123456789abcdefABCDEF" }
             if (kept.length == end - start) null else kept
-        })
+        }, InputFilter.LengthFilter(7))
         contentDescription = context.getString(R.string.colour_hex)
     }
     private val moved = Ui.text(context, 13f, 0, lines = 2)
@@ -306,8 +307,6 @@ class ColourPicker(
             return true
         }
 
-        override fun performClick(): Boolean = super.performClick()
-
         private fun set(h: Int, v: Int) {
             if (h == hue && v == vividness) return
             show(h, v)
@@ -397,8 +396,6 @@ class ColourPicker(
             }
             return true
         }
-
-        override fun performClick(): Boolean = super.performClick()
 
         private fun set(v: Int) {
             val n = v.coerceIn(0, max)

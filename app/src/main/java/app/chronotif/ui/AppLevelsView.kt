@@ -3,7 +3,6 @@
 package app.chronotif.ui
 
 import android.app.Activity
-import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -262,7 +261,6 @@ class AppLevelsView(
     // --- An app's page
 
     private fun showApp(a: App) {
-        val wasOpen = open != null
         open = a
         hideKeyboard()
         val body = LinearLayout(host).apply {
@@ -310,7 +308,7 @@ class AppLevelsView(
                 addView(body)
             }, LinearLayout.LayoutParams(-1, 0, 1f))
         }, LayoutParams(-1, -1))
-        if (!wasOpen) onPage(true)
+        onPage(true)
     }
 
     private fun pickChannelLevel(a: App, ch: SeenChannels.Channel, own: Level?, app: Level, done: () -> Unit) {

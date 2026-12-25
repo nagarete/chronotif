@@ -104,6 +104,18 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.card_size, 120)))
     }
 
+    @Test fun `opened again, search knows what changed since`() {
+        val o = open()
+        o.field.setText("clock size")
+        o.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        Prefs.headerClockSize = 77
+        val hint = o.activity.getString(R.string.settings_search_hint)
+        all(o.root).first { it.contentDescription == hint && it.isClickable && it.isShown }.performClick()
+        // At once, as words said by voice arrive.
+        o.field.setText("clock size")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_clock_size, 77)))
+    }
+
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")
@@ -191,7 +203,7 @@ class SettingsSearchTest {
             for (tab in tabs) {
                 if (tab != 0) tabChips(root).first { it.getTag(R.id.settings_tab) == tab }.performClick()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
-                val rows = all(root).filter { it.tag is Int }.toMutableList()
+                val rows = all(root).filter { it.tag is Int && it.visibility == View.VISIBLE }.toMutableList()
                 if (section == "SEARCH" && tab == R.string.settings_tab_general) {
                     for (step in listOf(R.string.search_find_contacts, R.string.search_calls, R.string.search_currency_rates, R.string.search_definitions, R.string.search_find_calendar, R.string.search_find_files)) {
                         rows.remove(rows.first { it.tag == step })
@@ -225,8 +237,16 @@ class SettingsSearchTest {
         Prefs.handleShape = Prefs.SHAPE_CIRCLE
         Prefs.lockMode = Prefs.LOCK_ALWAYS
         Prefs.headerDateBeside = true
+        Prefs.autoUpdate = false
         android.provider.Settings.System.putInt(context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
         org.robolectric.shadows.ShadowBuild.setManufacturer("Xiaomi")
+        indexMatchesThePages()
+    }
+
+    @GoodTest("new settings missing from Settings search, or shown there without a value")
+    @Test fun `the clock's and the date's rows aren't found while those are off`() {
+        Prefs.headerClock = false
+        Prefs.headerDate = false
         indexMatchesThePages()
     }
 
@@ -321,6 +341,28 @@ class SettingsSearchTest {
         val line = openSection(R.string.handle_enabled)
         assertTrue(all(line).any { it.tag == R.string.handle_count && it.isShown && !it.isEnabled })
         assertTrue(all(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
+    }
+
+    @Test fun `a slider moved by a keyboard counts as let go once it rests`() {
+        val root = openSection(R.string.handle_enabled)
+        fun bar() = all(all(root).first { it.tag == R.string.handle_opacity }).filterIsInstance<android.widget.SeekBar>().single()
+        val before = bar()
+        before.progress = 1
+        before.requestFocus()
+        before.onKeyDown(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Not between steps", bar() === before)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        // Letting go builds the page again, so its previews catch up, with the focus kept.
+        assertTrue(bar() !== before)
+        assertTrue(bar().isFocused)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp") fun `a set-aside option is greyed, not the note that says why`() {
+        Prefs.handleShape = Prefs.SHAPE_LINE
+        val row = all(openSection(R.string.handle_enabled)).first { it.tag == R.string.handle_fill } as ViewGroup
+        val note = all(row).first { it is TextView && it.text == context.getString(R.string.handle_line_plain) }
+        assertEquals(1f, note.alpha)
+        assertTrue("the options", (0 until row.childCount).any { row.getChildAt(it).alpha < 1f })
     }
 
     @Test fun `badge finds Count, and pending finds the Pending colour`() {

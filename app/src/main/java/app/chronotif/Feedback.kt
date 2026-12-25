@@ -48,6 +48,15 @@ object Feedback {
             contact = ""
             withDetails = true
         }
+
+        /** Clears what was sent, keeping a field that was typed in since. */
+        fun clearSent(sentText: String, sentContact: String) {
+            val newText = text.takeIf { it != sentText }
+            val newContact = contact.takeIf { it != sentContact }
+            clear()
+            newText?.let { text = it }
+            newContact?.let { contact = it }
+        }
     }
 
     /** Reading system properties and sending: off the main thread, one at a time. The thread ends when idle. */

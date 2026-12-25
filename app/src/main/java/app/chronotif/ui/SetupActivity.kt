@@ -4,7 +4,6 @@ package app.chronotif.ui
 
 import android.app.Activity
 import android.app.StatusBarManager
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,7 +20,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -62,30 +60,31 @@ import app.chronotif.core.SupportAsk
 import app.chronotif.core.Usage
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.reflect.KMutableProperty0
 
-/**
- * Setup and settings, not needed in daily use. Each section is its own page, and the section list
- * names them in groups. On a narrow screen Settings open on the list, a section's page replaces it,
- * and Back returns to it; on a wide one the list stays beside the page and Settings reopen on the
- * last section (ADR 0076). A section with a lot in it splits into Tabs, picked from a row of chips
- * under the search bar, each showing only its own settings, the one last open first. While a
- * permission is missing, Settings open on General.
- *
- * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
- * the Accent colour ([M3]). General and Search's General Tab start with what's left to set up ([SearchSetup]), until it's done.
- */
 /** An Intent extra naming the section Settings open on: a [SetupActivity] section, such as "LOCK". */
 internal const val SETTINGS_SECTION = "section"
 
 /** Opened by a Tutorial step: one Back returns to it, in place of the section list and the second Back that leaves. */
 internal const val SETTINGS_FROM_TUTORIAL = "from_tutorial"
 
+/**
+ * Setup and settings, not needed in daily use. Each section is its own page, and the section list
+ * names them in groups. On a narrow screen Settings open on the list, a section's page replaces it,
+ * and Back returns to it; on a wide one the list stays beside the page and Settings reopen on the
+ * last section (ADR 0076). A section with a lot in it splits into Tabs, picked from a row of chips
+ * at the top of the page, each showing only its own settings, the one last open first. While a
+ * permission is missing, Settings open on General.
+ *
+ * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
+ * the Accent colour ([M3]). General and Search's General Tab start with what's left to set up ([SearchSetup]), until it's done.
+ */
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
     /**
      * A section list entry and its page. A section with a lot in it splits into [tabs], each a string
-     * naming the Tab; the row under the search bar picks one, and only its settings show.
+     * naming the Tab; the row above its page picks one, and only its settings show.
      */
     private enum class Section(val title: Int, val icon: Int, val tabs: List<Int> = emptyList()) {
         GENERAL(R.string.setup_general, R.drawable.ic_section_general),
@@ -102,7 +101,7 @@ class SetupActivity : Activity() {
             listOf(R.string.settings_tab_general, R.string.lock_setups, R.string.lock_clock, R.string.lock_shortcuts)),
         SEARCH(R.string.setup_search, R.drawable.ic_search,
             listOf(R.string.settings_tab_general, R.string.settings_tab_finds, R.string.settings_tab_can_do)),
-        ACTIONS(R.string.setup_actions, R.drawable.ic_section_actions),
+        ACTIONS(R.string.setup_actions, R.drawable.ic_bolt),
         UPDATES(R.string.setup_updates, R.drawable.ic_section_updates),
         ABOUT(R.string.setup_about, R.drawable.ic_section_about),
         FEEDBACK(R.string.setup_feedback, R.drawable.ic_section_feedback),
@@ -112,7 +111,7 @@ class SetupActivity : Activity() {
     /** The open section's page content. */
     private lateinit var body: LinearLayout
     private lateinit var page: ScrollView
-    /** The open section's Tabs, under the search bar; gone for a section without them. */
+    /** The open section's Tabs, above its page; gone for a section without them. */
     private lateinit var tabScroll: android.widget.HorizontalScrollView
     private lateinit var tabRow: LinearLayout
     /** Panel's App levels Tab, in place of [page]: a list that recycles its rows. Made when first opened. */
@@ -130,8 +129,6 @@ class SetupActivity : Activity() {
     private var home = false
     /** [current]'s page has been built; a narrow screen opening on the list builds none until one is picked. */
     private var built = false
-    /** The bar's leading button: Back to the section list on a narrow screen's page, else the search icon. */
-    private lateinit var lead: ImageView
     private lateinit var searchPill: View
     /** A narrow screen's page: Back, the page's name, search, and the page's own switch when it has one. */
     private lateinit var pageBar: View
@@ -146,14 +143,15 @@ class SetupActivity : Activity() {
     private var tab = 0
     private var imeInset = 0
     private val refreshers = ArrayList<() -> Unit>()
-    private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", true) ||
-        Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
+    private val isXiaomi = app.chronotif.FirstRun.isXiaomi()
 
     private companion object {
         /** A listener the system is still binding looks disconnected for a moment after launch. */
         const val SETTLE_MS = 2000L
         /** How long after the first Back a second one leaves settings; a short toast's length. */
         const val LEAVE_WINDOW_MS = 2000L
+        /** How long after its last step a slider moved without touch counts as let go. */
+        const val SLIDER_SETTLE_MS = 700L
         const val REQUEST_SEARCH_PERMISSION = 10
         const val REQUEST_SPEECH = 1
         const val REQUEST_PREVIEW_WALLPAPER = 2
@@ -187,14 +185,7 @@ class SetupActivity : Activity() {
     /** Light or dark as picked in General, or as the system is: the whole screen, system parts too. */
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
-        }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -311,8 +302,11 @@ class SetupActivity : Activity() {
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
     private val onUpdater = { if (current == Section.UPDATES) refreshAll() }
 
-    /** The Search page follows the dictionary's download the same way. */
-    private val onDictionary = { if (current == Section.SEARCH) refreshAll() }
+    /**
+     * The Search page follows the dictionary's download the same way. Only the page: building the
+     * section list again on every percent would drop a tap on it.
+     */
+    private val onDictionary = { if (current == Section.SEARCH) refreshers.forEach { it() } }
 
     override fun onResume() {
         super.onResume()
@@ -467,16 +461,11 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * Shows the section list or the page under the search bar on a narrow screen, the page coming
-     * in from the side it's entered from (Material's shared axis). A wide screen shows both.
+     * Shows the section list under the search bar, or the page under its own, on a narrow screen, the
+     * page coming in from the side it's entered from (Material's shared axis). A wide screen shows both.
      */
     private fun applyHome(animate: Boolean = true) {
         updateBack()
-        lead.setImageResource(if (wide || home) R.drawable.ic_search else R.drawable.ic_arrow_back)
-        lead.imageTintList = ColorStateList.valueOf(if (wide || home) c.textSecondary else c.text)
-        lead.contentDescription = if (wide || home) null else getString(R.string.settings_sections)
-        lead.isClickable = !wide && !home
-        lead.background = if (lead.isClickable) c.pressable(0, dp(24).toFloat()) else null
         searchPill.visibility = if (wide || home) View.VISIBLE else View.GONE
         pageBar.visibility = if (wide || home) View.GONE else View.VISIBLE
         if (wide) return
@@ -762,7 +751,7 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * The Tab row: fixed under the search bar so it stays in reach while a Tab scrolls. Changed by
+     * The Tab row: fixed above the page so it stays in reach while a Tab scrolls. Changed by
      * a tap only, since a sideways swipe would fight the pages' sliders.
      */
     private fun tabBar(): View {
@@ -844,18 +833,10 @@ class SetupActivity : Activity() {
         }
         if (isXiaomi) group(R.string.setup_xiaomi) {
             permission(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
-                open(
-                    Intent().setComponent(
-                        ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-                    ),
-                )
+                openXiaomiAutostart()
             }
             permission(R.string.perm_xiaomi, R.string.perm_xiaomi_desc, granted = null) {
-                open(
-                    Intent("miui.intent.action.APP_PERM_EDITOR")
-                        .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                        .putExtra("extra_pkgname", packageName),
-                )
+                openXiaomiPermissions()
             }
         }
         group {
@@ -990,7 +971,7 @@ class SetupActivity : Activity() {
             }
             line.setTextColor(if (done && place == null) c.good else c.textSecondary)
             start.setText(when {
-                place != null -> R.string.tutorial_continue_part
+                place != null -> R.string.tutorial_continue
                 done -> R.string.tutorial_again
                 else -> R.string.tutorial_start
             })
@@ -1057,7 +1038,7 @@ class SetupActivity : Activity() {
             })
             if (Build.VERSION.SDK_INT >= 33) item(null, getString(R.string.tile_hint), trailing = button(getString(R.string.add), filled = false) {
                 getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(this, PanelTile::class.java), getString(R.string.tile_label),
+                    ComponentName(this, PanelTile::class.java), getString(R.string.app_name),
                     Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
                 ) {}
             })
@@ -1102,7 +1083,7 @@ class SetupActivity : Activity() {
             accentRow(preview)
         }
         val offered = Backdrop.offered(this)
-        if (tab == R.string.appearance_backdrop) group(R.string.appearance_backdrop) {
+        if (tab == R.string.appearance_backdrop) group {
             slider(R.string.appearance_blur, 100 / Appearance.BLUR_STEP, Prefs.blur / Appearance.BLUR_STEP,
                 label = { blurLabel(it * Appearance.BLUR_STEP) }, onDone = ::reshow) {
                 Prefs.blur = it * Appearance.BLUR_STEP
@@ -1121,7 +1102,7 @@ class SetupActivity : Activity() {
                 preview.refresh()
             }
         }
-        if (tab == R.string.appearance_cards) group(R.string.appearance_cards) {
+        if (tab == R.string.appearance_cards) group {
             val glass = Prefs.finish == Appearance.Finish.GLASS
             segmented(R.string.appearance_finish, finishes.map { getString(it.second) },
                 finishes.indexOfFirst { it.first == Prefs.finish }, note = getString(R.string.appearance_finish_desc)) {
@@ -1173,9 +1154,7 @@ class SetupActivity : Activity() {
         val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
         val count = fixed.size + 1
         val gapPx = dp(6)
-        val sideWidth = if (wide) listWidth else 0
-        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
-        val size = minOf(dp(40), (room - gapPx * (count - 1)) / count)
+        val size = minOf(dp(40), (rowRoom - gapPx * (count - 1)) / count)
         val views = fixed.map { (a, name) ->
             Swatch(this, a.rgb ?: (Ui.wallpaperAccent(this) and 0xFFFFFF), c.high, c.primary).apply {
                 contentDescription = getString(name)
@@ -1257,12 +1236,13 @@ class SetupActivity : Activity() {
             getString(R.string.snooze_custom_set, SnoozeLength.text(this, Prefs.swipeSnoozeMinutes).replace(' ', '\u00A0'))
         else getString(option.second)
 
+    /** A dialog, light or dark as Settings is. */
+    private fun dialog() = android.app.AlertDialog.Builder(this,
+        if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+
     /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
     private fun pickColour(start: Appearance.Custom, readable: Boolean, onUse: (ColourPicker) -> Unit) {
-        // Light or dark as Settings is, so the picker's labels read on it.
-        val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
-        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val builder = android.app.AlertDialog.Builder(this, theme)
+        val builder = dialog()
         val pick = ColourPicker(builder.context, start, readable)
         builder
             .setTitle(R.string.accent_custom_title)
@@ -1291,7 +1271,8 @@ class SetupActivity : Activity() {
             if (v is ViewGroup) for (i in 0 until v.childCount) off(v.getChildAt(i))
         }
         off(row)
-        val content = (row as ViewGroup).getChildAt(row.childCount - 1)
+        // A note under the options is a line of text, the last child or not there at all.
+        val content = (row as ViewGroup).let { r -> (r.childCount - 1 downTo 0).map(r::getChildAt).first { it !is TextView } }
         content.alpha = 0.38f
     }
 
@@ -1318,13 +1299,13 @@ class SetupActivity : Activity() {
 
     /** What each Handle gesture does (ADR 0022). */
     private fun handleGestures() {
-        group(R.string.handle_gestures) {
+        group {
             app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
         }
     }
 
     private fun handleLook() {
-        group(R.string.handle_look) {
+        group {
             tiles(R.string.handle_shape, shapes.map { (name, shape) -> getString(name) to { EdgeHandle.preview(this, shape) } },
                 columns = 3, selected = shapes.indexOfFirst { it.second == Prefs.handleShape }) {
                 val wasLine = Prefs.handleShape == Prefs.SHAPE_LINE
@@ -1375,61 +1356,34 @@ class SetupActivity : Activity() {
     }
 
     private fun handleColours() {
-        group(R.string.handle_colours) {
+        group {
             // Each colour ends with Your own colour, which opens the picker and is only picked on Use colour.
-            swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
-                usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour },
-                custom = Prefs.handleColourRgb.takeIf { Prefs.handleColour == Prefs.COLOUR_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handleColourRgb) {
-                        Prefs.handleColourRgb = it
-                        Prefs.handleColour = Prefs.COLOUR_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handleColour = usualColours[it].first
-                applyHandle()
-                reshow()
-            }
-            swatches(R.string.handle_new_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handleNewColour },
-                custom = Prefs.handleNewRgb.takeIf { Prefs.handleNewColour == Prefs.NEW_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handleNewRgb) {
-                        Prefs.handleNewRgb = it
-                        Prefs.handleNewColour = Prefs.NEW_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handleNewColour = newColours[it].first
-                applyHandle()
-                reshow()
-            }
-            swatches(R.string.handle_pending_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handlePendingColour },
-                custom = Prefs.handlePendingRgb.takeIf { Prefs.handlePendingColour == Prefs.NEW_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handlePendingRgb) {
-                        Prefs.handlePendingRgb = it
-                        Prefs.handlePendingColour = Prefs.NEW_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handlePendingColour = newColours[it].first
-                applyHandle()
-                reshow()
-            }
+            fun colour(title: Int, options: List<Pair<Int, Int>>, dot: (Int) -> Int?, custom: Int,
+                pref: KMutableProperty0<Int>, rgb: KMutableProperty0<Int>) =
+                swatches(title, options.map { dot(it.first) }, options.map { it.second }, options.indexOfFirst { it.first == pref.get() },
+                    custom = rgb.get().takeIf { pref.get() == custom },
+                    onCustom = {
+                        pickHandleColour(rgb.get()) {
+                            rgb.set(it)
+                            pref.set(custom)
+                            changed()
+                            applyHandle()
+                            reshow()
+                        }
+                    }) {
+                    pref.set(options[it].first)
+                    applyHandle()
+                    reshow()
+                }
+            colour(R.string.handle_colour, usualColours, EdgeHandle::idleColour, Prefs.COLOUR_CUSTOM, Prefs::handleColour, Prefs::handleColourRgb)
+            val newColour = { colour: Int -> EdgeHandle.newColour(this, colour) }
+            colour(R.string.handle_new_colour, newColours, newColour, Prefs.NEW_CUSTOM, Prefs::handleNewColour, Prefs::handleNewRgb)
+            colour(R.string.handle_pending_colour, newColours, newColour, Prefs.NEW_CUSTOM, Prefs::handlePendingColour, Prefs::handlePendingRgb)
         }
     }
 
     private fun handlePlacement() {
-        group(R.string.handle_placement) {
+        group {
             slider(R.string.handle_position, 100, (Prefs.handleY * 100).toInt()) {
                 Prefs.handleY = it / 100f
                 applyHandle()
@@ -1495,7 +1449,9 @@ class SetupActivity : Activity() {
     /** The Edge handle page on its Gestures Tab, where the System actions are picked. */
     private fun openHandleGestures() {
         Prefs.setSettingsTab(Section.HANDLE.name, resources.getResourceEntryName(R.string.handle_gestures))
-        if (current == Section.HANDLE) show(Section.HANDLE) else select(Section.HANDLE)
+        if (current == Section.HANDLE) show(Section.HANDLE)
+        // Also takes the page's place back from the section list.
+        select(Section.HANDLE)
     }
 
     /**
@@ -1505,7 +1461,7 @@ class SetupActivity : Activity() {
     private fun superpowersTurnedOn() {
         if (!superpowersAsked || !StatusBarSwipe.isEnabled(this)) return
         superpowersAsked = false
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog()
             .setTitle(R.string.superpowers_on_title)
             .setMessage(R.string.superpowers_on_body)
             .setPositiveButton(R.string.superpowers_pick_gestures) { _, _ -> openHandleGestures() }
@@ -1517,7 +1473,8 @@ class SetupActivity : Activity() {
         setImageResource(R.drawable.ic_chevron)
         imageTintList = ColorStateList.valueOf(c.textSecondary)
         scaleType = ImageView.ScaleType.CENTER
-        rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
+        // Asked of the phone's language: the view itself only knows once it's in the page.
+        rotation = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
     }
 
     private fun lock() {
@@ -1560,7 +1517,7 @@ class SetupActivity : Activity() {
         val setups = LockSetups.all()
         val cur = LockSetups.current
         val wallpaper = SharedWallpaper(this)
-        group(R.string.lock_setups) {
+        group {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, dp(6), 0)
@@ -1590,7 +1547,7 @@ class SetupActivity : Activity() {
                     }
                     // Holding any setup offers to remove it, the one in use or not.
                     if (setups.size > 1) setOnLongClickListener {
-                        android.app.AlertDialog.Builder(this@SetupActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        dialog()
                             .setTitle(getString(R.string.lock_setup_remove_title, i + 1))
                             .setPositiveButton(R.string.lock_setup_remove) { _, _ ->
                                 LockSetups.remove(this@SetupActivity, s.id)
@@ -1645,19 +1602,19 @@ class SetupActivity : Activity() {
                         reshow()
                     }
                     // Nothing picked for this setup yet: choosing its own picture starts with picking one.
-                    else -> pickLockPicture()
+                    else -> pickPicture(REQUEST_LOCK_PICTURE)
                 }
             }
             if (own) item(null, content = LinearLayout(this).apply {
-                addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickLockPicture() }, Ui.lp(-2))
+                addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickPicture(REQUEST_LOCK_PICTURE) }, Ui.lp(-2))
             })
         }
     }
 
-    private fun pickLockPicture() {
+    private fun pickPicture(request: Int) {
         try {
             @Suppress("DEPRECATION")
-            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_LOCK_PICTURE)
+            startActivityForResult(PreviewWallpaper.pickIntent(), request)
         } catch (e: android.content.ActivityNotFoundException) {
             android.util.Log.w("SetupActivity", "No app picks images", e)
         }
@@ -1685,7 +1642,7 @@ class SetupActivity : Activity() {
             available(position, Prefs.lockShowTime || Prefs.lockShowDate)
             available(size, Prefs.lockShowTime)
         }
-        group(R.string.lock_clock) {
+        group {
             val aside = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             target.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1780,21 +1737,12 @@ class SetupActivity : Activity() {
                 if (canAllow) addView(button(getString(R.string.lock_preview_wallpaper_allow), filled = true) {
                     open(Files.allFilesPage(this@SetupActivity))
                 }, Ui.lp(-2).apply { marginEnd = dp(8) })
-                addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPreviewWallpaper() }, Ui.lp(-2))
+                addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPicture(REQUEST_PREVIEW_WALLPAPER) }, Ui.lp(-2))
             }
         }
         item(R.string.lock_preview_wallpaper, null, content = buttons)
         // Back from allowing All files access, or taking it away: the wallpaper shows, or goes.
         refreshers += { if (current == Section.LOCK && readable != PreviewWallpaper.readable(this)) body.post { reshow() } }
-    }
-
-    private fun pickPreviewWallpaper() {
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_PREVIEW_WALLPAPER)
-        } catch (e: android.content.ActivityNotFoundException) {
-            android.util.Log.w("SetupActivity", "No app picks images", e)
-        }
     }
 
     /** Greys out a slider row whose setting has nothing to change right now, or brings it back. */
@@ -1828,12 +1776,12 @@ class SetupActivity : Activity() {
         editingSetup()
         val lens = app.chronotif.GoogleLens.installed(this)
         val haptics = app.chronotif.Haptics.on(this)
-        group(R.string.lock_shortcuts) {
+        group {
             slot(R.string.lock_shortcut_left, left = true, lens)
             slot(R.string.lock_shortcut_right, left = false, lens)
             // Android drops every app's touch vibration while it's off, so holding a shortcut can't be felt.
             if (!haptics) item(R.string.lock_shortcut_haptics_off, getString(R.string.lock_shortcut_haptics_off_desc),
-                trailing = button(getString(R.string.lock_shortcut_haptics_open), filled = false) {
+                trailing = button(getString(R.string.open), filled = false) {
                     open(Intent(Settings.ACTION_SOUND_SETTINGS))
                 })
             if (!lens) {
@@ -1847,7 +1795,14 @@ class SetupActivity : Activity() {
                             getString(R.string.qr_tile_label),
                             Icon.createWithResource(context, R.drawable.ic_qr),
                             mainExecutor,
-                        ) { body.post { if (current == Section.LOCK) reshow() } }
+                        ) { result ->
+                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
+                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                Prefs.qrTileAdded = true
+                            }
+                            body.post { if (current == Section.LOCK) reshow() }
+                        }
                     })
                 })
             }
@@ -2181,7 +2136,7 @@ class SetupActivity : Activity() {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                addView(button(getString(R.string.support_ask_later), filled = false) { closeSupportSheet() }, Ui.lp(-2))
+                addView(button(getString(R.string.not_now), filled = false) { closeSupportSheet() }, Ui.lp(-2))
                 addView(button(getString(R.string.support_ask_go), filled = true) {
                     Prefs.supportTapped = true
                     closeSupportSheet()
@@ -2227,7 +2182,7 @@ class SetupActivity : Activity() {
     private fun header() {
         val preview = PanelHeaderPreview(this)
         body.addView(preview, gap(8))
-        group(R.string.header_title) {
+        group {
             // Hidden with the clock or the date they set up; the line-up only matters beside the clock.
             val clockOptions = ArrayList<View>()
             val dateOptions = ArrayList<View>()
@@ -2312,35 +2267,10 @@ class SetupActivity : Activity() {
     }
 
     private fun openListenerSettings() {
-        // Granted but not connected (process killed and never rebound): ask for a rebind first.
-        if (Prefs.enabled && ListenerService.isEnabled(this) && ListenerService.instance == null) {
-            try {
-                NotificationListenerService.requestRebind(ComponentName(this, ListenerService::class.java))
-            } catch (_: RuntimeException) {
-            }
-        }
+        // Granted but not connected (process killed and never rebound): ask to reconnect first.
+        if (Prefs.enabled && ListenerService.instance == null) ListenerService.follow(this)
         listenerAsked = !ListenerService.isEnabled(this)
-        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-            ComponentName(this, ListenerService::class.java).flattenToString(),
-        )
-        if (!tryOpen(detail)) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    /** Opens a settings screen, falling back to this app's info page. */
-    private fun open(intent: Intent) {
-        if (!tryOpen(intent)) {
-            tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
-    }
-
-    private fun tryOpen(intent: Intent) = try {
-        startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+        openListenerPage()
     }
 
     // --- Search ---
@@ -2428,20 +2358,17 @@ class SetupActivity : Activity() {
         setOnClickListener { listen() }
     }
 
-    /** The bar over the list and every page: Back to the list on a narrow screen's page, then a field that opens search. */
+    /** The bar over the section list, and over every page on a wide screen: it opens search. */
     private fun searchBar() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), 0, dp(4), 0)
         background = c.pressable(c.high, dp(28).toFloat())
-        lead = ImageView(context).apply {
+        addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(c.textSecondary)
             scaleType = ImageView.ScaleType.CENTER
-            setOnClickListener { goHome() }
-            isClickable = false
-        }
-        addView(lead, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(text(getString(R.string.settings_search_hint), 16f, secondary = true).apply {
             setPadding(dp(4), 0, 0, 0)
             maxLines = 1
@@ -2544,6 +2471,8 @@ class SetupActivity : Activity() {
     private fun openSearch(text: String? = null) {
         searching = true
         updateBack()
+        // What was typed or said now is matched against the settings as they are now.
+        index = null
         searchLayer.visibility = View.VISIBLE
         query.setText(text ?: "")
         query.setSelection(query.text.length)
@@ -2553,7 +2482,7 @@ class SetupActivity : Activity() {
         searchLayer.postOnAnimation {
             searchLayer.post {
                 if (!searching) return@post
-                index = buildIndex()
+                if (index == null) index = buildIndex()
                 for (i in resultRows.size until RESULTS) resultRow(i).view.visibility = View.GONE
             }
         }
@@ -2598,6 +2527,11 @@ class SetupActivity : Activity() {
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
             "sidebar_blocks_back" -> HyperOsSidebar.blocksBack(this)
             "swipe_actions" -> Prefs.swipeToClear && Prefs.swipeActions
+            "clock" -> Prefs.headerClock
+            "date" -> Prefs.headerDate
+            "clock_and_date" -> Prefs.headerClock && Prefs.headerDate
+            "date_beside_clock" -> Prefs.headerClock && Prefs.headerDate && Prefs.headerDateBeside
+            "auto_update" -> Prefs.autoUpdate
             else -> error("Unknown when in settings_search.xml")
         }
         try {
@@ -2619,7 +2553,7 @@ class SetupActivity : Activity() {
                             tab = res("title")?.takeIf { it in section.tabs } ?: error("A tab its section lacks in settings_search.xml")
                             res("keywords")?.let { keywords ->
                                 val name = getString(tab)
-                                val other = listOfNotNull(getString(section.title), res("summary")?.let(::getString), getString(keywords))
+                                val other = listOf(getString(section.title), getString(keywords))
                                 out += Entry(section, tab, null, name, getString(section.title), SettingMatch.Doc(name, other.joinToString(" ")))
                             }
                         }
@@ -2923,12 +2857,11 @@ class SetupActivity : Activity() {
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
     /**
-     * Rows joined into one [SettingGroup], under an optional heading. The helpers called in [block]
+     * Rows joined into one [SettingGroup], under an optional heading, left out where the open Tab's
+     * chip already names the group. The helpers called in [block]
      * add their rows to it.
      */
     private fun group(heading: Int? = null, block: () -> Unit): SettingGroup {
-        // The open Tab's chip already names it.
-        @Suppress("NAME_SHADOWING") val heading = heading?.takeIf { it != tab }
         if (heading != null) body.addView(text(getString(heading), 13f, weight = 600, secondary = true).apply {
             setPadding(dp(16), 0, dp(16), 0)
         }, gap(18))
@@ -2998,8 +2931,8 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * A section's own on/off, as Android's Settings show one: a filled bar at the top of the page,
-     * above every Tab, so it never hides behind one.
+     * A section's own on/off, above every Tab so it never hides behind one: a filled bar at the
+     * top of a wide screen's page, or a switch in the title bar on a narrow one.
      */
     private fun mainSwitch(title: Int, desc: Int, value: () -> Boolean, onChange: (Boolean) -> Unit) {
         val sw = M3Switch(this, c)
@@ -3011,15 +2944,8 @@ class SetupActivity : Activity() {
                 addView(sw)
                 contentDescription = getString(title)
                 tag = title
-                accessibilityDelegate = M3Switch.RowAccessibility(sw)
-                setOnClickListener {
-                    sw.setChecked(!sw.isChecked, animate = true)
-                    onChange(sw.isChecked)
-                    changed()
-                    renderList()
-                }
+                bindSwitch(this, sw, value, onChange)
             })
-            refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
             return
         }
         val texts = LinearLayout(this).apply {
@@ -3036,22 +2962,20 @@ class SetupActivity : Activity() {
             tag = title
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             addView(sw, Ui.lp(-2).apply { marginStart = dp(16) })
-            accessibilityDelegate = M3Switch.RowAccessibility(sw)
-            setOnClickListener {
-                sw.setChecked(!sw.isChecked, animate = true)
-                onChange(sw.isChecked)
-                changed()
-                renderList()
-            }
         }
+        bindSwitch(row, sw, value, onChange)
         body.addView(row, gap(16))
-        refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
     }
 
     private fun toggle(title: Int, desc: Int?, value: () -> Boolean, onChange: (Boolean) -> Unit): M3Switch {
         val sw = M3Switch(this, c)
         sw.setChecked(value(), animate = false)
-        val row = item(title, desc?.let { getString(it) }, trailing = sw)
+        bindSwitch(item(title, desc?.let { getString(it) }, trailing = sw), sw, value, onChange)
+        return sw
+    }
+
+    /** Makes [row] the switch [sw] draws: a tap changes it, and TalkBack reads it as one. */
+    private fun bindSwitch(row: View, sw: M3Switch, value: () -> Boolean, onChange: (Boolean) -> Unit) {
         row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
         row.setOnClickListener {
             sw.setChecked(!sw.isChecked, animate = true)
@@ -3061,7 +2985,6 @@ class SetupActivity : Activity() {
         }
         // Kept in step with the setting, which a checklist step above may change, or a permission taken away.
         refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
-        return sw
     }
 
     // --- Search's checklist ([SearchSetup]).
@@ -3104,7 +3027,7 @@ class SetupActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER
             setImageResource(R.drawable.ic_check)
             imageTintList = ColorStateList.valueOf(c.good)
-            contentDescription = getString(if (act == R.string.add) R.string.search_setup_added else R.string.search_setup_on)
+            contentDescription = getString(if (act == R.string.add) R.string.search_setup_added else R.string.value_on)
         }
         item(SearchSetup.title(step), desc, trailing = FrameLayout(this).apply {
             addView(action, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -3207,10 +3130,10 @@ class SetupActivity : Activity() {
                 renderList()
                 return@setOnClickListener
             }
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dialog()
                 .setTitle(R.string.search_definitions_delete_title)
                 .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
-                .setPositiveButton(R.string.search_definitions_delete) { _, _ ->
+                .setPositiveButton(R.string.action_delete) { _, _ ->
                     app.chronotif.Dictionary.turnOff(this)
                     changed()
                     refreshAll()
@@ -3268,7 +3191,7 @@ class SetupActivity : Activity() {
         val refresh = {
             if (granted == null) {
                 button.setText(R.string.open)
-                styleButton(button, filled = false)
+                paint(button, filled = false)
             } else {
                 // Stays tappable when granted: ROMs can drop a grant (or the binding) behind
                 // our back, and the settings screen is the only way to repair it.
@@ -3278,17 +3201,12 @@ class SetupActivity : Activity() {
                     broken() -> R.string.reconnect
                     else -> R.string.granted
                 })
-                styleButton(button, filled = !ok)
+                paint(button, filled = !ok)
             }
         }
         refresh()
         refreshers += refresh
         return row
-    }
-
-    private fun styleButton(b: TextView, filled: Boolean) {
-        b.setTextColor(if (filled) c.onPrimary else c.text)
-        b.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
     }
 
     /**
@@ -3443,9 +3361,8 @@ class SetupActivity : Activity() {
         return (columns downTo 2).firstOrNull { (room - dp(6) * (it - 1)) / it - dp(4) >= widest } ?: 1
     }
 
-    /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */
     /**
-     * A row of colour swatches, one picked. With [onCustom], a last swatch opens the colour picker
+     * A row of colour swatches, one picked, wrapping to fit; a null colour is "none", drawn struck through. With [onCustom], a last swatch opens the colour picker
      * instead of picking at once; [custom] is the colour made with it while that's the one in use.
      */
     private fun swatches(
@@ -3453,8 +3370,7 @@ class SetupActivity : Activity() {
         custom: Int? = null, onCustom: (() -> Unit)? = null, onPick: (Int) -> Unit,
     ): View {
         val gapPx = dp(6)
-        val sideWidth = if (wide) listWidth else 0
-        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
+        val room = rowRoom
         // One line where it fits at 32dp or more, as the Accent row does; wrapped below that.
         val count = colours.size + (if (onCustom != null) 1 else 0)
         val size = minOf(dp(40), maxOf(dp(32), (room - gapPx * (count - 1)) / count))
@@ -3533,19 +3449,47 @@ class SetupActivity : Activity() {
             if (note != null) addView(text(note, 13.5f, secondary = true), gap(2))
         }
         target.addView(row, Ui.lp())
+        var touching = false
+        // TalkBack and a keyboard move the bar with no touch to end, so a pause in the steps ends it.
+        val settle = Runnable {
+            if (!bar.isAttachedToWindow) return@Runnable
+            val spoken = bar.isAccessibilityFocused
+            val focused = bar.isFocused
+            onDone?.invoke()
+            if (spoken || focused) refocus(title, spoken)
+        }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 valueView.text = value(p)
                 onChange(p)
                 changed()
+                if (touching || onDone == null) return
+                s.removeCallbacks(settle)
+                s.postDelayed(settle, SLIDER_SETTLE_MS)
             }
-            override fun onStartTrackingTouch(s: SeekBar) {}
+            override fun onStartTrackingTouch(s: SeekBar) {
+                touching = true
+                s.removeCallbacks(settle)
+            }
             override fun onStopTrackingTouch(s: SeekBar) {
+                touching = false
                 onDone?.invoke()
             }
         })
         return row
+    }
+
+    /** Puts focus back on [title]'s slider once the page was built again, so the next step goes to it. */
+    private fun refocus(title: Int, spoken: Boolean) {
+        page.post {
+            fun bar(v: View): SeekBar? = v as? SeekBar ?: (v as? ViewGroup)?.let { g ->
+                (0 until g.childCount).firstNotNullOfOrNull { bar(g.getChildAt(it)) }
+            }
+            val bar = body.findViewWithTag<View>(title)?.let(::bar) ?: return@post
+            bar.requestFocus()
+            if (spoken) bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
     }
 
     /** One colour dot; picked, it's ringed in the accent colour. */

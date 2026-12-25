@@ -23,7 +23,7 @@ class PanelTile : TileService() {
         val fresh = if (Prefs.enabled) NotifStore.newCount() else 0
         tile.state = if (fresh > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle = when {
-            !Prefs.enabled -> getString(R.string.tile_off)
+            !Prefs.enabled -> getString(R.string.value_off)
             fresh > 0 -> getString(R.string.tile_new, fresh)
             else -> getString(R.string.tile_nothing_new)
         }

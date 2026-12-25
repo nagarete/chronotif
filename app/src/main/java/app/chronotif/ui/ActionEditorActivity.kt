@@ -24,7 +24,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Launchables
-import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.core.ActionLines
 import app.chronotif.core.CustomAction
@@ -46,17 +45,15 @@ class ActionEditorActivity : Activity() {
     private var draft = CustomAction(CustomActions.newId(), "", CustomAction.Kind.LINK)
     private var saved: CustomAction? = null
     private var isNew = true
+    /** The library is read and the page built, so [draft] is what's on screen. */
+    private var ready = false
+    /** The draft from before Android made this screen again, until [ready]: as it was, or sealed. */
+    private var kept: CustomAction? = null
+    private var keptSealed: String? = null
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
-        }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,7 +71,7 @@ class ActionEditorActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(body)
         }
-        save = pill(getString(R.string.action_save), filled = true) { save() }.apply {
+        save = pill(getString(R.string.save), filled = true) { save() }.apply {
             // The library is read off the main thread; saving before it's read would write this
             // action alone over all the others.
             isEnabled = false
@@ -110,7 +107,20 @@ class ActionEditorActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
         }
-        val id = intent.getStringExtra(EXTRA_ID)
+        // Dark mode or a text size change hands the draft straight over; after Android closed
+        // Chronotif it comes back from the saved state.
+        @Suppress("DEPRECATION")
+        kept = lastNonConfigurationInstance as? CustomAction
+        keptSealed = savedInstanceState?.getString(DRAFT)
+        val sealed = keptSealed
+        if (kept == null && sealed != null) CustomActions.unseal(sealed) {
+            kept = it
+            load()
+        } else load()
+    }
+
+    private fun load() {
+        val id = kept?.id ?: intent.getStringExtra(EXTRA_ID)
         CustomActions.load(this) { list ->
             all = list
             save.isEnabled = true
@@ -120,8 +130,19 @@ class ActionEditorActivity : Activity() {
                 saved = it
                 isNew = false
             }
+            kept?.let { draft = it }
+            ready = true
             build()
         }
+    }
+
+    @Deprecated("Activity API")
+    override fun onRetainNonConfigurationInstance(): Any? = if (ready) draft else kept
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // A change of configuration hands the draft over as it is, with nothing to seal.
+        if (!isChangingConfigurations) outState.putString(DRAFT, if (ready) CustomActions.seal(draft) else keptSealed)
     }
 
     private fun build() {
@@ -540,6 +561,7 @@ class ActionEditorActivity : Activity() {
 
     companion object {
         const val EXTRA_ID = "id"
+        private const val DRAFT = "draft"
         private val METHODS = listOf("GET", "POST", "PUT", "PATCH", "DELETE")
 
         fun open(context: Context, id: String?) {
