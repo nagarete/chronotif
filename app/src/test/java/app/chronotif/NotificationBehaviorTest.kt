@@ -1158,6 +1158,32 @@ class NotificationBehaviorTest {
         }
     }
 
+    private fun LockActivity.closeButton(): View? =
+        views(window.decorView).singleOrNull { it.contentDescription?.toString() == "Close player" && it.isShownInTree() }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aPausedPlayerHasItsCloseButtonUnderTheLockScreensLargeArtwork() {
+        plain("Lunch?", 4000, 2, "example.chat")
+        song("Garden", playing = false)
+        withLockView { activity ->
+            assertNotNull("The artwork rests large", activity.bigArtwork())
+            assertNotNull(activity.closeButton())
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aPausedPlayerKeepsItsCloseButtonWhenTheLockScreenHidesContent() {
+        Prefs.lockHideContent = true
+        plain("Lunch?", 4000, 2, "example.chat")
+        song("Garden", playing = false)
+        withLockView { activity ->
+            assertFalse(seen(activity.window.decorView).contains("Garden"))
+            assertNotNull(activity.closeButton())
+        }
+    }
+
     @Test
     fun playingMediaBringsUpTheLockScreenViewButPausedMediaDoesNot() {
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)

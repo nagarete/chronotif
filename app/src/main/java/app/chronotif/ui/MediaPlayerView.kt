@@ -75,7 +75,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     private var meta: MediaMetadata? = null
     /** Whether the callback and ticker run: only while the player can be seen (ADR 0009 keeps a hidden Panel). */
     private var listening = false
-    /** [MediaActionSignal]'s answer for this notification, worked out once, when the × or a swipe first needs it. */
+    /** [MediaActionSignal]'s answer for this notification, or null until [askPlaySignal] has it. */
     private var playSignal: Boolean? = null
     /** The notification whose [playSignal] was last asked for in the background. */
     private var signalAsked: Notification? = null
@@ -92,9 +92,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
      */
     private fun canSwipe(): Boolean {
         val e = entry ?: return false
-        return MediaDismiss.canSwipe(e, playback, context) {
-            playSignal ?: MediaActionSignal.hasPlayWithoutPause(e.n, context).also { playSignal = it }
-        }
+        // [bindClose] has already asked for the signal; until it's in, the player stays put.
+        return MediaDismiss.canSwipe(e, playback, context) { playSignal == true }
     }
 
     /**

@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import app.chronotif.Background
 import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.Viewable
@@ -32,6 +33,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The Media player's close button (ADR 0101), and what a player stops doing in a kept, hidden Panel (ADR 0009). */
 @RunWith(RobolectricTestRunner::class)
@@ -152,12 +155,38 @@ class MediaPlayerViewTest {
             setDeleteIntent(pending)
             addAction(Notification.Action.Builder(null, "Play", pending).build())
         })
-        val end = System.currentTimeMillis() + 5000
-        while (player.shownClose() == null && System.currentTimeMillis() < end) {
-            Thread.sleep(5)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
+        settleBackground()
         assertNotNull(player.shownClose())
+    }
+
+    /** Lets what's queued in the background finish, and its answers arrive. */
+    private fun settleBackground() {
+        val done = CountDownLatch(1)
+        Background.run { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aRepostKeepsTheCloseButtonAsItWasUntilItsOwnAnswerIsIn() {
+        fun withAction(title: String) = entry(protected = true) {
+            setDeleteIntent(pending)
+            addAction(Notification.Action.Builder(null, title, pending).build())
+        }
+        val player = player()
+        player.show(withAction("Play"))
+        settleBackground()
+        assertNotNull(player.shownClose())
+        val hold = CountDownLatch(1)
+        Background.run { hold.await(5, TimeUnit.SECONDS) }
+        try {
+            player.show(withAction("Pause"))
+            assertNotNull("Not known yet, so it doesn't blink", player.shownClose())
+        } finally {
+            hold.countDown()
+        }
+        settleBackground()
+        assertNull("The repost says it plays", player.shownClose())
     }
 
     private fun counting(dismissed: ArrayList<Entry>) = object : CardCallbacks by NoCallbacks {
