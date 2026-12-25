@@ -1006,15 +1006,17 @@ class NotifList(
      * Takes [entries]' cards out of the list at once, so it closes up while Android takes them away;
      * any still there after [wait] ms come back ([CardSource.hideUntilGone]).
      */
-    private fun hideUntilGone(entries: List<Entry>, wait: Long = 900) {
+    private fun hideUntilGone(entries: List<Entry>, wait: Long = GONE_WAIT_MS) {
         entries.forEach { source.hideUntilGone(it, wait) }
         render()
     }
 
     private fun dismissAll(entries: List<Entry>) {
         // If the system refuses (or we lose the listener), the cards come back.
-        hideUntilGone(entries.filter { it.clearable })
-        source.dismissAll(entries)
+        // One posted again with something new while its stack slid away stays.
+        val seen = entries.filter { !it.clearable || source.hideUntilGone(it, GONE_WAIT_MS) }
+        render()
+        if (seen.isNotEmpty()) source.dismissAll(seen)
     }
 
     // --- Rows -------------------------------------------------------------------------
@@ -1209,6 +1211,9 @@ class NotifList(
     private companion object {
         /** Rows made at once, whatever they cost: enough to fill the screen. */
         const val FIRST_SCREEN_ROWS = 12
+
+        /** How long a cleared card stays hidden while Android takes it away. */
+        const val GONE_WAIT_MS = 900L
         /** Time spent making rows per frame after that. */
         const val FRAME_BUDGET_MS = 8L
 

@@ -264,10 +264,20 @@ object Prefs {
         }
     }
 
-    /** A last check ahead of the clock would keep everything out of New until the clock caught up. */
-    fun clockSetBack() {
-        val now = System.currentTimeMillis()
-        if (lastCheck > now) state.edit().putLong("last_check", now).apply()
+    /** Whether something New is measured from is later than [now], as after the clock was set back. */
+    fun aheadOf(now: Long): Boolean = lastCheck > now || runningInNewSince > now ||
+        appLevels.values.any { it.since > now } || channelLevels.values.any { it.since > now }
+
+    /**
+     * After the clock was set back to [now], moves the last check and the times levels were set to
+     * just before it: ahead of the clock they would keep everything out of New until it caught up.
+     */
+    fun clockSetBack(now: Long) {
+        if (!aheadOf(now)) return
+        val before = now - 1
+        state.edit().putLong("last_check", minOf(lastCheck, before)).putLong(RUNNING_IN_NEW, minOf(runningInNewSince, before)).apply()
+        if (appLevels.values.any { it.since > now }) keepLevels(appLevels.mapValues { (_, l) -> AppLevel(l.level, minOf(l.since, before)) })
+        if (channelLevels.values.any { it.since > now }) keepChannels(channelLevels.mapValues { (_, c) -> ChannelLevel(c.level, minOf(c.since, before)) })
     }
 
     private const val SEP = '\u001F'
@@ -323,8 +333,7 @@ object Prefs {
         val next = Attention.relevel(from, level, lastCheck, now)
         // A Normal app's own split matters only until the next check passes it.
         val kept = (appLevels + (appId to next)).filter { (_, l) -> l.level != Level.NORMAL || l.since > lastCheck }
-        levels = kept
-        sp.edit().putStringSet("app_levels", kept.entries.map { (id, l) -> "$id$SEP${l.level}$SEP${l.since}" }.toSet()).apply()
+        keepLevels(kept)
         // Excluding counts as a check of every channel's cards, those with a level of their own too
         // (ADR 0031); following channels take it from the app's split.
         if (level == Level.EXCLUDED && from.level != Level.EXCLUDED) {
@@ -335,6 +344,11 @@ object Prefs {
             })
         }
         NotifStore.changed()
+    }
+
+    private fun keepLevels(all: Map<String, AppLevel>) {
+        levels = all
+        sp.edit().putStringSet("app_levels", all.entries.map { (id, l) -> "$id$SEP${l.level}$SEP${l.since}" }.toSet()).apply()
     }
 
     /** Gives [channelId] its own [level] now, or with null makes it follow its app again. */
@@ -1051,7 +1065,11 @@ object Prefs {
         get() = sp.getBoolean("nightly_updates", BuildConfig.NIGHTLY)
         set(v) {
             // The other channel's update is no longer what a check would install.
-            if (v != nightlyUpdates) updateAvailable = null
+            if (v != nightlyUpdates) {
+                updateAvailable = null
+                // Back on this channel, its update is offered again.
+                updateOffered = null
+            }
             sp.edit().putBoolean("nightly_updates", v).apply()
         }
 

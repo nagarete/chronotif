@@ -84,8 +84,9 @@ interface CardSource {
     /**
      * Hides [e]'s card while Android or the app takes it away, for up to [waitMs]: see
      * [NotifStore.hideUntilGone]. A source that takes cards away at once has nothing to wait for.
+     * False when [e] has something new the user hasn't seen, so it stays.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long) {}
+    fun hideUntilGone(e: Entry, waitMs: Long): Boolean = true
 
     /** Whether [key]'s card is hidden by [hideUntilGone] now. */
     fun isHiding(key: String): Boolean = false

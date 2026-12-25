@@ -111,17 +111,18 @@ object NotifStore {
      * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
      * there after [waitMs], it shows again. Reposts that only refresh it, such as a player's progress,
      * stay hidden; one that brings something new ([news]), such as a new message, shows at once.
+     * False when it already did during the swipe: the user never saw that, so it mustn't be cleared.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long) {
-        val now = entries[e.key] ?: return
+    fun hideUntilGone(e: Entry, waitMs: Long): Boolean {
+        val now = entries[e.key] ?: return true
         swiped.remove(e.key)?.let(main::removeCallbacksAndMessages)
         val s = Swiped(Content.incomingMessage(e.n), Content.signature(e.n), SystemClock.uptimeMillis() + waitMs)
-        // Posted again during the swipe: the user never saw what's there now.
-        if (now !== e && news(now.n, s)) return
+        if (now !== e && news(now.n, s)) return false
         swiped[e.key] = s
         // The lists and counts look again once it's due, whatever is open by then.
         main.postAtTime({ if (swiped.remove(e.key) != null) changed() }, s, s.until)
         changed()
+        return true
     }
 
     /** Whether [key]'s card is hidden by [hideUntilGone] now. */
@@ -222,7 +223,8 @@ object NotifStore {
 
     /**
      * Starts over with [active], the notifications showing now, or null when Android wouldn't say.
-     * One stamped ahead of the clock, which was set back since, arrives now, and so does the last check.
+     * One stamped ahead of the clock, which was set back since, arrives now when it came after the
+     * last check, and just before it when it was checked.
      */
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
@@ -231,8 +233,10 @@ object NotifStore {
         forgetPresses()
         active?.let { all -> hidden.keys.retainAll(all.map { it.key }.toSet()) }
         clock.clear(System.currentTimeMillis(), Prefs.refreshed)
-        active?.sortedBy { it.postTime }?.forEach { put(it, map, System.currentTimeMillis()) }
-        Prefs.clockSetBack()
+        val now = System.currentTimeMillis()
+        val seen = Prefs.lastCheck
+        Prefs.clockSetBack(now)
+        active?.sortedBy { it.postTime }?.forEach { put(it, map, if (it.postTime > seen) now else now - 1) }
         // Without a list, nothing says these notifications are gone.
         if (active != null) {
             Prefs.forgetOpened(entries.keys)
@@ -240,6 +244,10 @@ object NotifStore {
         }
         changed()
     }
+
+    /** Whether the clock was set back past a notification's arrival or the last check. */
+    fun aheadOfClock(now: Long = System.currentTimeMillis()): Boolean =
+        Prefs.aheadOf(now) || entries.values.any { it.alertTime > now }
 
     fun disconnect() {
         connected = false

@@ -161,10 +161,13 @@ object Files {
 
     /**
      * [word] with its accents (or Korean syllables) as single characters, as most apps save a name,
-     * and split up, as a Mac does: they look the same, but the index only compares characters.
+     * and split up, as a Mac does: they look the same, but the index only compares characters. And
+     * without them, as names are often typed: "résumé" finds "resume.pdf".
      */
     private fun spellings(word: String): Set<String> =
-        setOf(Normalizer.normalize(word, Normalizer.Form.NFC), Normalizer.normalize(word, Normalizer.Form.NFD))
+        setOf(Normalizer.normalize(word, Normalizer.Form.NFC), Normalizer.normalize(word, Normalizer.Form.NFD),
+            // A lone accent folds to nothing, which every name would match.
+            app.chronotif.core.AppMatch.fold(word).ifEmpty { word })
 
     private fun like(w: String) = w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 

@@ -77,6 +77,15 @@ class UpdateAvailableTest {
     }
 
     @Test
+    fun leavingNightlyAndComingBackOffersItsBuildAgain() {
+        Prefs.nightlyUpdates = true
+        Updater.offer(context, "9.0.1-nightly.1", confirm)
+        Prefs.nightlyUpdates = false
+        Prefs.nightlyUpdates = true
+        assertFalse(Updater.alreadyAsked(context, "9.0.1-nightly.1"))
+    }
+
+    @Test
     fun aNightlyThatCanInstallByItselfIsNeverHeldBack() {
         Prefs.nightlyUpdates = true
         Updater.offer(context, "9.0.1-nightly.1", confirm)

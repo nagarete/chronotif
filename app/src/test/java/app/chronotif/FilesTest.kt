@@ -45,6 +45,8 @@ class FilesTest {
         assertEquals(listOf("Caf\u00e9.pdf", "Cafe\u0301 menu.pdf"), found("caf\u00e9"))
         assertEquals("Korean", listOf("\uD68C\uC758.pdf"), found("\uD68C\uC758"))
         assertEquals("Every word counts", listOf("Cafe\u0301 menu.pdf"), found("caf\u00e9 MENU"))
+        assertEquals("Saved without them", listOf("resume.pdf"), found("r\u00e9sum\u00e9"))
+        assertEquals("A lone accent isn't every file", listOf("Cafe\u0301 menu.pdf"), found("\u0301"))
         assertFalse("Accents matter in file names", "Caf\u00e9.pdf" in found("cafe"))
     }
 
@@ -62,7 +64,7 @@ class FilesTest {
             db = SQLiteDatabase.create(null)
             db.execSQL("CREATE TABLE files(_id INTEGER, _display_name TEXT, mime_type TEXT, media_type INTEGER, " +
                 "date_modified INTEGER, relative_path TEXT, title TEXT, artist TEXT, album TEXT)")
-            listOf("Caf\u00e9.pdf", "Cafe\u0301 menu.pdf", "\uD68C\uC758.pdf", "Invoice.pdf").forEachIndexed { i, name ->
+            listOf("Caf\u00e9.pdf", "Cafe\u0301 menu.pdf", "\uD68C\uC758.pdf", "Invoice.pdf", "resume.pdf").forEachIndexed { i, name ->
                 db.execSQL("INSERT INTO files VALUES(?, ?, 'application/pdf', 6, ?, 'Download/', NULL, NULL, NULL)",
                     arrayOf<Any>(i, name, 1000 - i))
             }

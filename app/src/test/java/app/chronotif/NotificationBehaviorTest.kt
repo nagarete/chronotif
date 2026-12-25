@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import app.chronotif.core.Kind
+import app.chronotif.core.Level
 import app.chronotif.core.LockClock
 import app.chronotif.ui.LockActivity
 import app.chronotif.ui.MediaPlayerView
@@ -1972,6 +1973,43 @@ class NotificationBehaviorTest {
         NotifStore.connect(arrayOf(ahead), ranking)
         assertEquals("What was checked stays checked", 0, NotifStore.newCount())
         plain("later", System.currentTimeMillis() + 1000, 2, "example.chat")
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
+    fun cardsStampedAheadOfTheClockKeepTheirSideOfTheLastCheck() {
+        val now = System.currentTimeMillis()
+        val hour = 3_600_000L
+        @Suppress("DEPRECATION")
+        fun ahead(id: Int, time: Long) = StatusBarNotification("example.mail", "example.mail", id, null, 1000, 0, 0,
+            plain("mail $id", ""), Process.myUserHandle(), time)
+        val state = context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE)
+        state.edit().putLong("last_check", now + hour).commit()
+        NotifStore.connect(arrayOf(ahead(1, now + hour / 2), ahead(2, now + 2 * hour)), ranking)
+        assertEquals("Only the one that came after the check is New", 1, NotifStore.newCount())
+
+        // Checked before the clock was put right, with a card stamped later than now.
+        state.edit().putLong("last_check", now - hour).commit()
+        post(plain("late", ""), time = now + hour, pkg = "example.chat")
+        assertTrue(NotifStore.aheadOfClock())
+        NotifStore.connect(arrayOf(ahead(3, now + hour)), ranking)
+        assertFalse(NotifStore.aheadOfClock())
+        assertEquals(1, NotifStore.newCount())
+        Thread.sleep(2)
+        Prefs.markChecked(System.currentTimeMillis())
+        assertEquals("A check still checks it", 0, NotifStore.newCount())
+    }
+
+    @Test
+    fun anAppMadePriorityByAClockThatRanAheadStillShowsWhatArrives() {
+        val now = System.currentTimeMillis()
+        val e = plain("before", now - 1000, 1, "example.chat")
+        Prefs.setAppLevel(e.appId, Level.QUIET, now)
+        Prefs.setAppLevel(e.appId, Level.PRIORITY, now + 86_400_000)
+        assertTrue(NotifStore.aheadOfClock())
+        NotifStore.connect(emptyArray(), ranking)
+        assertEquals(Level.PRIORITY, Prefs.appLevel(e.appId).level)
+        plain("after", System.currentTimeMillis() + 1000, 2, "example.chat")
         assertEquals(1, NotifStore.newCount())
     }
 
@@ -4411,29 +4449,50 @@ class NotificationBehaviorTest {
 
     // --- Swipes cut short ---
 
+    /** Swipes the only stack in [container] away with real frames, running [midway] while it slides. */
+    private fun swipeStackAway(container: LinearLayout, midway: () -> Unit) {
+        val card = views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card
+        measure(card, 1000)
+        // Real frames, or the slide would be over at once.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        try {
+            fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+            touch(MotionEvent.ACTION_DOWN, 100f)
+            touch(MotionEvent.ACTION_MOVE, 700f)
+            touch(MotionEvent.ACTION_UP, 700f)
+            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+            assertTrue("Still sliding", card.swipe.dismissing && !card.swipe.swept)
+            midway()
+            repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        }
+    }
+
     @Test
     fun aSwipedStackClearsThoughTheListIsDrawnWhileItSlides() {
         val e = chat("one", "two", from = 1000)
         withClearingPanelList { list, container, dismissed ->
-            val card = views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card
-            measure(card, 1000)
-            // Real frames, or the slide would be over at once.
-            org.robolectric.shadows.ShadowChoreographer.setPaused(true)
-            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-            try {
-                fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
-                touch(MotionEvent.ACTION_DOWN, 100f)
-                touch(MotionEvent.ACTION_MOVE, 700f)
-                touch(MotionEvent.ACTION_UP, 700f)
-                repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
-                assertTrue("Still sliding", card.swipe.dismissing && !card.swipe.swept)
+            swipeStackAway(container) {
                 plain("Download 41%", 5000, 9, "example.browser")
                 list.render()
-                repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
-            } finally {
-                org.robolectric.shadows.ShadowChoreographer.setPaused(false)
             }
             assertEquals(listOf(e.key), dismissed)
+        }
+    }
+
+    @Test
+    fun aCardPostedAgainWhileItsStackSlidesAwayIsNotCleared() {
+        val old = (1..3).map { plain("Parcel $it", 1000L * it, it, "example.shop") }
+        Prefs.markChecked(10_000)
+        withClearingPanelList { list, container, dismissed ->
+            swipeStackAway(container) {
+                plain("Parcel 1 is at your door", 11_000, 1, "example.shop")
+                list.render()
+            }
+            assertEquals(setOf(old[1].key, old[2].key), dismissed.toSet())
+            assertEquals(1, NotifStore.newCount())
         }
     }
 

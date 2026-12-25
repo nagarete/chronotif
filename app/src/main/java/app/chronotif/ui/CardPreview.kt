@@ -403,7 +403,8 @@ class CardPreview private constructor(
 
     private fun send() {
         val text = reply.text
-        if (text.isEmpty() || replyIndex < 0) return
+        // Send on the keyboard still works while the Preview fades out.
+        if (closing || text.isEmpty() || replyIndex < 0) return
         if (actions.sendReply(replyIndex, text)) close() else replyFailed.visibility = VISIBLE
     }
 

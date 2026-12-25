@@ -63,7 +63,7 @@ class ListenerService : NotificationListenerService() {
                     Prefs.flushNotified()
                 }
                 Intent.ACTION_USER_PRESENT -> LockSession.unlocked()
-                Intent.ACTION_TIME_CHANGED -> if (Prefs.lastCheck > System.currentTimeMillis()) resync()
+                Intent.ACTION_TIME_CHANGED -> if (NotifStore.aheadOfClock()) resync()
             }
         }
     }
