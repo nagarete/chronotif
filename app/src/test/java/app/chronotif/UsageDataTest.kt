@@ -274,4 +274,27 @@ class UsageDataTest {
         assertTrue(Prefs.usageStepsSent.isEmpty())
         assertEquals(0L, Prefs.usageSetupSince)
     }
+
+    @Test
+    fun aStepReachedBeforeTheInstallIsMadeIsStillSent() {
+        saved.edit().clear().commit()
+        sent.clear()
+        val waiting = ArrayList<Runnable>()
+        UsageData.worker = Executor { waiting += it }
+        UsageData.init(context)
+        UsageData.setupStep(Usage.SetupStep.WELCOME)
+        waiting.toList().forEach { it.run() }
+        assertTrue(sent.any { "\"welcome\"" in it })
+    }
+
+    @Test
+    fun offOnAndOffAgainBehindASlowSendLeavesNoInstallId() {
+        val waiting = ArrayList<Runnable>()
+        UsageData.worker = Executor { waiting += it }
+        UsageData.set(false)
+        UsageData.set(true)
+        UsageData.set(false)
+        waiting.toList().forEach { it.run() }
+        assertNull(Prefs.usageId)
+    }
 }

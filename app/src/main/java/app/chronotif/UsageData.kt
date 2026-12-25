@@ -109,6 +109,8 @@ object UsageData {
         if (!built) return
         if (on) {
             worker.execute {
+                // Turned off again while a slow send held the worker up.
+                if (!Prefs.usageData) return@execute
                 if (Prefs.usageId == null) start()
                 sendDue()
             }
@@ -133,7 +135,6 @@ object UsageData {
             Prefs.clearUsage()
             forget()
         }
-        Prefs.usageId = UUID.randomUUID().toString()
         Prefs.usageDay = today()
         Prefs.usageOnPending = true
         // Only the first Usage data install after a fresh install sends setup steps; turning it
@@ -141,6 +142,8 @@ object UsageData {
         Prefs.usageSetupSince = Prefs.takeFirstOpen()
         // Exits from before this install was counting aren't counted.
         Prefs.usageExitsSeen = System.currentTimeMillis()
+        // Last: with an ID, [setupStep] trusts that the rest is set.
+        Prefs.usageId = UUID.randomUUID().toString()
     }
 
     private fun forget() {
@@ -175,10 +178,12 @@ object UsageData {
      * A setup step reached: queued once per install, keyed by [once] (each Tutorial part has its
      * own), and sent at once rather than with the next day's counts. Installs that started before
      * setup steps existed send none. The checks here read in-memory prefs, so it's cheap to call
-     * on every handle show or Panel open.
+     * on every handle show or Panel open. On the first start the worker may not have made the
+     * install yet; the step then waits behind it, and [queueStep] checks again.
      */
     fun setupStep(step: Usage.SetupStep, props: Map<String, String> = emptyMap(), once: String = step.key) {
-        if (!active || Prefs.usageSetupSince == 0L || once in Prefs.usageStepsSent) return
+        if (!built || !Prefs.usageData || once in Prefs.usageStepsSent) return
+        if (Prefs.usageId != null && Prefs.usageSetupSince == 0L) return
         worker.execute {
             if (queueStep(step, props, once)) sendDue()
         }
