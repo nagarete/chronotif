@@ -28,7 +28,6 @@
     <string name="level_quiet_desc">Straight to Earlier; never New, never wakes the lock screen</string>
     <string name="level_excluded_desc">Never shown in Chronotif, calls and players included</string>
     <string name="app_levels">App levels</string>
-    <string name="app_levels_desc">Priority, Quiet or Excluded, by app or by channel</string>
     <string name="app_levels_note">Priority stays on top, Quiet goes to Earlier, Excluded never shows. To keep one card on top, hold it and tap Pin</string>
     <string name="app_levels_search">Search apps</string>
     <string name="app_levels_changed">Changed</string>
@@ -455,9 +454,9 @@
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>
-    <string name="settings_keywords_lock_show_time">clock hide hidden remove off time</string>
+    <string name="settings_keywords_lock_show_time">clock hide hidden remove off time status bar</string>
     <string name="settings_keywords_lock_show_date">clock hide hidden remove off day weekday</string>
-    <string name="settings_keywords_lock_preview_wallpaper">background image photo picture real</string>
+    <string name="settings_keywords_lock_preview_wallpaper">background image photo picture real files access allow pick</string>
     <string name="settings_keywords_lock_wallpaper">background image photo picture own setup</string>
     <string name="settings_keywords_lock_clock_style">font typeface weight thin bold serif mono</string>
     <string name="settings_keywords_lock_clock_colour">color tint white black text</string>
@@ -466,7 +465,6 @@
     <string name="settings_keywords_lock_clock_size">time clock font text big small</string>
     <string name="settings_keywords_fingerprint_fit">fingerprint sensor fod overlap covered bottom unlock</string>
     <string name="settings_keywords_search_setup_widget">home screen bar launcher</string>
-    <string name="settings_keywords_search_setup_tile">quick settings</string>
     <string name="settings_keywords_setup_tutorial">learn guide how practice try</string>
     <string name="settings_keywords_search_engine">google duckduckgo bing brave web browser</string>
     <string name="settings_keywords_update_auto">upgrade install</string>
@@ -495,7 +493,6 @@
     <string name="turn_on">Turn on</string>
     <string name="add">Add</string>
     <string name="not_now">Not now</string>
-    <string name="search_finds">What Search finds</string>
     <string name="setup_progress_count">%1$d/%2$d</string>
 
     <string name="setup_panel">Panel</string>
@@ -593,7 +590,6 @@
     <string name="colour_black">Black</string>
     <string name="handle_new_colour">When something is new</string>
     <string name="handle_pending_colour">When something is pending</string>
-    <string name="handle_pending_desc">Anything in New or Earlier you haven\'t cleared</string>
     <string name="colour_accent">Your accent colour</string>
     <string name="colour_blue">Blue</string>
     <string name="colour_green">Green</string>
@@ -630,7 +626,6 @@
     <string name="header_open_alarms">Open alarms</string>
     <string name="header_open_calendar">Open calendar</string>
     <string name="header_settings">Settings button</string>
-    <string name="search_can_do">What Search can do</string>
     <string name="search_can_apps">Apps</string>
     <string name="search_can_apps_desc">An app\'s name or any word in it: music finds YouTube Music</string>
     <string name="search_can_math">Quick math</string>
@@ -835,10 +830,8 @@
     <string name="lock_double_tap">Double-tap to sleep</string>
     <string name="lock_clock">Clock</string>
     <string name="lock_show_time">Show time</string>
-    <string name="lock_show_time_desc">The status bar still shows it</string>
     <string name="lock_show_date">Show date</string>
     <string name="lock_preview_wallpaper">Wallpaper behind the clock</string>
-    <string name="lock_preview_wallpaper_desc">Allow All files access, or pick a picture of it</string>
     <string name="lock_preview_wallpaper_allow">Allow access</string>
     <string name="lock_preview_wallpaper_pick">Pick</string>
     <string name="lock_preview_wallpaper_remove">Remove</string>
@@ -882,7 +875,6 @@
     <string name="lock_clock_position">Clock position: %1$d%%</string>
     <string name="lock_clock_position_top">Clock position: top</string>
     <string name="lock_clock_size">Clock size: %1$d</string>
-    <string name="lock_clock_desc">Lower down, the clock moves up when cards need room</string>
     <string name="lock_double_tap_desc">Double-tap empty space to turn the screen off</string>
     <string name="lock_shortcuts">Shortcuts</string>
     <string name="lock_shortcut_left">Left</string>

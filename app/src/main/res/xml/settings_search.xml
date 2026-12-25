@@ -46,37 +46,29 @@
     <section name="HANDLE">
         <setting title="@string/handle_use" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
         <tab title="@string/handle_look">
-            <group heading="@string/handle_look">
-                <setting title="@string/handle_shape" />
-                <setting title="@string/handle_side" />
-                <setting title="@string/handle_fill" keywords="@string/settings_keywords_handle_fill" />
-                <setting title="@string/handle_count" summary="@string/handle_count_desc" keywords="@string/settings_keywords_handle_count" />
-                <setting title="@string/handle_count_size" keywords="@string/settings_keywords_handle_count_size" />
-                <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
-            </group>
+            <setting title="@string/handle_shape" />
+            <setting title="@string/handle_side" />
+            <setting title="@string/handle_fill" keywords="@string/settings_keywords_handle_fill" />
+            <setting title="@string/handle_count" summary="@string/handle_count_desc" keywords="@string/settings_keywords_handle_count" />
+            <setting title="@string/handle_count_size" keywords="@string/settings_keywords_handle_count_size" />
+            <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
         </tab>
         <tab title="@string/handle_gestures">
-            <group heading="@string/handle_gestures">
-                <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
-                <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
-            </group>
+            <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
+            <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
+            <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
+            <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
+            <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
+            <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
         </tab>
         <tab title="@string/handle_colours">
-            <group heading="@string/handle_colours">
-                <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
-                <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
-                <setting title="@string/handle_pending_colour" summary="@string/handle_pending_desc" keywords="@string/settings_keywords_handle_pending_colour" />
-            </group>
+            <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
+            <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
+            <setting title="@string/handle_pending_colour" keywords="@string/settings_keywords_handle_pending_colour" />
         </tab>
         <tab title="@string/handle_placement">
-            <group heading="@string/handle_placement">
-                <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
-                <setting title="@string/handle_landscape" />
-            </group>
+            <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
+            <setting title="@string/handle_landscape" />
         </tab>
     </section>
 
@@ -94,21 +86,19 @@
             <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
         </tab>
         <tab title="@string/header_title">
-            <group heading="@string/header_title">
-                <setting title="@string/header_clock" />
-                <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" when="clock" />
-                <setting title="@string/time_format" summary="@string/time_format_note" keywords="@string/settings_keywords_time_format" />
-                <setting title="@string/header_date" keywords="@string/settings_keywords_header_date" />
-                <setting title="@string/header_date_position" when="clock_and_date" />
-                <setting title="@string/header_date_align" when="date_beside_clock" />
-                <setting title="@string/header_weekday" keywords="@string/settings_keywords_header_weekday" when="date" />
-                <setting title="@string/header_month" keywords="@string/settings_keywords_header_month" when="date" />
-                <setting title="@string/header_year" when="date" />
-                <setting title="@string/header_settings" />
-            </group>
+            <setting title="@string/header_clock" />
+            <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" when="clock" />
+            <setting title="@string/time_format" summary="@string/time_format_note" keywords="@string/settings_keywords_time_format" />
+            <setting title="@string/header_date" keywords="@string/settings_keywords_header_date" />
+            <setting title="@string/header_date_position" when="clock_and_date" />
+            <setting title="@string/header_date_align" when="date_beside_clock" />
+            <setting title="@string/header_weekday" keywords="@string/settings_keywords_header_weekday" when="date" />
+            <setting title="@string/header_month" keywords="@string/settings_keywords_header_month" when="date" />
+            <setting title="@string/header_year" when="date" />
+            <setting title="@string/header_settings" />
         </tab>
         <!-- A Tab with keywords is found by its name too, as a section's page is. -->
-        <tab title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels">
+        <tab title="@string/app_levels" keywords="@string/settings_keywords_app_levels">
             <setting title="@string/priority_limit" summary="@string/priority_limit_desc" keywords="@string/settings_keywords_priority_limit" />
         </tab>
     </section>
@@ -119,19 +109,15 @@
             <setting title="@string/appearance_accent" keywords="@string/settings_keywords_accent" />
         </tab>
         <tab title="@string/appearance_backdrop">
-            <group heading="@string/appearance_backdrop">
-                <setting title="@string/appearance_blur" />
-                <setting title="@string/instant_blur" summary="@string/instant_blur_desc" keywords="@string/settings_keywords_instant_blur" />
-                <setting title="@string/appearance_dim" />
-            </group>
+            <setting title="@string/appearance_blur" />
+            <setting title="@string/instant_blur" summary="@string/instant_blur_desc" keywords="@string/settings_keywords_instant_blur" />
+            <setting title="@string/appearance_dim" />
         </tab>
         <tab title="@string/appearance_cards">
-            <group heading="@string/appearance_cards">
-                <setting title="@string/appearance_finish" summary="@string/appearance_finish_desc" keywords="@string/settings_keywords_finish" />
-                <setting title="@string/appearance_opacity" />
-                <setting title="@string/appearance_corner" keywords="@string/settings_keywords_corner" />
-                <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
-            </group>
+            <setting title="@string/appearance_finish" summary="@string/appearance_finish_desc" keywords="@string/settings_keywords_finish" />
+            <setting title="@string/appearance_opacity" />
+            <setting title="@string/appearance_corner" keywords="@string/settings_keywords_corner" />
+            <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
         </tab>
     </section>
 
@@ -156,13 +142,11 @@
             <setting title="@string/lock_wallpaper" keywords="@string/settings_keywords_lock_wallpaper" />
         </tab>
         <tab title="@string/lock_clock">
-            <group heading="@string/lock_clock">
-                <setting title="@string/lock_show_time" summary="@string/lock_show_time_desc" keywords="@string/settings_keywords_lock_show_time" />
-                <setting title="@string/lock_show_date" keywords="@string/settings_keywords_lock_show_date" />
-                <setting title="@string/lock_preview_wallpaper" summary="@string/lock_preview_wallpaper_desc" keywords="@string/settings_keywords_lock_preview_wallpaper" />
-                <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
-                <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
-            </group>
+            <setting title="@string/lock_show_time" keywords="@string/settings_keywords_lock_show_time" />
+            <setting title="@string/lock_show_date" keywords="@string/settings_keywords_lock_show_date" />
+            <setting title="@string/lock_preview_wallpaper" keywords="@string/settings_keywords_lock_preview_wallpaper" />
+            <setting title="@string/lock_clock_position" keywords="@string/settings_keywords_lock_clock_position" />
+            <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
             <group heading="@string/lock_clock_look">
                 <setting title="@string/lock_clock_style" keywords="@string/settings_keywords_lock_clock_style" />
                 <setting title="@string/lock_clock_colour" keywords="@string/settings_keywords_lock_clock_colour" />
@@ -170,12 +154,10 @@
             </group>
         </tab>
         <tab title="@string/lock_shortcuts">
-            <group heading="@string/lock_shortcuts">
-                <setting title="@string/lock_shortcut_left" />
-                <setting title="@string/lock_shortcut_right" />
-                <setting title="@string/lock_shortcut_haptics_off" summary="@string/lock_shortcut_haptics_off_desc" when="haptics_off" />
-                <setting title="@string/qr_scanner" summary="@string/qr_needs_lens" when="lens_missing" />
-            </group>
+            <setting title="@string/lock_shortcut_left" />
+            <setting title="@string/lock_shortcut_right" />
+            <setting title="@string/lock_shortcut_haptics_off" summary="@string/lock_shortcut_haptics_off_desc" when="haptics_off" />
+            <setting title="@string/qr_scanner" summary="@string/qr_needs_lens" when="lens_missing" />
         </tab>
     </section>
 
@@ -185,38 +167,34 @@
             <setting title="@string/search_suggestions_switch" summary="@string/search_suggestions_switch_desc" keywords="@string/settings_keywords_search_suggestions" />
             <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
             <setting title="@string/search_setup_widget" summary="@string/search_setup_widget_desc" keywords="@string/settings_keywords_search_setup_widget" />
-            <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
+            <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" />
             <setting title="@string/search_look" summary="@string/search_look_desc" keywords="@string/settings_keywords_search_look" />
         </tab>
         <tab title="@string/settings_tab_finds">
-            <group heading="@string/search_finds">
-                <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
-                <setting title="@string/search_calls" summary="@string/search_calls_desc" />
-                <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
-                <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
-                <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
-                <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
-            </group>
+            <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
+            <setting title="@string/search_calls" summary="@string/search_calls_desc" />
+            <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
+            <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
+            <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
+            <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
         </tab>
         <tab title="@string/settings_tab_can_do">
-            <group heading="@string/search_can_do">
-                <setting title="@string/search_can_apps" summary="@string/search_can_apps_desc" />
-                <setting title="@string/search_can_math" summary="@string/search_can_math_desc" />
-                <setting title="@string/search_can_units" summary="@string/search_can_units_desc" />
-                <setting title="@string/search_can_time" summary="@string/search_can_time_desc" />
-                <setting title="@string/search_can_currency" summary="@string/search_can_currency_desc" />
-                <setting title="@string/search_can_definitions" summary="@string/search_can_definitions_desc" />
+            <setting title="@string/search_can_apps" summary="@string/search_can_apps_desc" />
+            <setting title="@string/search_can_math" summary="@string/search_can_math_desc" />
+            <setting title="@string/search_can_units" summary="@string/search_can_units_desc" />
+            <setting title="@string/search_can_time" summary="@string/search_can_time_desc" />
+            <setting title="@string/search_can_currency" summary="@string/search_can_currency_desc" />
+            <setting title="@string/search_can_definitions" summary="@string/search_can_definitions_desc" />
 
-                <setting title="@string/search_can_contacts" summary="@string/search_can_contacts_desc" />
-                <setting title="@string/search_can_calendar" summary="@string/search_can_calendar_desc" />
-                <setting title="@string/search_can_files" summary="@string/search_can_files_desc" />
-                <setting title="@string/search_can_clock" summary="@string/search_can_clock_desc" />
-                <setting title="@string/search_can_number" summary="@string/search_can_number_desc" />
-                <setting title="@string/search_can_settings" summary="@string/search_can_settings_desc" />
-                <setting title="@string/search_can_web" summary="@string/search_can_web_desc" />
-                <setting title="@string/search_can_tabs" summary="@string/search_can_tabs_desc" keywords="@string/settings_keywords_search_can_tabs" />
-                <setting title="@string/search_can_handoff" summary="@string/search_can_handoff_desc" keywords="@string/settings_keywords_search_can_handoff" />
-            </group>
+            <setting title="@string/search_can_contacts" summary="@string/search_can_contacts_desc" />
+            <setting title="@string/search_can_calendar" summary="@string/search_can_calendar_desc" />
+            <setting title="@string/search_can_files" summary="@string/search_can_files_desc" />
+            <setting title="@string/search_can_clock" summary="@string/search_can_clock_desc" />
+            <setting title="@string/search_can_number" summary="@string/search_can_number_desc" />
+            <setting title="@string/search_can_settings" summary="@string/search_can_settings_desc" />
+            <setting title="@string/search_can_web" summary="@string/search_can_web_desc" />
+            <setting title="@string/search_can_tabs" summary="@string/search_can_tabs_desc" keywords="@string/settings_keywords_search_can_tabs" />
+            <setting title="@string/search_can_handoff" summary="@string/search_can_handoff_desc" keywords="@string/settings_keywords_search_can_handoff" />
         </tab>
     </section>
 

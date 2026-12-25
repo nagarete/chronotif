@@ -1083,7 +1083,7 @@ class SetupActivity : Activity() {
             accentRow(preview)
         }
         val offered = Backdrop.offered(this)
-        if (tab == R.string.appearance_backdrop) group(R.string.appearance_backdrop) {
+        if (tab == R.string.appearance_backdrop) group {
             slider(R.string.appearance_blur, 100 / Appearance.BLUR_STEP, Prefs.blur / Appearance.BLUR_STEP,
                 label = { blurLabel(it * Appearance.BLUR_STEP) }, onDone = ::reshow) {
                 Prefs.blur = it * Appearance.BLUR_STEP
@@ -1102,7 +1102,7 @@ class SetupActivity : Activity() {
                 preview.refresh()
             }
         }
-        if (tab == R.string.appearance_cards) group(R.string.appearance_cards) {
+        if (tab == R.string.appearance_cards) group {
             val glass = Prefs.finish == Appearance.Finish.GLASS
             segmented(R.string.appearance_finish, finishes.map { getString(it.second) },
                 finishes.indexOfFirst { it.first == Prefs.finish }, note = getString(R.string.appearance_finish_desc)) {
@@ -1299,13 +1299,13 @@ class SetupActivity : Activity() {
 
     /** What each Handle gesture does (ADR 0022). */
     private fun handleGestures() {
-        group(R.string.handle_gestures) {
+        group {
             app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
         }
     }
 
     private fun handleLook() {
-        group(R.string.handle_look) {
+        group {
             tiles(R.string.handle_shape, shapes.map { (name, shape) -> getString(name) to { EdgeHandle.preview(this, shape) } },
                 columns = 3, selected = shapes.indexOfFirst { it.second == Prefs.handleShape }) {
                 val wasLine = Prefs.handleShape == Prefs.SHAPE_LINE
@@ -1356,7 +1356,7 @@ class SetupActivity : Activity() {
     }
 
     private fun handleColours() {
-        group(R.string.handle_colours) {
+        group {
             // Each colour ends with Your own colour, which opens the picker and is only picked on Use colour.
             fun colour(title: Int, options: List<Pair<Int, Int>>, dot: (Int) -> Int?, custom: Int,
                 pref: KMutableProperty0<Int>, rgb: KMutableProperty0<Int>) =
@@ -1383,7 +1383,7 @@ class SetupActivity : Activity() {
     }
 
     private fun handlePlacement() {
-        group(R.string.handle_placement) {
+        group {
             slider(R.string.handle_position, 100, (Prefs.handleY * 100).toInt()) {
                 Prefs.handleY = it / 100f
                 applyHandle()
@@ -1517,7 +1517,7 @@ class SetupActivity : Activity() {
         val setups = LockSetups.all()
         val cur = LockSetups.current
         val wallpaper = SharedWallpaper(this)
-        group(R.string.lock_setups) {
+        group {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, dp(6), 0)
@@ -1642,7 +1642,7 @@ class SetupActivity : Activity() {
             available(position, Prefs.lockShowTime || Prefs.lockShowDate)
             available(size, Prefs.lockShowTime)
         }
-        group(R.string.lock_clock) {
+        group {
             val aside = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             target.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1776,7 +1776,7 @@ class SetupActivity : Activity() {
         editingSetup()
         val lens = app.chronotif.GoogleLens.installed(this)
         val haptics = app.chronotif.Haptics.on(this)
-        group(R.string.lock_shortcuts) {
+        group {
             slot(R.string.lock_shortcut_left, left = true, lens)
             slot(R.string.lock_shortcut_right, left = false, lens)
             // Android drops every app's touch vibration while it's off, so holding a shortcut can't be felt.
@@ -2182,7 +2182,7 @@ class SetupActivity : Activity() {
     private fun header() {
         val preview = PanelHeaderPreview(this)
         body.addView(preview, gap(8))
-        group(R.string.header_title) {
+        group {
             // Hidden with the clock or the date they set up; the line-up only matters beside the clock.
             val clockOptions = ArrayList<View>()
             val dateOptions = ArrayList<View>()
@@ -2553,7 +2553,7 @@ class SetupActivity : Activity() {
                             tab = res("title")?.takeIf { it in section.tabs } ?: error("A tab its section lacks in settings_search.xml")
                             res("keywords")?.let { keywords ->
                                 val name = getString(tab)
-                                val other = listOfNotNull(getString(section.title), res("summary")?.let(::getString), getString(keywords))
+                                val other = listOf(getString(section.title), getString(keywords))
                                 out += Entry(section, tab, null, name, getString(section.title), SettingMatch.Doc(name, other.joinToString(" ")))
                             }
                         }
@@ -2857,12 +2857,11 @@ class SetupActivity : Activity() {
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
     /**
-     * Rows joined into one [SettingGroup], under an optional heading. The helpers called in [block]
+     * Rows joined into one [SettingGroup], under an optional heading, left out where the open Tab's
+     * chip already names the group. The helpers called in [block]
      * add their rows to it.
      */
     private fun group(heading: Int? = null, block: () -> Unit): SettingGroup {
-        // The open Tab's chip already names it.
-        @Suppress("NAME_SHADOWING") val heading = heading?.takeIf { it != tab }
         if (heading != null) body.addView(text(getString(heading), 13f, weight = 600, secondary = true).apply {
             setPadding(dp(16), 0, dp(16), 0)
         }, gap(18))
