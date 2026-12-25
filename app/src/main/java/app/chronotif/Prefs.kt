@@ -9,12 +9,14 @@ import app.chronotif.core.Appearance
 import app.chronotif.core.HandleCount
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
+import app.chronotif.core.AlertClock
 import app.chronotif.core.CardSize
 import app.chronotif.core.LockClock
 
 /**
  * What's kept across restarts: the settings (App levels among them), the last-check watermark, when
- * apps last notified, snoozes, pins, open times, currency rates, and Usage data waiting to be sent.
+ * apps last notified, when refreshed notifications arrived, snoozes, pins, open times, currency
+ * rates, and Usage data waiting to be sent.
  */
 object Prefs {
     const val SHAPE_TAB = 0
@@ -339,6 +341,14 @@ object Prefs {
         opened = all
         writeTimes("opened", all)
     }
+
+    /** Refreshed notifications' post and arrival times by key ([AlertClock.refreshed]), as "arrival<TAB>post<TAB>key". */
+    var refreshed: Map<String, AlertClock.Refreshed>
+        get() = sp.getStringSet("refreshed", null).orEmpty().mapNotNull { s ->
+            val (arrival, post, key) = s.split('\t', limit = 3).takeIf { it.size == 3 } ?: return@mapNotNull null
+            key to AlertClock.Refreshed(post.toLongOrNull() ?: return@mapNotNull null, arrival.toLongOrNull() ?: return@mapNotNull null)
+        }.toMap()
+        set(all) = sp.edit().putStringSet("refreshed", all.map { (k, r) -> "${r.alertTime}\t${r.postTime}\t$k" }.toSet()).apply()
 
     /** A notification key to a time, kept as "time<TAB>key" strings under [name]. */
     private fun readTimes(name: String): Map<String, Long> = sp.getStringSet(name, null).orEmpty().mapNotNull { s ->

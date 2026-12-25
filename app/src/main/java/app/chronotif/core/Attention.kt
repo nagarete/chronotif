@@ -254,6 +254,12 @@ class AlertClock {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, State>?) = size > GONE_KEPT
     }
 
+    /** A post known to be a refresh: its [postTime], and when its notification really arrived. */
+    data class Refreshed(val postTime: Long, val alertTime: Long)
+
+    // The refreshes known before the listener connected, by key.
+    private var known = emptyMap<String, Refreshed>()
+
     // When the listener connected. A chat whose latest message is older was already on the phone
     // then: found on connecting, or reposted by its app after a restart or a reboot.
     private var connectedAt = 0L
@@ -278,6 +284,8 @@ class AlertClock {
             // chat arrived when it reached the phone, however late its message was delivered, so a
             // check made meanwhile doesn't put it in Earlier. The sender's clock may run ahead, hence min.
             prev == null && conversation && message != null && message.time in 1 until connectedAt -> minOf(postTime, message.time)
+            // The same post as before a restart, which was a refresh: it arrived when it first did.
+            prev == null && known[key]?.postTime == postTime -> known.getValue(key).alertTime
             prev == null || arrived -> postTime
             else -> prev.alertTime
         }
@@ -293,8 +301,20 @@ class AlertClock {
         states.remove(key)?.takeIf { it.message != null }?.let { gone[key] = it }
     }
 
-    /** Forgets everything; [connectedAt] is when the listener connected, or 0 when it didn't. */
-    fun clear(connectedAt: Long = 0L) {
+    /**
+     * The notifications last posted as a refresh, by key, to give [clear] after a restart. Chats whose
+     * messages have times aren't among them: those say when a chat arrived.
+     */
+    fun refreshed(): Map<String, Refreshed> =
+        states.filterValues { it.alertTime < it.postTime && (it.message?.time ?: 0L) == 0L }
+            .mapValues { (_, s) -> Refreshed(s.postTime, s.alertTime) }
+
+    /**
+     * Forgets everything but [known], from [refreshed]; [connectedAt] is when the listener connected,
+     * or 0 when it didn't.
+     */
+    fun clear(connectedAt: Long = 0L, known: Map<String, Refreshed> = emptyMap()) {
+        this.known = known
         states.clear()
         gone.clear()
         this.connectedAt = connectedAt
@@ -315,13 +335,14 @@ object RelTime {
         data object Older : Label
     }
 
-    fun of(now: Long, t: Long, startOfToday: Long): Label {
+    /** [startOfYesterday] is asked for because a day isn't always 24 hours: clocks change. */
+    fun of(now: Long, t: Long, startOfToday: Long, startOfYesterday: Long): Label {
         val d = (now - t).coerceAtLeast(0)
         return when {
             d < 60_000 -> Label.Now
             d < 3_600_000 -> Label.Minutes((d / 60_000).toInt())
             t >= startOfToday || d < 6 * 3_600_000 -> Label.Hours((d / 3_600_000).toInt())
-            t >= startOfToday - 86_400_000 -> Label.Yesterday
+            t >= startOfYesterday -> Label.Yesterday
             else -> Label.Older
         }
     }
