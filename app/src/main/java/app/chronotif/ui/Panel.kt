@@ -16,6 +16,8 @@ import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -141,9 +143,11 @@ object Panel {
 
     /**
      * Lets go of the kept panel, so the next open builds a new one: memory is short, or the
-     * theme, font size, language or Chronotif's settings may have changed how it should look.
+     * theme, font size, language or Chronotif's settings may have changed how it should look. An
+     * open one stays up, and goes once it closes.
      */
     fun drop() {
+        current?.stale = true
         kept?.destroy()
         kept = null
     }
@@ -165,7 +169,9 @@ object Panel {
         if (current === panel) current = null
         closedAt = SystemClock.uptimeMillis()
         if (kept !== panel) kept?.destroy()
-        kept = panel
+        kept = panel.takeUnless { it.stale }
+        // Later: this can run inside the window's own touch or focus callback.
+        if (panel.stale) Handler(Looper.getMainLooper()).post(panel::destroy)
     }
 }
 
@@ -213,6 +219,8 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     // A window that asks for a dim counts as dimming even at a dim of nothing (AOSP's
     // WindowState.applyDims), so over a blur the bars keep light icons too.
     private val view = PanelView(ctx, this, blur, windowDims = true, source = source) { remove() }
+    /** Dropped while open: it isn't kept for the next open. */
+    var stale = false
     /** Open: shown, or brought in by a pull. */
     private var attached = false
     /** The window exists, open or hidden between opens. */

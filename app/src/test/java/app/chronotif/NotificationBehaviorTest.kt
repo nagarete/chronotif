@@ -4543,6 +4543,57 @@ class NotificationBehaviorTest {
         assertEquals("The Preview is open", 1, overlays().size)
     }
 
+    @Test
+    @Config(sdk = [30, 34], application = Application::class)
+    fun backAsAKeyClosesWhatsNewBeforeThePanelActivity() {
+        post(notification("hi"), time = 1000)
+        pretendUpdated()
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            idleUntil { gotIt(activity.window.decorView) != null }
+            assertNotNull(gotIt(activity.window.decorView))
+            activity.pressBack()
+            assertNull("The sheet closed", gotIt(activity.window.decorView))
+            assertFalse("The Panel stayed", activity.isFinishing)
+            activity.pressBack()
+            assertTrue(activity.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    /** Android 16's way in: one layer per Back, never two. */
+    @Test
+    fun backAsACallbackClosesWhatsNewThenThePanelActivity() = withPredictiveBack {
+        post(notification("hi"), time = 1000)
+        pretendUpdated()
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            idleUntil { gotIt(activity.window.decorView) != null }
+            assertNotNull(gotIt(activity.window.decorView))
+            fun back() {
+                val dispatcher = ReflectionHelpers.callInstanceMethod<Any>(
+                    ReflectionHelpers.callInstanceMethod<Any>(activity.window.decorView, "getViewRootImpl"),
+                    "getOnBackInvokedDispatcher")
+                ReflectionHelpers.callInstanceMethod<android.window.OnBackInvokedCallback>(dispatcher, "getTopCallback").onBackInvoked()
+            }
+            back()
+            back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertNull("The sheet closed", gotIt(activity.window.decorView))
+            assertFalse("A second Back while it fades doesn't take the Panel too", activity.isFinishing)
+            back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertTrue(activity.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     // --- Hidden content's Preview ---
 
     @Test
