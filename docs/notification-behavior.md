@@ -203,6 +203,8 @@ Some apps still open behind the Panel: one whose notification isn't auto-cancel,
 
 Back closes the Panel, from Android's Back gesture or a swipe in from either edge. On HyperOS 4 with its Sidebar (Side toolbox) on, the launcher takes the Back swipe at the edges while the home screen is in front and drops it, so the Panel stays open there; over an app, Back works. An overlay window can't get past it, so *Settings → Panel* says so while the Sidebar is on, with a button to Side toolbox, where turning Sidebar off lets Back through again. HyperOS 3 let the swipe through either way.
 
+Without notification access, the Panel says *Notification access is off* in place of the cards. With access given, it waits up to 2 seconds for Android to connect Chronotif before saying so, since the first open after a restart can come before that, or while Android reconnects it.
+
 After an update, the first Panel open shows What's new on a sheet over the cards: the release notes this version has that weren't shown before, so a nightly that adds a line shows just that line. It shows once, however it's closed. Back closes the sheet, not the Panel. A new install shows nothing, and the first update from a version without What's new shows only the new version's own notes. While the sheet covers the cards the Panel isn't seen: closing it then is no check, and the 1.5 seconds count from when the sheet goes. The lock-screen view never shows it.
 
 ## Off

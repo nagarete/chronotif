@@ -150,8 +150,6 @@ class SetupActivity : Activity() {
         Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
 
     private companion object {
-        /** A listener the system is still binding looks disconnected for a moment after launch. */
-        const val SETTLE_MS = 2000L
         /** How long after the first Back a second one leaves settings; a short toast's length. */
         const val LEAVE_WINDOW_MS = 2000L
         const val REQUEST_SEARCH_PERMISSION = 10
@@ -332,7 +330,7 @@ class SetupActivity : Activity() {
         Updater.foreground = true
         Updater.watch(onUpdater)
         app.chronotif.Dictionary.watch(onDictionary)
-        body.postDelayed(settle, SETTLE_MS)
+        body.postDelayed(settle, ListenerService.SETTLE_MS)
     }
 
     override fun onPause() {
@@ -824,7 +822,7 @@ class SetupActivity : Activity() {
                 body.removeCallbacks(settle)
                 OnSwitch.set(this, it)
                 refreshAll()
-                body.postDelayed(settle, SETTLE_MS)
+                body.postDelayed(settle, ListenerService.SETTLE_MS)
             }
         }
         if (stepsDone() < setupSteps) progressCard()

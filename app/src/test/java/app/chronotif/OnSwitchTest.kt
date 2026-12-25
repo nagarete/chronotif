@@ -114,6 +114,24 @@ class OnSwitchTest {
         assertFalse(context.getString(R.string.no_access_title) in shown)
     }
 
+    @Test fun `a Panel opened before Android has connected asks for access only if that takes too long`() {
+        val panel = Robolectric.buildActivity(PanelActivity::class.java).setup().get()
+        val title = context.getString(R.string.no_access_title)
+        assertFalse(title in texts(panel.window.decorView))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertTrue(title in texts(panel.window.decorView))
+
+        connect()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse(title in texts(panel.window.decorView))
+    }
+
+    @Test fun `a Panel opened without notification access says so at once`() {
+        Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
+        val panel = Robolectric.buildActivity(PanelActivity::class.java).setup().get()
+        assertTrue(context.getString(R.string.no_access_title) in texts(panel.window.decorView))
+    }
+
     @Test fun `Settings doesn't report the listener as disconnected while it's off`() {
         Prefs.enabled = false
         val settings = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
