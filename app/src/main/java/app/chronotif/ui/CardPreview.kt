@@ -381,7 +381,8 @@ class CardPreview private constructor(
             gravity = Gravity.CENTER_VERTICAL
             minWidth = dp(180)
             setPadding(dp(22), 0, dp(28), 0)
-            background = Ui.pressable(pal.card or 0xFF000000.toInt(), dp(26).toFloat(), pal.ripple)
+            // Half its height on a default card, squarer with the cards (ADR 0102); the reply box too.
+            background = Ui.pressable(pal.card or 0xFF000000.toInt(), pal.corner(26), pal.ripple)
             setOnClickListener { onClick() }
         }, at, Ui.lp(LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(8) })
     }
@@ -391,7 +392,7 @@ class CardPreview private constructor(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(pal.text)
             setHintTextColor(pal.textSecondary)
-            background = Ui.rounded(pal.card or 0xFF000000.toInt(), dp(22).toFloat())
+            background = Ui.rounded(pal.card or 0xFF000000.toInt(), pal.corner(22))
             setPadding(dp(16), dp(11), dp(16), dp(11))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
@@ -405,7 +406,7 @@ class CardPreview private constructor(
         val sendButton = ImageView(context).apply {
             setImageResource(R.drawable.ic_send)
             imageTintList = ColorStateList.valueOf(pal.onAccent)
-            background = Ui.rounded(pal.accent, dp(22).toFloat())
+            background = Ui.rounded(pal.accent, pal.corner(22))
             setPadding(dp(11), dp(11), dp(11), dp(11))
             contentDescription = context.getString(R.string.send)
             setOnClickListener { send() }
