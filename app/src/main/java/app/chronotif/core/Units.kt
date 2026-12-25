@@ -105,7 +105,7 @@ object Units {
         val s = text.trim()
         var end = 0
         if (s.startsWith('-')) end++
-        while (end < s.length && numbers.isNumberChar(s[end])) end++
+        end = numbers.end(s, end)
         val numberText = s.substring(0, end).trimEnd()
         if (numberText.none(Char::isDigit)) return null
         val negative = numberText.startsWith('-')
