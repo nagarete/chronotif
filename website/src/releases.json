@@ -27,7 +27,23 @@
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner.",
       "Settings pages are shorter and calmer, with every setting still there.",
       "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
-      "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it."
+      "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it.",
+      "Fixed Back closing the action editor, first setup and the lock-screen view at once on Android 13 to 15.",
+      "Fixed updates never installing by themselves with Auto-update on.",
+      "Your settings now come along when you copy apps to a new phone.",
+      "A reply that couldn't be sent now stays in the box, and the card says so.",
+      "Fixed notifications landing in New or Earlier wrongly after a restart or a clock change.",
+      "A message that arrives while you unlock now stays New.",
+      "The arrow on a stack now opens it, and a swiped stack no longer jumps back.",
+      "Fixed pinned cards sometimes losing their pin when Chronotif reconnects.",
+      "Search now reads numbers like 0.125, 1,50,000 and 10 000 correctly in more languages.",
+      "\"alarm jam 10 siang\" in Search now sets 10:00 instead of 22:00.",
+      "All-day events now stay in Search until your own midnight.",
+      "The action editor keeps what you typed when the phone switches to dark mode.",
+      "Sharing a file to Chronotif action now works for more kinds of file, and for files with a title.",
+      "Tutorial buttons that open Settings now always work, and a finished part stays finished.",
+      "TalkBack now reads First run's switches and keeps its place on a player's buttons.",
+      "Apps that are only in your work profile now show their name and icon."
     ]
   },
   "stable": [
