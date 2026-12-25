@@ -200,7 +200,7 @@ class NotifList(
     var shownUpTo = 0L
         private set
 
-    private val transition = LayoutTransition().apply {
+    private val transition = RowTransition().apply {
         enableTransitionType(LayoutTransition.CHANGING)
         setDuration(Motion.ms(200))
     }

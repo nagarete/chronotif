@@ -7,6 +7,7 @@ import android.app.Person
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
@@ -22,8 +23,11 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.TextAppearanceSpan
 import android.util.LruCache
+import app.chronotif.core.CardSize
 import app.chronotif.core.Kind
 import app.chronotif.core.MessageStamp
+import app.chronotif.ui.DrawnIcon
+import app.chronotif.ui.dp
 
 /**
  * What a card displays, extracted from a notification's extras. A custom layout's RemoteViews are
@@ -560,16 +564,20 @@ object Apps {
         val small = e.n.smallIcon
         apps.load("i:${e.appId}", {
             val pm = app.packageManager
-            try {
+            val icon = try {
                 val plain = pm.getApplicationIcon(pkg)
                 if (user == Process.myUserHandle()) plain
                 else runCatching { pm.getUserBadgedIcon(plain, user) }.getOrDefault(plain)
             } catch (_: PackageManager.NameNotFoundException) {
                 small?.loadDrawable(app)
             }
+            if (icon is AdaptiveIconDrawable) runCatching { DrawnIcon(icon, app.resources.displayMetrics, app.dp(ICON_DP)) }.getOrDefault(icon) else icon
         }, { d -> if (d != null) icons.put(e.appId, d) else remember(noIcon, e.appId) })
         return null
     }
+
+    /** The largest an app icon is shown: the Media player's 64dp at the largest Card size. */
+    private const val ICON_DP = 64 * CardSize.MAX / 100
 
     /** Keys whose large icon, avatar or picture couldn't be loaded, so it isn't retried on every redraw. */
     private val noLarge = HashSet<String>()

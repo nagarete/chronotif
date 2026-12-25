@@ -19,6 +19,7 @@
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
+      "Fixed the Panel briefly saying notification access is off after a restart.",
       "Appearance has a Corner radius slider for how round cards are.",
       "Cards with a one-time code have a button that copies it. From Android 15, codes must first be allowed over adb.",
       "Your replies now show under the message you answered, in chats like WhatsApp.",
@@ -28,7 +29,7 @@
       "Settings pages are shorter and calmer, with every setting still there.",
       "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
       "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it.",
-      "Fixed the Panel briefly saying notification access is off after a restart."
+      "The Panel now opens more smoothly."
     ]
   },
   "stable": [
