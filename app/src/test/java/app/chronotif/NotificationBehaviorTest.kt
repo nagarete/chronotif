@@ -4448,6 +4448,29 @@ class NotificationBehaviorTest {
         }
     }
 
+    // The view closes on unlock and takes Search with it, so the reply is a message.
+    @Test
+    fun aCustomActionsReplyFromTheLockScreensSearchShowsAfterTheUnlock() {
+        var saved = false
+        CustomActions.save(context, listOf(app.chronotif.core.CustomAction("1", "Movie scene",
+            app.chronotif.core.CustomAction.Kind.BROADCAST, target = "example.SCENE"))) { saved = it }
+        waitFor { saved }
+        withLockView { activity ->
+            val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "movie")!!
+            fun row() = views(search).lastOrNull { v ->
+                v.hasOnClickListeners() && views(v).any { it is TextView && it.text.toString() == "Movie scene" }
+            }
+            waitFor { row()?.let { it !== search } == true && views(row()!!).size < 8 }
+            row()!!.performClick()
+            shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("The view closed", activity.isFinishing)
+            assertEquals(context.getString(R.string.action_answer, "Movie scene", context.getString(R.string.action_broadcast_sent)),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        }
+        CustomActions.save(context, emptyList())
+    }
+
     @Test
     fun definitionsShowOnTheLockScreenEvenWhenItHidesContent() {
         Prefs.definitions = true

@@ -546,7 +546,8 @@ class SearchOverlay private constructor(
      * typed, puts its keyword in the field instead, so the text goes after it, or says it needs a
      * keyword when it has none. Anything else runs
      * through [NotifList.Host.guarded], so on the lock screen it unlocks first; nothing goes over
-     * the network until this tap. A reply shows over the field; an app or link opening closes Search.
+     * the network until this tap. A reply shows over the field, or as a toast from the lock-screen
+     * view; an app or link opening closes Search.
      */
     private fun runAction(hit: ActionMatch.Hit) {
         val a = hit.action
@@ -573,7 +574,11 @@ class SearchOverlay private constructor(
                         actionAnswer.visibility = GONE
                         host.launched()
                     }
-                    is CustomActions.Ran.Answer -> showActionAnswer(ran.title, ran.text, ran.ok)
+                    is CustomActions.Ran.Answer ->
+                        // The lock-screen view closes on unlock and takes Search with it.
+                        if (host is LockActivity) android.widget.Toast.makeText(context.applicationContext,
+                            context.getString(R.string.action_answer, ran.title, ran.text), android.widget.Toast.LENGTH_LONG).show()
+                        else showActionAnswer(ran.title, ran.text, ran.ok)
                 }
             }
         }
