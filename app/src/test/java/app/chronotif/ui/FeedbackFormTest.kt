@@ -100,6 +100,20 @@ class FeedbackFormTest {
         assertEquals("", page.field(R.string.feedback_contact_hint).text.toString())
     }
 
+    @Test fun `words typed while it sends stay in the form`() {
+        val page = open()
+        page.field(R.string.feedback_text_hint).setText("First")
+        page.field(R.string.feedback_contact_hint).setText("me@example.com")
+        val held = ArrayList<Runnable>()
+        Feedback.worker = Executor { held += it }
+        page.button(R.string.feedback_send).performClick()
+        page.field(R.string.feedback_text_hint).setText("First and more")
+        while (held.isNotEmpty()) { held.removeAt(0).run(); idle() }
+        assertEquals(1, sent.size)
+        assertEquals("First and more", page.field(R.string.feedback_text_hint).text.toString())
+        assertEquals("", page.field(R.string.feedback_contact_hint).text.toString())
+    }
+
     @Test fun `turning the details off leaves them out`() {
         val page = open()
         page.field(R.string.feedback_text_hint).setText("Hi")
