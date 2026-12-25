@@ -11,7 +11,6 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
@@ -57,7 +56,8 @@ class SwipeDismiss(
     internal var current: Band? = null
         private set
     internal val showsBand get() = drawn != null
-    private var tracker: VelocityTracker? = null
+    /** By the finger's place on the screen, since the view slides under it. */
+    private val speed = FlingTracker(onScreen = true)
     var dismissing = false
         private set
 
@@ -83,12 +83,10 @@ class SwipeDismiss(
             MotionEvent.ACTION_DOWN -> {
                 downX = e.rawX
                 downY = e.rawY
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain()
-                track(e)
+                speed.start(e)
             }
             MotionEvent.ACTION_MOVE -> {
-                track(e)
+                speed.add(e)
                 val dx = e.rawX - downX
                 val dy = e.rawY - downY
                 if (!dragging && abs(dx) > cfg.scaledTouchSlop && abs(dx) > abs(dy) * 1.5f) {
@@ -119,12 +117,8 @@ class SwipeDismiss(
                 if (!dragging) return false
                 dragging = false
                 val dx = e.rawX - downX
-                val t = tracker
-                t?.computeCurrentVelocity(1000)
-                val vx = t?.xVelocity ?: 0f
-                t?.recycle()
-                tracker = null
-                val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
+                speed.end(e)
+                val fling = abs(speed.x) > cfg.scaledMinimumFlingVelocity * 6 && sign(speed.x) == sign(dx)
                 val side = sign(dx).toInt()
                 val going = towards(dx)
                 val b = going?.band
@@ -263,12 +257,5 @@ class SwipeDismiss(
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity() = PixelFormat.TRANSLUCENT
-    }
-
-    private fun track(e: MotionEvent) {
-        val copy = MotionEvent.obtain(e)
-        copy.setLocation(e.rawX, e.rawY)
-        tracker?.addMovement(copy)
-        copy.recycle()
     }
 }

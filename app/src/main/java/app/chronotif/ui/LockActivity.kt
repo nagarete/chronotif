@@ -20,7 +20,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -32,7 +31,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextClock
 import android.window.OnBackInvokedDispatcher
-import app.chronotif.BuildConfig
 import app.chronotif.CardSource
 import app.chronotif.Entry
 import app.chronotif.FingerprintSensor
@@ -469,18 +467,7 @@ class LockActivity : Activity(), NotifList.Host {
         val res = android.content.res.Resources.getSystem()
         val id = res.getIdentifier("config_lockScreenDisplayTimeout", "integer", "android")
         val ms = (if (id != 0) res.getInteger(id).toLong() else 0L).takeIf { it > 0 } ?: KEYGUARD_TIMEOUT_MS
-        userActivityTimeout(ms)
-    }
-
-    /** How long after the last touch the display sleeps while this window shows. Android won't go below its own minimum. */
-    private fun userActivityTimeout(ms: Long) {
-        try {
-            val attrs = window.attributes
-            WindowManager.LayoutParams::class.java.getField("userActivityTimeout").setLong(attrs, ms)
-            window.attributes = attrs
-        } catch (e: ReflectiveOperationException) {
-            if (BuildConfig.DEBUG) android.util.Log.w("Chronotif", "screen timeout unavailable", e)
-        }
+        window.userActivityTimeout(ms)
     }
 
     /**
@@ -541,7 +528,7 @@ class LockActivity : Activity(), NotifList.Host {
         super.dispatchTouchEvent(it)
         it.recycle()
     }
-    private var tracker: VelocityTracker? = null
+    private val fling = FlingTracker()
 
     /** Pulling down at the top of the list opens Search; opening an app from it unlocks first. */
     private val pull by lazy {
@@ -585,13 +572,9 @@ class LockActivity : Activity(), NotifList.Host {
      */
     private fun emptyAt(ev: MotionEvent): Boolean {
         if (onHint || onCard != null || onCount) return false
-        val x = ev.rawX.toInt()
-        val y = ev.rawY.toInt()
-        val r = android.graphics.Rect()
-        fun on(v: View) = v.isShown && v.getGlobalVisibleRect(r) && r.contains(x, y)
         if (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }) return false
         val gap = list.spacer
-        return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && on(row) } }
+        return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && onView(row, ev) } }
     }
 
     private fun onView(v: View, ev: MotionEvent): Boolean {
@@ -649,7 +632,7 @@ class LockActivity : Activity(), NotifList.Host {
             hide(WindowInsets.Type.systemBars())
         }
         window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF }
-        userActivityTimeout(1L)
+        window.userActivityTimeout(1L)
     }
 
     /** Brings the view back from [sleep], as double tap to wake would. */
@@ -693,8 +676,7 @@ class LockActivity : Activity(), NotifList.Host {
         // A Preview or the image viewer scrolls and swipes on its own; swiping up there isn't "unlock".
         val decor = window.decorView as android.view.ViewGroup
         if ((0 until decor.childCount).any { decor.getChildAt(it) is Overlay }) {
-            tracker?.recycle()
-            tracker = null
+            fling.drop()
             return super.dispatchTouchEvent(ev)
         }
         val pulling = pull.onTouch(ev) { cancelChildren(ev) }
@@ -711,8 +693,7 @@ class LockActivity : Activity(), NotifList.Host {
                 // Copy code works on a resting card, without opening it first (ADR 0096).
                 onCard = pile.cardAt(ev)?.takeIf { !pile.hitsCopyCode(it, ev) }
                 onCount = onCard == null && pile.hitsCount(ev)
-                val r = android.graphics.Rect()
-                onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
+                onHint = onView(hint, ev)
                 downX = ev.rawX
                 downEmpty = emptyAt(ev)
                 // A new touch settles a tap still waiting: a second tap close by sleeps, anything else drops it.
@@ -726,13 +707,12 @@ class LockActivity : Activity(), NotifList.Host {
                 if (!onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
                     main.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
                 }
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                fling.start(ev)
             }
             // A second finger is no longer a hold.
             MotionEvent.ACTION_POINTER_DOWN -> main.removeCallbacks(held)
             MotionEvent.ACTION_MOVE -> {
-                tracker?.addMovement(ev)
+                fling.add(ev)
                 if (abs(ev.rawY - downY) > slop || abs(ev.rawX - downX) > slop) {
                     moved = true
                     main.removeCallbacks(held)
@@ -740,12 +720,7 @@ class LockActivity : Activity(), NotifList.Host {
             }
             MotionEvent.ACTION_UP -> {
                 main.removeCallbacks(held)
-                val t = tracker
-                t?.addMovement(ev)
-                t?.computeCurrentVelocity(1000)
-                val vy = t?.yVelocity ?: 0f
-                t?.recycle()
-                tracker = null
+                fling.end(ev)
                 // A plain tap on a resting card opens that card in place, and one on the count
                 // unfolds the Pile. Once the card is open, taps reach it as in the open list.
                 // Holding the card still opens its Preview.
@@ -758,7 +733,7 @@ class LockActivity : Activity(), NotifList.Host {
                     return true
                 }
                 // Swiping up from Tap to unlock unlocks; swiping up on the list scrolls it.
-                if (onHint && downY - ev.rawY > dp(60) && vy < -dp(300)) {
+                if (onHint && downY - ev.rawY > dp(60) && fling.y < -dp(300)) {
                     unlock(null)
                     return true
                 }

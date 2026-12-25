@@ -12,7 +12,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -259,7 +258,7 @@ class LockSetupSwitcher private constructor(
         private var downX = 0f
         private var downAt = 0f
         private var dragging = false
-        private var tracker: VelocityTracker? = null
+        private val fling = FlingTracker()
         private var settling: ValueAnimator? = null
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -318,11 +317,10 @@ class LockSetupSwitcher private constructor(
                     downX = ev.x
                     downAt = at
                     dragging = false
-                    tracker?.recycle()
-                    tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                    fling.start(ev)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    tracker?.addMovement(ev)
+                    fling.add(ev)
                     val dx = ev.x - downX
                     if (!dragging && abs(dx) > slop) {
                         dragging = true
@@ -331,18 +329,13 @@ class LockSetupSwitcher private constructor(
                     if (dragging) at = (downAt - dx / stride).coerceIn(-0.3f, childCount - 0.7f)
                 }
                 MotionEvent.ACTION_UP -> {
-                    val t = tracker
-                    t?.addMovement(ev)
-                    t?.computeCurrentVelocity(1000)
-                    val vx = t?.xVelocity ?: 0f
-                    t?.recycle()
-                    tracker = null
+                    fling.end(ev)
                     if (dragging) {
                         // A flick moves one page on even if it didn't cross halfway.
-                        val fling = dp(400)
+                        val flick = dp(400)
                         val to = when {
-                            vx < -fling -> kotlin.math.floor(at).toInt() + 1
-                            vx > fling -> kotlin.math.ceil(at).toInt() - 1
+                            fling.x < -flick -> kotlin.math.floor(at).toInt() + 1
+                            fling.x > flick -> kotlin.math.ceil(at).toInt() - 1
                             else -> at.roundToInt()
                         }
                         settle(to)
@@ -352,8 +345,7 @@ class LockSetupSwitcher private constructor(
                     dragging = false
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    tracker?.recycle()
-                    tracker = null
+                    fling.drop()
                     if (dragging) settle(at.roundToInt())
                     dragging = false
                 }

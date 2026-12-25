@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -28,10 +27,10 @@ import kotlin.math.abs
 
 /**
  * The panel's content: scrim, header and notification list, with its close gestures (outside
- * tap, tap below the list, upward fling at the end of the list) and the pull-down that opens App
- * search. Hosted by [Panel] as an overlay
- * window, or by [PanelActivity] when overlays aren't allowed. Being on screen for a moment (or
- * interacting) counts as a meaningful check: on [dismissed], what was shown moves to EARLIER.
+ * tap, tap below the list, upward fling at the end of the list) and the pull-down that opens
+ * Search. Hosted by [Panel] as an overlay window, or by [PanelActivity] when overlays aren't
+ * allowed. Being on screen for a moment (or interacting) counts as a meaningful check: on
+ * [dismissed], what was shown moves to EARLIER.
  *
  * The window, dim and header draw first, sliding in; the cards are built right after that frame,
  * so building them never holds the panel back. A check counts from when the cards first showed, once the panel
@@ -367,7 +366,7 @@ class PanelView(
     private var downX = 0f
     private var downY = 0f
     private var atBottomOnDown = false
-    private var tracker: VelocityTracker? = null
+    private val fling = FlingTracker()
     private var edgeSwipe = false
     private var swallowGesture = false
     private var openedAt = 0L
@@ -400,12 +399,11 @@ class PanelView(
                 downY = ev.rawY
                 edgeSwipe = ev.x < dp(24) || ev.x > width - dp(24)
                 atBottomOnDown = !scroll.canScrollVertically(1)
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                fling.start(ev)
             }
             MotionEvent.ACTION_POINTER_DOWN -> edgeSwipe = false
             MotionEvent.ACTION_MOVE -> {
-                tracker?.addMovement(ev)
+                fling.add(ev)
                 if (edgeSwipe) {
                     val dx = abs(ev.rawX - downX)
                     val dy = abs(ev.rawY - downY)
@@ -421,13 +419,8 @@ class PanelView(
                 }
             }
             MotionEvent.ACTION_UP -> {
-                val t = tracker
-                t?.addMovement(ev)
-                t?.computeCurrentVelocity(1000)
-                val vy = t?.yVelocity ?: 0f
-                t?.recycle()
-                tracker = null
-                if (atBottomOnDown && downY - ev.rawY > dp(90) && vy < -dp(600)) {
+                fling.end(ev)
+                if (atBottomOnDown && downY - ev.rawY > dp(90) && fling.y < -dp(600)) {
                     // A card dragged sideways by the same finger goes back in place.
                     cancelChildren(ev)
                     close()
