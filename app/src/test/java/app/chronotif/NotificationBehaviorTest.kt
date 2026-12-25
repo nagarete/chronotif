@@ -4552,6 +4552,7 @@ class NotificationBehaviorTest {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { panelClosed = true }
             panel.shown()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            idleUntil { gotIt(panel.rootView) != null }
             assertNotNull(gotIt(panel.rootView))
             val dispatcher = ReflectionHelpers.callInstanceMethod<Any>(
                 ReflectionHelpers.callInstanceMethod<Any>(activity.window.decorView, "getViewRootImpl"),
