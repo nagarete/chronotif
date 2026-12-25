@@ -27,9 +27,9 @@ class HandleCountTest {
     }
 
     /**
-     * The space in dp left around the widest number at [s], worked out from the Shape's size
-     * (EdgeHandle.size) and the strokes and badge that EdgeHandle draws, so a change to a Shape's
-     * size or a stroke shows up here. The number must stay clear of the edge by at least 1 dp.
+     * The space in dp left around the widest number at [s], which must stay clear of the edge by at
+     * least 1 dp. The Shape's size is EdgeHandle's own, but the strokes and the badge are written out
+     * here as EdgeHandle draws them: change them in both.
      */
     private fun clearance(shape: Int, look: Int, s: Float): Float {
         val solid = look == Prefs.LOOK_SOLID

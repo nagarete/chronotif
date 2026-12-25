@@ -44,6 +44,8 @@ class NewInstallDefaultsTest {
         assertEquals(app.chronotif.core.HandleAction.SLEEP, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_DOWN))
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_INWARD))
+        assertEquals(app.chronotif.core.HandleAction.NONE, Prefs.handleAction(app.chronotif.core.HandleGesture.DOUBLE_TAP))
+        assertEquals(app.chronotif.core.HandleAction.NONE, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_UP))
         // A second start, now with settings saved, doesn't take it for an old install.
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))

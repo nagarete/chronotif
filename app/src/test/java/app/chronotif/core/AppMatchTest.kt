@@ -26,7 +26,7 @@ class AppMatchTest {
     @Test fun betterTierFirstThenAlphabetical() {
         assertEquals(
             listOf("Maps", "Messages", "Google Maps", "Gmail"),
-            search("m", "Gmail", "Google Maps", "Messages", "Maps"),
+            search("M", "Gmail", "Google Maps", "Messages", "Maps"),
         )
     }
 

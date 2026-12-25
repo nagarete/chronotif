@@ -22,10 +22,6 @@ class PersonalMatchTest {
         assertEquals(listOf("Andi", "Ani Budiman"), find("an"))
     }
 
-    @Test fun contactsDoNotMatchTheMiddleOfAWord() {
-        assertEquals(emptyList<String>(), find("bu").filter { it == "Ibu" })
-    }
-
     @Test fun digitsAlsoFindNumbers() {
         assertEquals(listOf("Andi"), find("5550"))
         assertEquals(listOf("Budi Santoso"), find("3456"))

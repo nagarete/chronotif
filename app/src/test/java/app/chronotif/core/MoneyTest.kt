@@ -52,7 +52,7 @@ class MoneyTest {
         assertNull(q("usd"))
         assertNull(q("5 pounds"))
         assertNull(q("5 km in mi"))
-        assertNull(q("100 usd to banana").takeIf { it?.to != null })
+        assertNull(q("100 usd to banana"))
     }
 
     @Test fun targetIsLocalOrDollarsWhenAlreadyLocal() {
@@ -188,8 +188,9 @@ class MoneyTest {
         assertEquals("0.0000104", en.money(0.0000104035, 8, 2))
     }
 
-    @Test fun everyCurrencyReadIsOneSearchCanName() {
-        for (c in Money.CODES) assertEquals(c, Money.code(c.lowercase()))
+    @Test fun everyCoinSearchReadsHasALivePrice() {
+        val asked = Regex("%22([A-Z]+)%22").findAll(Money.LIVE_URL).map { it.groupValues[1].removePrefix("EUR").removeSuffix("EUR") }.toList()
+        assertEquals(asked.sorted(), Money.CRYPTO.sorted())
     }
 
     private val binance = """[{"symbol":"BTCEUR","price":"42412.29000000"},{"symbol":"ETHEUR","price":"1311.95000000"},""" +
