@@ -7,20 +7,15 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Matrix
 import android.graphics.RectF
-import android.os.Build
 import android.view.GestureDetector
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import app.chronotif.ImageExport
 import app.chronotif.Images
 import app.chronotif.R
@@ -38,7 +33,7 @@ class ImageViewer private constructor(
     private val items: List<Viewable>,
     private var index: Int,
     private val actions: Actions,
-) : FrameLayout(context), Overlay {
+) : OverlayView(context) {
 
     interface Actions {
         /**
@@ -72,18 +67,12 @@ class ImageViewer private constructor(
     private val share = button(R.string.share)
     private val open = button(R.string.open_in_app)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private var closing = false
     /** A share waiting for its copy; told it won't happen if the viewer closes first. */
     private var sharing: ((Boolean) -> Unit)? = null
-
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
 
     init {
         // Opaque, like the system photo viewer: the panel behind it shouldn't show through.
         setBackgroundColor(0xFF000000.toInt())
-        isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
         addView(image, LayoutParams(-1, -1))
 
         play.setImageResource(R.drawable.ic_media_play)
@@ -196,38 +185,11 @@ class ImageViewer private constructor(
         waiting(false)
     }
 
-    override fun close() {
-        if (closing) return
-        closing = true
-        cancelShare()
-        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        alpha = 0f
-        animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        requestApplyInsets()
-        if (Build.VERSION.SDK_INT >= 33) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
-        }
-    }
+    override fun onClosing() = cancelShare()
 
     override fun onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
-        cancelShare()
         super.onDetachedFromWindow()
-    }
-
-    /** Once closing, nothing in it reacts. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = closing || super.dispatchTouchEvent(ev)
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
+        cancelShare()
     }
 
     // --- Paging and swipe-to-close, only while the image isn't zoomed ---

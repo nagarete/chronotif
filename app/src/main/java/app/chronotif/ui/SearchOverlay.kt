@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Build
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -20,8 +19,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import app.chronotif.BrowserTabs
 import app.chronotif.PrivateTab
 import app.chronotif.CalendarEvent
@@ -69,8 +66,8 @@ class SearchOverlay private constructor(
     context: Context,
     private val host: NotifList.Host,
     initialQuery: String,
-    private val onClosed: () -> Unit,
-) : FrameLayout(context), Overlay {
+    private val closed: () -> Unit,
+) : OverlayView(context, blursBehind = true) {
 
     companion object {
         /**
@@ -133,7 +130,6 @@ class SearchOverlay private constructor(
     /** Apps showing for this query; "Show more" adds [AppMatch.MORE]. */
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
-    private var closing = false
     private var keyboardUp = false
     /** Data arrived while off screen; shown once back on it. */
     private var stale = false
@@ -156,8 +152,6 @@ class SearchOverlay private constructor(
         val definition: Definitions.Found?,
     )
 
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
-
     /** Told when exchange rates arrive; one object, so [ExchangeRates.cancel] can forget it. */
     private val ratesArrived: () -> Unit = ::refreshWhenShown
 
@@ -168,9 +162,6 @@ class SearchOverlay private constructor(
         // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
         // blurred window, else the one kept for none, as over the lock-screen view's sharp wallpaper.
         setBackgroundColor((Backdrop.dim(pal.overBlur) * 255).toInt() shl 24)
-        isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
         // Taps on empty space close it.
         setOnClickListener { close() }
 
@@ -1199,40 +1190,15 @@ class SearchOverlay private constructor(
         if (keyboardUp) hideKeyboard() else close()
     }
 
-    override fun close() {
-        if (closing) return
-        closing = true
+    override fun onClosing() {
         ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
-        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
-            (parent as? ViewGroup)?.removeView(this)
-            onClosed()
-        }.start()
     }
 
-    /** What sits behind in the same window, blurred while Search is up. */
-    private val blurred = ArrayList<View>()
+    override fun onClosed() = closed()
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        val parent = parent as? ViewGroup
-        if (Build.VERSION.SDK_INT >= 31 && parent != null) {
-            val blur = android.graphics.RenderEffect.createBlurEffect(
-                dp(24).toFloat(), dp(24).toFloat(), android.graphics.Shader.TileMode.CLAMP,
-            )
-            for (i in 0 until parent.childCount) {
-                val v = parent.getChildAt(i)
-                if (v === this || v is Overlay) continue
-                v.setRenderEffect(blur)
-                blurred += v
-            }
-        }
-        alpha = 0f
-        animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        requestApplyInsets()
-        if (Build.VERSION.SDK_INT >= 33) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
-        }
         // The keyboard only comes up once the field is in a focused window.
         post(::focusField)
         Dictionary.watch(onDictionary)
@@ -1243,14 +1209,10 @@ class SearchOverlay private constructor(
     }
 
     override fun onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 31) blurred.forEach { it.setRenderEffect(null) }
-        blurred.clear()
-        if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
+        super.onDetachedFromWindow()
         Dictionary.unwatch(onDictionary)
         // Rates still on their way would keep this view alive; redraw on return instead.
         if (ExchangeRates.cancel(ratesArrived)) stale = true
-        super.onDetachedFromWindow()
-
     }
 
     // --- Swipe up (once the results can't scroll further) closes it.
@@ -1282,13 +1244,5 @@ class SearchOverlay private constructor(
             }
         }
         return super.dispatchTouchEvent(ev)
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 }

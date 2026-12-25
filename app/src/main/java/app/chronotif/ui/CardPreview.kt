@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Build
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -17,8 +16,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import app.chronotif.Act
 import app.chronotif.Apps
 import app.chronotif.Content
@@ -32,27 +29,6 @@ import app.chronotif.core.SnoozeFor
 import app.chronotif.core.Level
 import java.time.ZoneId
 
-/** Something laid over a window's content that Back goes to first: the Preview, the image viewer, Search. */
-interface Overlay {
-    fun close()
-
-    /** What Back does to it; most overlays just close. */
-    fun back() = close()
-
-    companion object {
-        /** Hands Back to the topmost overlay in [view]'s window; false if there was none. */
-        fun dismissTop(view: View): Boolean {
-            val root = view.rootView as? ViewGroup ?: return false
-            for (i in root.childCount - 1 downTo 0) {
-                val o = root.getChildAt(i) as? Overlay ?: continue
-                o.back()
-                return true
-            }
-            return false
-        }
-    }
-}
-
 /**
  * The Preview: one card held up on its own over a dimmed screen, iOS-style. Its full text, its
  * Attachment large (tap it for the full-screen viewer) and the app's buttons; Reply types right
@@ -65,7 +41,7 @@ class CardPreview private constructor(
     private val c: Content,
     at: Long,
     private val actions: Actions,
-) : FrameLayout(context), Overlay {
+) : OverlayView(context, blursBehind = true) {
 
     interface Actions {
         fun open()
@@ -113,17 +89,11 @@ class CardPreview private constructor(
         iconPadDp = 11, lines = 5) { send() }
     private val replyFailed = replyFailedLine(context)
     private var replyIndex = -1
-    private var closing = false
     private val acts: List<Notification.Action> = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
-
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
 
     init {
         // Behind a blur (Android 12+) a light dim is enough; without one, dim harder so the list doesn't compete.
         setBackgroundColor(if (Build.VERSION.SDK_INT >= 31) 0x80000000.toInt() else 0xD9000000.toInt())
-        isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
         setOnClickListener { close() }
 
         val avatar = AvatarView(context).apply { bind(e, c) }
@@ -403,54 +373,8 @@ class CardPreview private constructor(
         if (actions.sendReply(replyIndex, text)) close() else replyFailed.visibility = VISIBLE
     }
 
-    override fun close() {
-        if (closing) return
-        closing = true
+    override fun onClosing() {
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
-        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
-    }
-
-    /** What sits behind in the same window, blurred while the Preview is up. */
-    private val blurred = ArrayList<View>()
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        val parent = parent as? ViewGroup
-        if (Build.VERSION.SDK_INT >= 31 && parent != null) {
-            val blur = android.graphics.RenderEffect.createBlurEffect(
-                dp(24).toFloat(), dp(24).toFloat(), android.graphics.Shader.TileMode.CLAMP,
-            )
-            for (i in 0 until parent.childCount) {
-                val v = parent.getChildAt(i)
-                if (v === this || v is Overlay) continue
-                v.setRenderEffect(blur)
-                blurred += v
-            }
-        }
-        alpha = 0f
-        animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        requestApplyInsets()
-        if (Build.VERSION.SDK_INT >= 33) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 31) blurred.forEach { it.setRenderEffect(null) }
-        blurred.clear()
-        if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
-        super.onDetachedFromWindow()
-    }
-
-    /** Once closing, nothing in it reacts: its content may already be one the screen can't show. */
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean = closing || super.dispatchTouchEvent(ev)
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 }
 
