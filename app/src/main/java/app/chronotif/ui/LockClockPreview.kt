@@ -6,15 +6,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextClock
-import android.widget.TextView
 import app.chronotif.Background
 import app.chronotif.CustomActions
 import app.chronotif.Launchables
@@ -51,25 +48,11 @@ class LockClockPreview(
     private val screenW: Int
     private val screenH: Int
 
-    private val date = TextClock(context).apply {
-        format12Hour = Clocks.lockDatePattern()
-        format24Hour = format12Hour
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-    }
-    private val clock = TextClock(context).apply {
-        Clocks.face(this)
-        includeFontPadding = false
-    }
     private val leftButton = shortcut()
     private val rightButton = shortcut()
     /** The setup [refresh] last drew, so the picture is read again only when it changes. */
     private var drawn: LockLook? = null
-    private val clockBox = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        addView(date, Ui.lp(-2))
-        addView(clock, Ui.lp(-2))
-    }
+    private val clockBox = ClockFace(context)
     /** The "N earlier" line the view rests with when nothing is New. */
     private val pile = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -115,15 +98,7 @@ class LockClockPreview(
                 setPadding(dp(28), dp(6), dp(28), dp(14))
                 minimumHeight = dp(LockShortcuts.SIZE_DP) + dp(20)
                 addView(leftButton, LinearLayout.LayoutParams(dp(LockShortcuts.SIZE_DP), dp(LockShortcuts.SIZE_DP)))
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    addView(ImageView(context).apply {
-                        setImageResource(R.drawable.ic_fingerprint)
-                        imageTintList = ColorStateList.valueOf(pal.onScrimSecondary)
-                    }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(4) })
-                    addView(Ui.text(context, 13f, pal.onScrimSecondary).apply { setText(R.string.tap_to_unlock) }, Ui.lp(-2))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tapToUnlock(context, pal.onScrimSecondary), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(rightButton, LinearLayout.LayoutParams(dp(LockShortcuts.SIZE_DP), dp(LockShortcuts.SIZE_DP)))
             }, Ui.lp())
         }
@@ -162,8 +137,7 @@ class LockClockPreview(
         val l = look()
         val was = drawn
         drawn = l
-        showClockFace(clockBox, date, clock, l.showDate, l.showTime)
-        styleClockFace(clockBox, date, clock, l)
+        clockBox.draw(l)
         if (was == null || was.left != l.left || was.leftApp != l.leftApp || was.leftAction != l.leftAction) {
             shortcutIcon(leftButton, l.left, l.leftApp, l.leftAction)
         }
@@ -256,47 +230,3 @@ internal class SharedWallpaper(private val context: Context) {
         }
     }
 }
-
-/**
- * Gives the Clock face a setup's look (ADR 0063), in the real view and the previews alike: the
- * time's size and typeface, the colour of both, and the side they line up on.
- */
-internal fun styleClockFace(box: LinearLayout, date: TextView, clock: TextView, look: LockLook) {
-    clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, look.size.toFloat())
-    val family = look.style.family?.let { android.graphics.Typeface.create(it, android.graphics.Typeface.NORMAL) }
-        ?: android.graphics.Typeface.DEFAULT
-    clock.typeface = android.graphics.Typeface.create(family, look.style.weight, false)
-    date.setTextColor(look.colour)
-    clock.setTextColor(look.colour)
-    // A dark clock stands off a light wallpaper with a light glow instead of a shadow.
-    val glow = if (LockClock.dark(look.colour)) 0x40FFFFFF else 0x40000000
-    date.setShadowLayer(box.dp(6).toFloat(), 0f, 0f, glow)
-    clock.setShadowLayer(box.dp(8).toFloat(), 0f, 0f, glow)
-    val side = when (look.align) {
-        LockClock.Align.START -> Gravity.START
-        LockClock.Align.CENTRE -> Gravity.CENTER_HORIZONTAL
-        LockClock.Align.END -> Gravity.END
-    }
-    box.gravity = side
-    // Off centre, the face keeps the margin the list's cards have.
-    val inset = if (look.align == LockClock.Align.CENTRE) 0 else box.dp(CLOCK_FACE_SIDE_DP)
-    box.setPadding(inset, box.paddingTop, inset, box.paddingBottom)
-}
-
-/** How far in from the screen's side a Clock face lined up on one side sits. */
-private const val CLOCK_FACE_SIDE_DP = 28
-
-/**
- * Shows the parts of the Clock face that are on (ADR 0046), in the real view and the preview
- * alike. Whichever part is on top keeps the gap under the status bar; with both off the box is
- * gone, so it takes no room above the list and no taps.
- */
-internal fun showClockFace(box: LinearLayout, date: View, clock: View, showDate: Boolean, showTime: Boolean) {
-    date.visibility = if (showDate) View.VISIBLE else View.GONE
-    clock.visibility = if (showTime) View.VISIBLE else View.GONE
-    box.visibility = if (showDate || showTime) View.VISIBLE else View.GONE
-    box.setPadding(0, box.dp(CLOCK_FACE_TOP_DP), 0, 0)
-}
-
-/** The gap between the status bar and the top of the Clock face. */
-private const val CLOCK_FACE_TOP_DP = 28

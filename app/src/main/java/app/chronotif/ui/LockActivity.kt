@@ -9,14 +9,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -29,7 +27,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextClock
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
 import app.chronotif.Entry
@@ -111,34 +108,17 @@ class LockActivity : Activity(), NotifList.Host {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         val look = LockLook.inUse()
-        val date = TextClock(this).apply {
-            format12Hour = Clocks.lockDatePattern()
-            format24Hour = format12Hour
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        }
-        val clock = TextClock(this).apply {
-            Clocks.face(this)
-            includeFontPadding = false
-        }
         // The clock stays put over the list, where Clock position rests it; the list scrolls up under it (see LockPile).
-        val clockBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(date, Ui.lp(-2))
-            addView(clock, Ui.lp(-2))
-        }
-        this.date = date
-        this.clock = clock
-        drawClockFace(clockBox, look)
+        val clockBox = ClockFace(this)
+        this.clockBox = clockBox
+        drawClockFace(look)
         // As in the Panel header: the clock opens the alarms and the date the calendar, after the unlock.
         with(PanelHeader) {
-            clock.tapTarget(this@LockActivity, R.string.header_open_alarms) { alarmsIntents(this@LockActivity) }
-            date.tapTarget(this@LockActivity, R.string.header_open_calendar) {
+            clockBox.clock.tapTarget(this@LockActivity, R.string.header_open_alarms) { alarmsIntents(this@LockActivity) }
+            clockBox.date.tapTarget(this@LockActivity, R.string.header_open_calendar) {
                 listOf(calendarIntent(System.currentTimeMillis()))
             }
         }
-        this.clockBox = clockBox
-        clockFace = listOf(date, clock)
         val clockRoom = View(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -164,19 +144,7 @@ class LockActivity : Activity(), NotifList.Host {
         }
         column.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val hint = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_fingerprint)
-                imageTintList = ColorStateList.valueOf(pal.onScrimSecondary)
-            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(4) })
-            addView(Ui.text(context, 13f, pal.onScrimSecondary).apply {
-                setText(R.string.tap_to_unlock)
-                Ui.shadow(this)
-            }, Ui.lp(-2))
-            setOnClickListener { unlock(null) }
-        }
+        val hint = tapToUnlock(this, pal.onScrimSecondary).apply { setOnClickListener { unlock(null) } }
         // The Tutorial's card, between the list and Tap to unlock.
         if (practice) column.addView(TutorialGuide(this, inPanel = false) { finish() },
             Ui.lp().apply { leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(8) })
@@ -330,15 +298,11 @@ class LockActivity : Activity(), NotifList.Host {
 
     // --- Lock setups (ADR 0063) ---
 
-    private lateinit var date: TextClock
-    private lateinit var clock: TextClock
     private lateinit var picture: ImageView
 
     /** The Clock face as [look] has it. The Tutorial's stand-in keeps the whole face: one of its steps taps the clock or the date. */
-    private fun drawClockFace(box: LinearLayout, look: LockLook) {
-        showClockFace(box, date, clock, showDate = practice || look.showDate, showTime = practice || look.showTime)
-        styleClockFace(box, date, clock, look)
-    }
+    private fun drawClockFace(look: LockLook) =
+        clockBox.draw(look, showDate = practice || look.showDate, showTime = practice || look.showTime)
 
     /**
      * The setup's own picture, or the phone's wallpaper showing through. Decoded already on most
@@ -373,7 +337,7 @@ class LockActivity : Activity(), NotifList.Host {
     /** Draws the setup now in use, after the switcher picked one. */
     private fun applySetup() {
         val look = LockLook.inUse()
-        drawClockFace(clockBox as LinearLayout, look)
+        drawClockFace(look)
         pile.clockPosition = look.position
         showPicture(look)
         shortcuts.stop()
@@ -533,9 +497,8 @@ class LockActivity : Activity(), NotifList.Host {
     // --- Double-tap to sleep (ADR 0014).
 
     private lateinit var root: FrameLayout
-    private lateinit var clockBox: View
-    /** The date and the clock, which open the calendar and the alarms: never empty space. */
-    private lateinit var clockFace: List<View>
+    /** Its date and clock open the calendar and the alarms, so they're never empty space. */
+    private lateinit var clockBox: ClockFace
     /** The black cover while Android counts down to sleep, or null while the view shows. */
     private var dark: View? = null
     private var downX = 0f
@@ -564,10 +527,12 @@ class LockActivity : Activity(), NotifList.Host {
      */
     private fun emptyAt(ev: MotionEvent): Boolean {
         if (onHint || onCard != null || onCount) return false
-        if (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }) return false
+        if (onClock(ev)) return false
         val gap = list.spacer
         return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && onView(row, ev) } }
     }
+
+    private fun onClock(ev: MotionEvent) = clockBox.alpha > 0f && (onView(clockBox.date, ev) || onView(clockBox.clock, ev))
 
     private fun onView(v: View, ev: MotionEvent): Boolean {
         val r = android.graphics.Rect()
@@ -696,7 +661,7 @@ class LockActivity : Activity(), NotifList.Host {
                 // Holding still on empty space or the clock opens the Lock setups switcher.
                 // A held shortcut is used instead, so it doesn't count.
                 val onShortcut = onView(shortcuts.left, ev) || onView(shortcuts.right, ev)
-                if (!onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
+                if (!onShortcut && (downEmpty || onClock(ev))) {
                     main.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 fling.start(ev)
