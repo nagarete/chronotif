@@ -54,6 +54,28 @@ class LockShortcutsTest {
         shortcuts.stop()
     }
 
+    @Test fun theSettingsPreviewShowsACustomActionsOwnIcon() {
+        app.chronotif.CustomActions.save(context, listOf(app.chronotif.core.CustomAction("lights", "Lights",
+            app.chronotif.core.CustomAction.Kind.REQUEST, target = "https://lights.example")))
+        Prefs.lockShortcutLeft = LockShortcut.ACTION
+        Prefs.lockShortcutLeftAction = "lights"
+        val preview = LockClockPreview(context, 118)
+        fun icons(v: android.view.View): List<Int> = when (v) {
+            is android.widget.ImageView -> listOfNotNull((v.drawable as? android.graphics.drawable.VectorDrawable)?.let { shadowOf(it).createdFromResId })
+            is android.view.ViewGroup -> (0 until v.childCount).flatMap { icons(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        try {
+            idleUntil { app.chronotif.R.drawable.ic_request in icons(preview) }
+            assertTrue(app.chronotif.R.drawable.ic_request in icons(preview))
+        } finally {
+            // The library is one object for every test class: leave it empty for the next.
+            var cleared = false
+            app.chronotif.CustomActions.save(context, emptyList()) { cleared = true }
+            idleUntil { cleared }
+        }
+    }
+
     @Test fun aDoNotDisturbSlotLightsUpWhileItIsOn() {
         Prefs.lockShortcutLeft = LockShortcut.DO_NOT_DISTURB
         Prefs.lockShortcutRight = LockShortcut.NONE

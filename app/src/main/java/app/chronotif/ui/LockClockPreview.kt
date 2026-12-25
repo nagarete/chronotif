@@ -184,17 +184,20 @@ class LockClockPreview(
         v.imageTintList = null
         v.visibility = if (kind == LockShortcut.NONE) View.INVISIBLE else View.VISIBLE
         v.background = Ui.rounded(LockShortcuts.restingFill, dp(LockShortcuts.SIZE_DP / 2).toFloat())
-        val res = ShortcutPicker.icon(kind)
-        if (res != null) {
-            v.setImageResource(res)
-            v.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
-        } else if (kind == LockShortcut.ACTION) {
+        // The action's own icon, as on the lock screen, not the bolt its kind has in the picker.
+        if (kind == LockShortcut.ACTION) {
             // The action library is read off the main thread the first time.
             CustomActions.find(app, actionId) { a ->
                 if (a != null && drawn?.let { if (v === leftButton) it.leftAction else it.rightAction } == actionId) {
                     ActionLook.bind(context, v, a, 0xFFFFFFFF.toInt())
                 }
             }
+            return
+        }
+        val res = ShortcutPicker.icon(kind)
+        if (res != null) {
+            v.setImageResource(res)
+            v.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
         } else if (kind == LockShortcut.APP) {
             Background.run({ runCatching { Launchables.find(app, appKey) }.getOrNull() }) { a ->
                 if (a != null && drawn?.let { if (v === leftButton) it.leftApp else it.rightApp } == appKey) {
