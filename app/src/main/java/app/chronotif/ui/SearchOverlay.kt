@@ -6,6 +6,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Build
+import android.os.CancellationSignal
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -83,6 +85,15 @@ class SearchOverlay private constructor(
          */
         private val lane = app.chronotif.Lane("chronotif-search")
 
+        /** Where Android's file index is asked, so a slow answer holds nothing else up (ADR 0103). */
+        private val filesLane = app.chronotif.Lane("chronotif-search-files")
+
+        /** How long everything else waits for Files, to show together with them. */
+        private const val FILES_WAIT = 100L
+
+        /** The file answers kept while Search is on screen, for a word typed on or deleted from. */
+        private const val ANSWERS_KEPT = 24
+
         /** Lays Search over [anchor]'s window. Nothing happens if something already covers it. */
         fun show(anchor: View, host: NotifList.Host, query: String = "", onClosed: () -> Unit = {}): SearchOverlay? {
             val root = anchor.rootView as? ViewGroup ?: return null
@@ -150,6 +161,31 @@ class SearchOverlay private constructor(
     private class ContactKey(val contact: Contact, val key: AppMatch.Key, val digits: List<String>)
     private class EventKey(val event: CalendarEvent, val key: AppMatch.Key)
 
+    /** One query to Android's file index. [answer] stays null when it was stopped or failed. */
+    private class FileSearch(val query: String) {
+        val signal = CancellationSignal()
+        /** Only touched on [lane]. */
+        var started = false
+        var ended = false
+        var answer: Files.Answer? = null
+    }
+
+    /** The file query for what's typed now; stopped once anything else is. */
+    private var fileSearch: FileSearch? = null
+    /** Earlier answers from the file index, dropped when Search leaves the screen. */
+    @Volatile private var fileAnswers: List<Files.Answer> = emptyList()
+    /** The Files on screen, their card, and where in [results] it goes. */
+    private var files: List<FoundFile> = emptyList()
+    private var filesCard: View? = null
+    private var filesAt = 0
+    /** Matches held back for their Files, and since when results have been: typing on doesn't start the wait again. */
+    private var waiting: Found? = null
+    private var waitingSince = 0L
+    private val stopWaiting = Runnable { waiting?.let(::lay) }
+    private var fingerOnResults = false
+    private var lastScrollY = -1
+    private val joinWhenStill = Runnable(::joinFiles)
+
     /** What matched one query, found on [lane]. */
     private class Found(
         val query: String,
@@ -157,7 +193,8 @@ class SearchOverlay private constructor(
         val people: List<Contact>,
         val pages: List<SettingsPages.Page>,
         val events: List<CalendarEvent>,
-        val files: List<FoundFile>,
+        /** Files are on and may show, so [FileSearch] looks for them. */
+        val wantsFiles: Boolean,
         val hidePersonal: Boolean,
         /** What the query asks to define, if it's a word at all, and what the dictionary has for it. */
         val ask: Definitions.Ask?,
@@ -359,8 +396,18 @@ class SearchOverlay private constructor(
         if (closing) return
         val query = field.text.toString()
         val ask = ++asked
+        waiting = null
+        removeCallbacks(stopWaiting)
+        // Stopped before the next one is asked, so the newest never waits behind it.
+        if (fileSearch?.let { it.query == query && !(it.ended && it.answer == null) } != true) stopFiles()
+        if (away) {
+            stale = true
+            return
+        }
         if (AppMatch.fold(query).isEmpty()) {
             shown = null
+            waitingSince = 0
+            stopFiles()
             stopThumbnails()
             resultsScroll.visibility = GONE
             spacer.visibility = VISIBLE
@@ -379,9 +426,105 @@ class SearchOverlay private constructor(
         }
         val app = context.applicationContext
         // Typing faster than matching: only the latest query is matched, and only its result shows.
-        lane.run({ if (ask == asked) find(app, query, ask) else null }) { found ->
+        val search = fileSearch ?: FileSearch(query).also { fileSearch = it }
+        lane.run({
+            val found = if (ask == asked) find(app, query, ask) else null
+            if (found?.wantsFiles == true) findFiles(app, search)
+            found
+        }) { found ->
             if (found == null || ask != asked || closing) return@run
-            if (away) stale = true else show(found)
+            if (away) stale = true else settle(found)
+        }
+    }
+
+    /** Asks for [s]'s files on [filesLane]; called on [lane]. */
+    private fun findFiles(c: Context, s: FileSearch) {
+        if (s.started) return
+        s.started = true
+        filesLane.run({ if (s.signal.isCanceled) null else Files.search(c, s.query, s.signal, fileAnswers) }) { answer ->
+            if (s !== fileSearch) return@run
+            s.ended = true
+            s.answer = answer
+            if (answer != null) fileAnswers = (fileAnswers + answer).takeLast(ANSWERS_KEPT)
+            lastScrollY = -1
+            waiting?.let(::lay) ?: joinFiles()
+        }
+    }
+
+    /** Stops the file query; true when it hadn't ended. */
+    private fun stopFiles(): Boolean {
+        val s = fileSearch ?: return false
+        fileSearch = null
+        s.signal.cancel()
+        return !s.ended
+    }
+
+    /** Shows [found] with its Files, or without them once they've kept results waiting for [FILES_WAIT] (ADR 0103). */
+    private fun settle(found: Found) {
+        if (!found.wantsFiles) stopFiles()
+        if (fileSearch?.ended != false) return lay(found)
+        val now = SystemClock.uptimeMillis()
+        if (waitingSince == 0L) waitingSince = now
+        val left = waitingSince + FILES_WAIT - now
+        if (left <= 0) return lay(found)
+        waiting = found
+        postDelayed(stopWaiting, left)
+    }
+
+    /** Shows [found] with the Files known so far: the index's answer, else what earlier answers hold for it. */
+    private fun lay(found: Found) {
+        waiting = null
+        waitingSince = 0
+        removeCallbacks(stopWaiting)
+        files = when {
+            !found.wantsFiles -> emptyList()
+            else -> fileSearch?.answer?.files
+                ?: Files.narrow(fileAnswers, found.query)?.files
+                ?: files.takeIf { shown?.query == found.query }.orEmpty()
+        }
+        show(found)
+    }
+
+    /**
+     * Puts Files that came after the rest in their place, and touches nothing else. It waits for a
+     * finger on the results to lift and for scrolling to stop. Rows under the top of the screen
+     * stay where they are when the card goes in above them.
+     */
+    private fun joinFiles() {
+        val query = shown?.takeIf { it.wantsFiles }?.query ?: return
+        val found = fileSearch?.takeIf { it.query == query }?.answer?.files ?: return
+        if (found == files || fingerOnResults) return
+        val y = resultsScroll.scrollY
+        if (y != lastScrollY) {
+            lastScrollY = y
+            removeCallbacks(joinWhenStill)
+            postOnAnimation(joinWhenStill)
+            return
+        }
+        files = found
+        val oldLoads = thumbnailLoads
+        thumbnailLoads = ArrayList()
+        val below = results.getChildAt(filesAt + if (filesCard == null) 0 else 1)
+        filesCard?.let(results::removeView)
+        addFilesCard()
+        // After the new rows ask, so a file that's still there keeps the load it already had.
+        oldLoads.forEach { it() }
+        val top = below.top
+        // At the very top the card shows instead: it would be hidden above otherwise.
+        if (y > 0 && top <= y) below.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                v.removeOnLayoutChangeListener(this)
+                resultsScroll.scrollBy(0, t - top)
+            }
+        })
+    }
+
+    private fun addFilesCard() {
+        filesCard = if (files.isEmpty()) null else {
+            val visible = if (allFiles) files else files.take(Files.SHOWN)
+            val rows = visible.map(::fileRow) +
+                listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true } else null)
+            card(R.string.search_files, rows).also { results.addView(it, filesAt, cardLp()) }
         }
     }
 
@@ -401,13 +544,10 @@ class SearchOverlay private constructor(
         else PersonalMatch.rankEvents(eventKeys, query, System.currentTimeMillis(), { it.event.id }, { it.key },
             { it.event.begin }, { it.event.end }).map { it.event }
         if (ask != asked) return null
-        // Asked of Android's file index for each query: it can hold tens of thousands of files, too many to keep.
-        val files = if (hidePersonal) emptyList() else Files.search(c, query)
-        if (ask != asked) return null
         // A dictionary entry is nobody's, so it shows while locked whatever the lock screen hides.
         val define = Definitions.ask(query)
         val definition = define?.let { Dictionary.lookup(c, it.word) }
-        return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition)
+        return Found(query, matched, people, pages, upcoming, !hidePersonal && Files.on(c), hidePersonal, define, definition)
     }
 
     /** Stops the loading thumbnails of rows that are gone; true when any was still loading. */
@@ -477,13 +617,8 @@ class SearchOverlay private constructor(
         }
         if (found.pages.isNotEmpty()) results.addView(card(R.string.search_settings, found.pages.map(::settingsRow)), cardLp())
         if (found.events.isNotEmpty()) results.addView(card(R.string.search_calendar, found.events.map(::eventRow)), cardLp())
-        val files = found.files
-        if (files.isNotEmpty()) {
-            val visible = if (allFiles) files else files.take(Files.SHOWN)
-            val rows = visible.map(::fileRow) +
-                listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true } else null)
-            results.addView(card(R.string.search_files, rows), cardLp())
-        }
+        filesAt = results.childCount
+        addFilesCard()
         // A bare word's Definition sits low, so a word that's also an app's name (camera, clock) keeps the app first.
         val bare = found.definition?.takeIf { found.ask?.explicit == false }
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
@@ -1344,6 +1479,7 @@ class SearchOverlay private constructor(
     override fun close() {
         if (closing) return
         closing = true
+        stopFiles()
         stopThumbnails()
         ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
@@ -1358,7 +1494,6 @@ class SearchOverlay private constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        away = false
         val parent = parent as? ViewGroup
         if (Build.VERSION.SDK_INT >= 31 && parent != null) {
             val blur = android.graphics.RenderEffect.createBlurEffect(
@@ -1380,10 +1515,37 @@ class SearchOverlay private constructor(
         // The keyboard only comes up once the field is in a focused window.
         post(::focusField)
         Dictionary.watch(onDictionary)
+        comeBack()
+    }
+
+    /**
+     * Follows its window, which can also be hidden with Search still in it. Off screen, nothing is
+     * asked or loaded; what was cut short is asked again on the return.
+     */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) comeBack() else leave()
+    }
+
+    private fun comeBack() {
+        away = false
         if (stale) {
             stale = false
             refresh()
         }
+    }
+
+    private fun leave() {
+        away = true
+        fingerOnResults = false
+        if (waiting != null) stale = true
+        waiting = null
+        waitingSince = 0
+        removeCallbacks(stopWaiting)
+        if (stopFiles()) stale = true
+        // Thumbnails still on their way would keep this view alive.
+        if (stopThumbnails()) stale = true
+        fileAnswers = emptyList()
     }
 
     override fun onDetachedFromWindow() {
@@ -1393,11 +1555,8 @@ class SearchOverlay private constructor(
         Dictionary.unwatch(onDictionary)
         // Rates still on their way would keep this view alive; redraw on return instead.
         if (ExchangeRates.cancel(ratesArrived)) stale = true
-        // So would thumbnails, and nothing loads for a Search that has left the screen.
-        away = true
-        if (stopThumbnails()) stale = true
+        leave()
         super.onDetachedFromWindow()
-
     }
 
     // --- Swipe up (once the results can't scroll further) closes it.
@@ -1411,6 +1570,8 @@ class SearchOverlay private constructor(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downY = ev.rawY
+                fingerOnResults = resultsScroll.visibility == VISIBLE &&
+                    ev.y >= column.top + resultsScroll.top && ev.y < column.top + resultsScroll.bottom
                 atBottomOnDown = resultsScroll.visibility != VISIBLE || !resultsScroll.canScrollVertically(1)
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
@@ -1434,7 +1595,13 @@ class SearchOverlay private constructor(
                 }
             }
         }
-        return super.dispatchTouchEvent(ev)
+        return super.dispatchTouchEvent(ev).also {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                fingerOnResults = false
+                lastScrollY = -1
+                joinFiles()
+            }
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

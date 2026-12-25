@@ -24,7 +24,7 @@ import android.util.Size
 import app.chronotif.core.AppMatch
 import java.util.concurrent.Executors
 
-class FoundFile(
+data class FoundFile(
     val uri: Uri,
     val name: String,
     val mime: String?,
@@ -36,14 +36,17 @@ class FoundFile(
     val title: String?,
     val artist: String?,
     val album: String?,
+    /** The name, title, artist and album as the index has them, each on its own line, for [Files.Answer.narrowedTo]. */
+    val searched: String = "",
 ) {
     enum class Kind { IMAGE, VIDEO, AUDIO, DOCUMENT }
 }
 
 /**
  * Search's Files (ADR 0023): looked up by name in Android's own file index when a query is typed,
- * never copied or kept. A build that declares All files access finds documents too and asks for
- * that; one that doesn't (the Play build) finds what Android's media permissions allow.
+ * never copied; Search keeps its last answers while it's on screen (ADR 0103). A build that
+ * declares All files access finds documents too and asks for that; one that doesn't (the Play
+ * build) finds what Android's media permissions allow.
  */
 object Files {
     private val io = Executors.newSingleThreadExecutor()
@@ -99,15 +102,53 @@ object Files {
     fun allFilesPage(ctx: Context): Intent =
         Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
 
+    private fun words(query: String) = AppMatch.fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+    /**
+     * What the index answered to one query, newest first. [whole] is false when [MAX] cut it off.
+     * [generation] is the index's own change count from before it was asked: while that stands, so
+     * does the answer.
+     */
+    class Answer internal constructor(
+        private val words: List<String>,
+        val files: List<FoundFile>,
+        private val whole: Boolean,
+        internal val generation: Long?,
+    ) {
+        /** These are all the files the index would give, up to [MAX]. */
+        internal val exact get() = whole || files.size >= MAX
+
+        /**
+         * The files here that [query] finds too, or null when it could find others among newer
+         * ones. Only older files can be missing, so nothing the index adds later goes above them.
+         */
+        fun narrowedTo(query: String): Answer? {
+            val asked = words(query)
+            if (asked.isEmpty() || !words.all { old -> asked.any { old in it } }) return null
+            val new = asked - words.toSet()
+            // How SQLite's LIKE treats case outside ASCII depends on how the phone's was built.
+            if (new.any { w -> w.any { it.code > 127 } }) return null
+            return Answer(asked, files.filter { f -> new.all { it in f.searched } }, whole, generation)
+        }
+    }
+
+    /** The best of [known] for [query]: an exact answer, else the one with the most files. */
+    fun narrow(known: List<Answer>, query: String): Answer? =
+        known.mapNotNull { it.narrowedTo(query) }.maxWithOrNull(compareBy({ it.exact }, { it.files.size }))
+
     /**
      * Files whose name, or a song's title, artist or album, holds every word of [query], newest
-     * first. Blocking: Search calls it off the main thread. Android's index matches case but not
-     * accents, so "cafe" misses "Café" here, unlike apps and contacts.
+     * first; null when [signal] stopped it or it failed, which isn't the same as finding none.
+     * Blocking: Search calls it off the main thread. An answer in [known] that already holds them
+     * saves the query, unless a file changed since. Android's index matches case but not accents,
+     * so "cafe" misses "Café" here, unlike apps and contacts.
      */
-    fun search(ctx: Context, query: String): List<FoundFile> {
-        if (!on(ctx)) return emptyList()
-        val words = AppMatch.fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
+    fun search(ctx: Context, query: String, signal: CancellationSignal, known: List<Answer> = emptyList()): Answer? {
+        val words = words(query)
+        if (words.isEmpty()) return null
+        val generation = runCatching { MediaStore.getGeneration(ctx, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+        if (signal.isCanceled) return null
+        if (generation != null) narrow(known.filter { it.generation == generation }, query)?.takeIf { it.exact }?.let { return it }
         val oneWord = "(${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.TITLE} LIKE ? ESCAPE '\\'" +
             " OR ${MediaStore.MediaColumns.ARTIST} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.ALBUM} LIKE ? ESCAPE '\\')"
         // Folders have no MIME type; hidden files and folders (".thumbnails") aren't what anyone looks for.
@@ -124,9 +165,9 @@ object Files {
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
             putInt(ContentResolver.QUERY_ARG_LIMIT, MAX)
         }
-        val out = ArrayList<FoundFile>()
-        runCatching {
-            ctx.contentResolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), PROJECTION, extras, null)?.use { c ->
+        return runCatching {
+            ctx.contentResolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), PROJECTION, extras, signal)?.use { c ->
+                val out = ArrayList<FoundFile>()
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
                     val name = c.getString(1) ?: continue
@@ -146,12 +187,16 @@ object Files {
                         title = c.getString(6)?.takeIf { it.isNotBlank() },
                         artist = c.getString(7)?.takeIf { it.isNotBlank() && it != MediaStore.UNKNOWN_STRING },
                         album = c.getString(8)?.takeIf { it.isNotBlank() && it != MediaStore.UNKNOWN_STRING },
+                        searched = listOf(1, 6, 7, 8).mapNotNull(c::getString).joinToString("\n") { lower(it) },
                     )
                 }
+                Answer(words, out, whole = c.count < MAX, generation)
             }
-        }
-        return out
+        }.getOrNull()?.takeIf { !signal.isCanceled }
     }
+
+    /** Lower case for A to Z alone, as LIKE compares; [String.lowercase] would also match a Turkish "ı" to "I". */
+    private fun lower(s: String) = String(CharArray(s.length) { i -> s[i].let { if (it in 'A'..'Z') it + 32 else it } })
 
     /** Media opens through its own collection, which more apps take than the general file one. */
     private fun collection(kind: FoundFile.Kind): Uri = when (kind) {

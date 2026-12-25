@@ -17,6 +17,7 @@
       "New installs start with a blue accent and the Button edge handle. Existing installs keep their look.",
       "A message that arrives late now shows as New instead of going straight to Earlier.",
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
+      "With Find files on, Search keeps showing results while you type fast on a slower phone.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
       "Fixed the Panel briefly saying notification access is off after a restart.",

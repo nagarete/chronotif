@@ -159,11 +159,11 @@ class ThumbnailTest {
             window.removeView(search)
             until("leaving to stop it") { Media.stopped.size == 1 }
 
-            // Results that arrive while it's away wait too.
+            // Typing while it's away waits too.
             Media.searched.clear()
             field.setText("ab")
-            until("the new query") { "ab" in Media.searched }
             repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+            assertEquals(emptyList<String>(), Media.searched.toList())
             assertEquals(listOf(1L), asked())
             window.addView(search)
             until("the return to load what's shown") { asked() == listOf(1L, 0L) }
