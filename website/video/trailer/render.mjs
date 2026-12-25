@@ -26,7 +26,10 @@ const frames = {};
 try {
   const root = join(here, "..", arg("--frames") ?? "raw/reddit/frames");
   for (const take of await readdir(root)) frames[take] = (await readdir(join(root, take))).filter((f) => f.endsWith(".jpg")).length;
-} catch {}
+} catch (e) {
+  // Drawn pages have no takes, so only the default folder may be missing.
+  if (arg("--frames") || e.code !== "ENOENT") throw e;
+}
 
 const font = (await readFile(join(here,
   "../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2"))).toString("base64");
@@ -53,6 +56,7 @@ await mkdir(dirname(outFile), { recursive: true });
 const duration = Number(arg("--duration") ?? 0) || await page.evaluate(() => window.DURATION);
 const ff = spawn("ffmpeg", ["-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
   "-c:v", "libx264", "-crf", "16", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", outFile], { stdio: ["pipe", "inherit", "inherit"] });
+const encoded = new Promise((r) => ff.on("close", r));
 const total = Math.round(duration * FPS);
 for (let f = 0; f < total; f++) {
   await page.evaluate((t) => window.render(t), f / FPS);
@@ -60,6 +64,10 @@ for (let f = 0; f < total; f++) {
   if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
 }
 ff.stdin.end();
-await new Promise((r) => ff.on("close", r));
+const code = await encoded;
 await browser.close();
+if (code !== 0) {
+  console.error(`ffmpeg failed on ${outFile} (exit code ${code})`);
+  process.exit(1);
+}
 console.log(outFile, `${total} frames`);
