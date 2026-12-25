@@ -43,7 +43,8 @@
       "Sharing a file to Chronotif action now works for more kinds of file, and for files with a title.",
       "Tutorial buttons that open Settings now always work, and a finished part stays finished.",
       "TalkBack now reads First run's switches and keeps its place on a player's buttons.",
-      "Apps that are only in your work profile now show their name and icon."
+      "Apps that are only in your work profile now show their name and icon.",
+      "A search copied for a private tab is now marked private on Android 12 and older too."
     ]
   },
   "stable": [
