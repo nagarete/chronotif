@@ -287,7 +287,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         Ui.edgeToEdge(window)
         window.setContentView(view)
         root = window.decorView as ViewGroup
-        root.accessibilityPaneTitle = ctx.getString(R.string.tile_label)
+        root.accessibilityPaneTitle = ctx.getString(R.string.app_name)
         // After the decor exists: making it fills in the theme's own.
         window.attributes = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,

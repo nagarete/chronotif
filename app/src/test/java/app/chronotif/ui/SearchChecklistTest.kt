@@ -128,7 +128,7 @@ class SearchChecklistTest {
         assertTrue(Prefs.searchContacts)
         assertEquals(4, SearchSetup.left(a))
         val row = all(a.root()).first { it.tag == R.string.search_find_contacts }
-        assertTrue("A check takes the button's place", all(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_on) })
+        assertTrue("A check takes the button's place", all(row).any { it.isShown && it.contentDescription == a.getString(R.string.value_on) })
         assertFalse(texts(row).contains(a.getString(R.string.allow)))
         // The switch on the Finds Tab follows.
         a.openTab(R.string.settings_tab_finds)

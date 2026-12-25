@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Chronotif</string>
-    <string name="tile_label">Chronotif</string>
     <string name="tile_new">%d new</string>
     <string name="tile_nothing_new">Nothing new</string>
-    <string name="tile_off">Off</string>
 
     <!-- Panel / lock screen -->
     <string name="section_priority">Priority</string>
@@ -144,7 +142,6 @@
     <string name="tutorial_part_at">Step %1$d of %2$d</string>
     <string name="tutorial_part_done">✓\u2002Done</string>
     <string name="tutorial_start">Start</string>
-    <string name="tutorial_continue_part">Continue</string>
     <string name="tutorial_again">Again</string>
     <string name="tutorial_counter">%1$d of %2$d</string>
     <string name="tutorial_tried">✓\u2002%1$s</string>
@@ -187,7 +184,6 @@
     <string name="tutorial_clear_title">Clear</string>
     <string name="tutorial_clear_body">Swipe a card sideways to clear it.</string>
     <string name="tutorial_close_title">Close the Panel</string>
-    <string name="tutorial_close_body">Tap an empty space, press Back, or flick up at the end of the list.</string>
     <string name="tutorial_search">Search</string>
     <string name="tutorial_search_desc">Answers, timers, words and apps</string>
     <string name="tutorial_next_part">Next: %1$s</string>
@@ -333,7 +329,6 @@
     <string name="feedback_contact_desc">Only used to reply. Leave empty to stay anonymous</string>
     <string name="feedback_details">Include phone details</string>
     <string name="feedback_details_loading">Reading this phone\'s details…</string>
-    <string name="feedback_send">Send</string>
     <string name="feedback_sending">Sending…</string>
     <string name="feedback_sent">Sent. Thank you!</string>
     <string name="feedback_offline">Couldn\'t send. Check your connection and try again; your message is still here.</string>
@@ -347,7 +342,6 @@
     <string name="support_body">Chronotif is free, with nothing locked. Support it if it helps you</string>
     <string name="support_kofi">Support on Ko-fi</string>
     <string name="support_ask_title">Enjoying Chronotif?</string>
-    <string name="support_ask_later">Not now</string>
     <string name="support_ask_go">Support</string>
     <string name="perm_listener">Notification access</string>
     <string name="perm_listener_desc">Read, open and clear notifications</string>
@@ -371,10 +365,7 @@
     <string name="first_run">First run</string>
     <string name="first_run_desc">See the welcome and setup pages again</string>
     <string name="first_run_skip">Skip setup</string>
-    <string name="first_run_not_now">Not now</string>
     <string name="first_run_next">Next</string>
-    <string name="first_run_allow">Allow</string>
-    <string name="first_run_allowed">Allowed</string>
     <string name="first_run_welcome_body">Your notifications in one list, newest first, with what came since you last looked on top.</string>
     <string name="first_run_see_it">See it</string>
     <string name="first_run_set_up">Set it up</string>
@@ -423,7 +414,6 @@
     <string name="settings_keywords_handle_enabled">handle tab button</string>
     <string name="settings_keywords_superpowers">accessibility status bar pull down top shade recents back screenshot paste lock power</string>
     <string name="settings_keywords_accent">color hex custom picker</string>
-    <string name="settings_keywords_handle_colour">color hex custom picker</string>
     <string name="settings_keywords_handle_new_colour">color light glow hex custom</string>
     <string name="settings_keywords_handle_fill">subtle bold thin thick width frosted solid</string>
     <string name="settings_keywords_handle_count">count number badge new how many pending earlier uncleared waiting</string>
@@ -488,7 +478,6 @@
     <string name="search_setup_tile_desc">Open Search from Quick Settings</string>
     <string name="search_setup_tile_manual">Open Quick Settings, tap the pencil to edit them, and drag Chronotif Search in.</string>
     <string name="search_setup_later">Change these any time in Finds</string>
-    <string name="search_setup_on">On</string>
     <string name="search_setup_added">Added</string>
     <string name="turn_on">Turn on</string>
     <string name="add">Add</string>
@@ -512,8 +501,6 @@
     <string name="superpowers_pick_gestures">Pick gestures</string>
     <string name="superpowers_tile_hint">Some banking apps won\'t open while they\'re on. Switch them off and on from Quick Settings</string>
     <string name="superpowers_row_hint">Tap Downloaded apps, then Chronotif Superpowers</string>
-    <string name="superpowers_tile_on">On</string>
-    <string name="superpowers_tile_off">Off</string>
     <string name="status_swipe_service_desc">Lets you open Chronotif by tapping or swiping down on the left half of the status bar. Chronotif uses this to place an invisible touch area there, to lock the phone when you use Sleep or Lock screen from the edge handle or double-tap the lock screen, to run the edge-handle actions only Android can do, such as Recents, Back and Screenshot, and to cut, copy and paste in the text field you\'re typing in. It doesn\'t read other apps\' screens. Turn it off any time in Chronotif\'s Settings, under Superpowers.</string>
     <string name="handle_enabled">Edge handle</string>
     <string name="handle_enabled_desc">Lights up when something is new. Hold it to move it</string>
@@ -542,7 +529,6 @@
     <string name="handle_action_select_all">Select all</string>
     <string name="handle_action_home">Home</string>
     <string name="handle_action_play_pause">Play/pause</string>
-    <string name="handle_system_actions">Superpowers</string>
     <string name="handle_system_actions_desc">On, so these work</string>
     <string name="handle_system_actions_off">Turn on Superpowers in Settings to use these</string>
     <!-- Handle notes (ADR 0056): a short line beside the edge handle, so no full stop; two lines at most at the default font. -->
@@ -767,7 +753,6 @@
     <string name="search_definitions_waiting">Couldn\'t download yet. Chronotif tries again when you\'re online.</string>
     <string name="search_definitions_delete_title">Delete definitions?</string>
     <string name="search_definitions_delete_body">This frees %1$s. Getting them back downloads %2$s again.</string>
-    <string name="search_definitions_delete">Delete</string>
 
     <string name="search_engine">Web search engine</string>
     <string name="search_engine_google">Google</string>
@@ -887,12 +872,10 @@
     <string name="lock_shortcut_app">An app…</string>
     <string name="lock_shortcut_app_missing">App not installed</string>
     <string name="lock_shortcut_apps">Apps</string>
-    <string name="lock_shortcut_search_apps">Search apps</string>
     <string name="lock_shortcut_no_apps">No apps match</string>
     <string name="lock_shortcut_hold">Hold to use</string>
     <string name="lock_shortcut_haptics_off">Haptic feedback is off</string>
     <string name="lock_shortcut_haptics_off_desc">Haptic feedback is off on your phone, so holding doesn\'t vibrate</string>
-    <string name="lock_shortcut_haptics_open">Open</string>
     <string name="lock_shortcut_no_flashlight">The flashlight can\'t turn on while the camera is in use.</string>
     <string name="lock_shortcut_no_camera">No camera app opens over the lock screen.</string>
     <string name="camera_none">No camera app opens.</string>
@@ -904,7 +887,6 @@
     <string name="qr_needs_lens">Needs Google Lens</string>
     <string name="qr_get_lens">Get Google Lens</string>
     <string name="qr_tile_label">Chronotif QR scanner</string>
-    <string name="qr_tile_needs_lens">Needs Google Lens</string>
     <string name="qr_tile_hint">Or scan from the Chronotif QR scanner tile</string>
     <string name="fingerprint_fit">Fit to your fingerprint sensor</string>
     <string name="fingerprint_fit_desc">Touch the sensor once so the lock screen keeps clear of it</string>
@@ -1041,7 +1023,6 @@
 
     <!-- Custom actions (ADR 0060, ADR 0061, ADR 0062). -->
     <string name="setup_actions">Actions</string>
-    <string name="actions_heading">Actions</string>
     <string name="actions_desc">Use one from Search, the handle, the lock screen or Share</string>
     <string name="actions_none_yet">Make your own under Settings → Actions.</string>
     <string name="settings_keywords_actions">actions custom shortcut automation tasker macrodroid webhook http request url link deep link intent broadcast ip network share home assistant</string>
@@ -1049,7 +1030,6 @@
     <string name="action_add_desc">Open an app or a link, get directions, or send a web request</string>
     <string name="action_new">New action</string>
     <string name="action_edit">Edit action</string>
-    <string name="action_save">Save</string>
     <string name="action_try">Try it</string>
     <string name="action_delete">Delete</string>
     <string name="action_delete_ask">Delete %1$s? Gestures and shortcuts set to it will do nothing.</string>

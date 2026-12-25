@@ -162,6 +162,6 @@ class PanelWindowTest {
         Panel.open(context)
         assertTrue(params().flags and WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS != 0)
         assertEquals(0, params().fitInsetsTypes)
-        assertEquals(context.getString(app.chronotif.R.string.tile_label), root().accessibilityPaneTitle)
+        assertEquals(context.getString(app.chronotif.R.string.app_name), root().accessibilityPaneTitle)
     }
 }

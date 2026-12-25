@@ -345,7 +345,7 @@ object Tutorial {
         if (android.os.Build.VERSION.SDK_INT < 33) return@Extra
         ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
             android.content.ComponentName(ctx, PanelTile::class.java),
-            ctx.getString(R.string.tile_label),
+            ctx.getString(R.string.app_name),
             android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_tile),
             ctx.mainExecutor,
         ) {}
@@ -415,7 +415,7 @@ object Tutorial {
             { _, e -> e == Event.PINNED }),
         Step(R.string.tutorial_clear_title, { it.getString(R.string.tutorial_clear_body) },
             { _, e -> e == Event.CLEARED }),
-        Step(R.string.tutorial_close_title, { it.getString(R.string.tutorial_close_body) },
+        Step(R.string.tutorial_close_title, { it.getString(R.string.tip_close_body) },
             { _, e -> e == Event.PANEL_CLOSED }),
     )
 

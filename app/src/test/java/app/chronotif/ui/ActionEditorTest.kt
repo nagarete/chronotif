@@ -45,7 +45,7 @@ class ActionEditorTest {
         try {
             val activity = Robolectric.buildActivity(ActionEditorActivity::class.java).setup().get()
             val save = all(activity.window.decorView).filterIsInstance<TextView>()
-                .first { it.text == activity.getString(R.string.action_save) }
+                .first { it.text == activity.getString(R.string.save) }
             assertFalse("Save is off while the library is being read", save.isEnabled)
             held.countDown()
             repeat(200) {

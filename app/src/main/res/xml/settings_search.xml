@@ -62,7 +62,7 @@
             <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
         </tab>
         <tab title="@string/handle_colours">
-            <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
+            <setting title="@string/handle_colour" keywords="@string/settings_keywords_accent" />
             <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
             <setting title="@string/handle_pending_colour" keywords="@string/settings_keywords_handle_pending_colour" />
         </tab>

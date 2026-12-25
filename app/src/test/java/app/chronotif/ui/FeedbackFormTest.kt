@@ -82,14 +82,14 @@ class FeedbackFormTest {
 
     @Test fun `Send waits for a message, then posts it with the phone's details`() {
         val page = open()
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue("Nothing to send yet", sent.isEmpty())
 
         page.button(R.string.feedback_kind_problem).performClick()
         page.field(R.string.feedback_text_hint).setText("The panel opens slowly")
         page.field(R.string.feedback_contact_hint).setText("me@example.com")
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
 
         val body = sent.single()
@@ -106,7 +106,7 @@ class FeedbackFormTest {
         page.field(R.string.feedback_contact_hint).setText("me@example.com")
         val held = ArrayList<Runnable>()
         Feedback.worker = Executor { held += it }
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         page.field(R.string.feedback_text_hint).setText("First and more")
         while (held.isNotEmpty()) { held.removeAt(0).run(); idle() }
         assertEquals(1, sent.size)
@@ -118,7 +118,7 @@ class FeedbackFormTest {
         val page = open()
         page.field(R.string.feedback_text_hint).setText("Hi")
         all(page.root).first { it.accessibilityDelegate is M3Switch.RowAccessibility }.performClick()
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertEquals("""{"source":"app","text":"Hi"}""", sent.single())
     }
@@ -127,13 +127,13 @@ class FeedbackFormTest {
         answer = { throw IOException("offline") }
         val page = open()
         page.field(R.string.feedback_text_hint).setText("Still here")
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue(page.shown().contains(page.activity.getString(R.string.feedback_offline)))
         assertEquals("Still here", page.field(R.string.feedback_text_hint).text.toString())
 
         answer = { 429 }
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue(page.shown().contains(page.activity.getString(R.string.feedback_too_many)))
         assertFalse(page.shown().contains(page.activity.getString(R.string.feedback_offline)))

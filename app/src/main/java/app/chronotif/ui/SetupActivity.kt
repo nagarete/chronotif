@@ -971,7 +971,7 @@ class SetupActivity : Activity() {
             }
             line.setTextColor(if (done && place == null) c.good else c.textSecondary)
             start.setText(when {
-                place != null -> R.string.tutorial_continue_part
+                place != null -> R.string.tutorial_continue
                 done -> R.string.tutorial_again
                 else -> R.string.tutorial_start
             })
@@ -1038,7 +1038,7 @@ class SetupActivity : Activity() {
             })
             if (Build.VERSION.SDK_INT >= 33) item(null, getString(R.string.tile_hint), trailing = button(getString(R.string.add), filled = false) {
                 getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(this, PanelTile::class.java), getString(R.string.tile_label),
+                    ComponentName(this, PanelTile::class.java), getString(R.string.app_name),
                     Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
                 ) {}
             })
@@ -1781,7 +1781,7 @@ class SetupActivity : Activity() {
             slot(R.string.lock_shortcut_right, left = false, lens)
             // Android drops every app's touch vibration while it's off, so holding a shortcut can't be felt.
             if (!haptics) item(R.string.lock_shortcut_haptics_off, getString(R.string.lock_shortcut_haptics_off_desc),
-                trailing = button(getString(R.string.lock_shortcut_haptics_open), filled = false) {
+                trailing = button(getString(R.string.open), filled = false) {
                     open(Intent(Settings.ACTION_SOUND_SETTINGS))
                 })
             if (!lens) {
@@ -2136,7 +2136,7 @@ class SetupActivity : Activity() {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                addView(button(getString(R.string.support_ask_later), filled = false) { closeSupportSheet() }, Ui.lp(-2))
+                addView(button(getString(R.string.not_now), filled = false) { closeSupportSheet() }, Ui.lp(-2))
                 addView(button(getString(R.string.support_ask_go), filled = true) {
                     Prefs.supportTapped = true
                     closeSupportSheet()
@@ -3027,7 +3027,7 @@ class SetupActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER
             setImageResource(R.drawable.ic_check)
             imageTintList = ColorStateList.valueOf(c.good)
-            contentDescription = getString(if (act == R.string.add) R.string.search_setup_added else R.string.search_setup_on)
+            contentDescription = getString(if (act == R.string.add) R.string.search_setup_added else R.string.value_on)
         }
         item(SearchSetup.title(step), desc, trailing = FrameLayout(this).apply {
             addView(action, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -3133,7 +3133,7 @@ class SetupActivity : Activity() {
             dialog()
                 .setTitle(R.string.search_definitions_delete_title)
                 .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
-                .setPositiveButton(R.string.search_definitions_delete) { _, _ ->
+                .setPositiveButton(R.string.action_delete) { _, _ ->
                     app.chronotif.Dictionary.turnOff(this)
                     changed()
                     refreshAll()

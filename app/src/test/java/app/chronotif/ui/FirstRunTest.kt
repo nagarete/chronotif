@@ -112,9 +112,9 @@ class FirstRunTest {
         val root = first.window.decorView
         press(root, context.getString(R.string.first_run_set_up))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_listener_title)))
-        press(root, context.getString(R.string.first_run_not_now))
+        press(root, context.getString(R.string.not_now))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_overlay_title)))
-        press(root, context.getString(R.string.first_run_not_now))
+        press(root, context.getString(R.string.not_now))
         assertTrue(texts(root).contains(context.getString(R.string.first_run_almost)))
         // The done page tells of Auto-update and Usage data, and finishes First run.
         assertTrue(texts(root).contains(context.getString(R.string.usage_notice_title)))

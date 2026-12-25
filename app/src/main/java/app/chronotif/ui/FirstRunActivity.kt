@@ -228,7 +228,7 @@ class FirstRunActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); marginStart = dp(36) })
             numbered(3, getString(R.string.first_run_restricted_3))
         }
-        buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
+        buttons(getString(R.string.not_now) to ::next, getString(R.string.allow) to {
             asked = Page.LISTENER
             openListenerPage()
         })
@@ -243,7 +243,7 @@ class FirstRunActivity : Activity() {
         }
         // Android 11+ opens the whole list of apps, whatever package the intent names.
         body(getString(R.string.first_run_overlay_find), top = 16)
-        buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
+        buttons(getString(R.string.not_now) to ::next, getString(R.string.allow) to {
             asked = Page.OVERLAY
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
@@ -303,7 +303,7 @@ class FirstRunActivity : Activity() {
     }
 
     private fun allowed() {
-        content.addView(Ui.text(this, 16f, c.good, bold = true).apply { setText(R.string.first_run_allowed) },
+        content.addView(Ui.text(this, 16f, c.good, bold = true).apply { setText(R.string.step_allowed) },
             Ui.lp().apply { topMargin = dp(24) })
     }
 

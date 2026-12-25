@@ -71,7 +71,7 @@ class ActionEditorActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(body)
         }
-        save = pill(getString(R.string.action_save), filled = true) { save() }.apply {
+        save = pill(getString(R.string.save), filled = true) { save() }.apply {
             // The library is read off the main thread; saving before it's read would write this
             // action alone over all the others.
             isEnabled = false

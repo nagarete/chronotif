@@ -51,7 +51,7 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         ) { draft.contact = it }), Ui.lp())
         group.addView(details(), Ui.lp())
 
-        send = text(context.getString(R.string.feedback_send), 14f, weight = 600).apply {
+        send = text(context.getString(R.string.send), 14f, weight = 600).apply {
             gravity = Gravity.CENTER
             minHeight = dp(40)
             setPadding(dp(24), 0, dp(24), 0)

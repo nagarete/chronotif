@@ -183,7 +183,7 @@ class SearchOverlay private constructor(
 
         favouritesBlock.orientation = LinearLayout.VERTICAL
         favouritesBlock.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
-            setText(R.string.actions_heading)
+            setText(R.string.setup_actions)
             Ui.shadow(this)
             setPadding(dp(8), 0, dp(8), dp(8))
         })
@@ -425,7 +425,7 @@ class SearchOverlay private constructor(
         liveWanted = false
         // A keyword typed is asked for by name, so its action comes before everything else.
         val hits = ActionMatch.search(actions, query)
-        if (hits.isNotEmpty()) results.addView(card(R.string.actions_heading, hits.map(::actionRow)), cardLp())
+        if (hits.isNotEmpty()) results.addView(card(R.string.setup_actions, hits.map(::actionRow)), cardLp())
         Answer.of(query, numbers)?.let { a ->
             val card = when (a) {
                 is Answer.Currency -> currencyCard(a.query)

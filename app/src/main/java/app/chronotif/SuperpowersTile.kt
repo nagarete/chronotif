@@ -49,7 +49,7 @@ class SuperpowersTile : TileService() {
     private fun show(on: Boolean) {
         val tile = qsTile ?: return
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = getString(if (on) R.string.superpowers_tile_on else R.string.superpowers_tile_off)
+        tile.subtitle = getString(if (on) R.string.value_on else R.string.value_off)
         tile.updateTile()
     }
 
