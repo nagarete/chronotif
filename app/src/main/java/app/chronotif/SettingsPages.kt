@@ -5,7 +5,6 @@ package app.chronotif
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
@@ -19,8 +18,7 @@ import app.chronotif.core.AppMatch
 object SettingsPages {
     class Page(val label: Int, val keywords: List<String>, val intent: Intent)
 
-    private fun page(label: Int, action: String, vararg keywords: String, data: Uri? = null) =
-        Page(label, keywords.toList(), Intent(action).apply { if (data != null) this.data = data })
+    private fun page(label: Int, action: String, vararg keywords: String) = Page(label, keywords.toList(), Intent(action))
 
     private val all: List<Page> = listOf(
         page(R.string.settings_wifi, Settings.ACTION_WIFI_SETTINGS, "wifi", "wi-fi", "wlan", "internet"),
