@@ -29,7 +29,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Chronotif's notification panel on an Android phone: a music player at the top, then Earlier notifications."
+      content="Chronotif's notification panel on an Android phone: a music player at the top, New 2 with a calendar reminder and Maya Chen's chat, then Earlier notifications."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Chronotif: a calmer notification center for Android, inspired by iPhone" />
@@ -404,7 +404,7 @@
               <svg class="ways__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="12" y="4" width="24" height="40" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="33" y="14" width="3" height="10" rx="1.5" fill="var(--accent)"/></svg>
               <h3>Edge handle</h3>
               <p>
-                A small half-circle outline on the edge of the screen. Swipe down on it to open the
+                A small button on the edge of the screen. Swipe down on it to open the
                 panel, tap it for Search, hold it for Sleep to turn the screen off, or pick what each
                 gesture does: Home, play/pause, the flashlight, the camera in photo or video mode, an app, and with Superpowers on, Back, Recents, a screenshot, locking the phone, copy and paste, and more. Hold and drag it to move it to either side,
                 at any height. It takes on your accent colour while something is new, and steps aside in
@@ -436,7 +436,7 @@
               <div><dt>Open</dt><dd>Tap a notification.</dd></div>
               <div><dt>Dismiss</dt><dd>Swipe sideways, or Clear in the card’s preview. Swiping a collapsed stack dismisses the whole stack. Swiping can be turned off.</dd></div>
               <div><dt>Snooze</dt><dd>Press and hold a card, tap Snooze and pick when it comes back. It returns as new.</dd></div>
-              <div><dt>Expand</dt><dd>Chevron or long-press, for full text, conversation history, pictures, progress and the app’s actions.</dd></div>
+              <div><dt>Expand</dt><dd>Tap the chevron, for full text, conversation history, pictures, progress and the app’s actions.</dd></div>
               <div><dt>Reply</dt><dd>Expand, tap the reply action, type and send without leaving the panel. Your reply shows under the message.</dd></div>
               <div><dt>Search</dt><dd>Pull down in the panel, tap the edge handle (or any gesture you set), or use the Search tile or widget. Open apps, do quick math, convert units, check the time abroad, set a timer or alarm, see what a word means, find a contact, event or file, call a number, or search the web (in a private tab too),
  the Play Store, Maps, YouTube, Spotify or YouTube Music.</dd></div>
@@ -486,9 +486,11 @@
               <h3>Almost nothing stored</h3>
               <p>
                 Notifications are mirrored in memory only. The time of your last check, when the
-                last few apps notified (for Search, never what they said), which cards you pinned or
-                opened, the names of apps’ notification channels (for App levels), your settings and
-                Usage data waiting to be sent are the only things saved, in app-private storage.
+                last few apps notified (for Search, never what they said), which cards you pinned,
+                snoozed or opened, the names of apps’ notification channels (for App levels), your
+                settings, the Actions you set up, copies of photos you pick for the lock screen,
+                Search’s currency rates and dictionary, and Usage data waiting to be sent are the only
+                things saved, in app-private storage.
                 Android’s backup carries your settings and nothing else.
               </p>
             </li>
@@ -522,8 +524,10 @@
                 you tap <em>Check for updates</em>, it reads the public release list on GitHub and
                 downloads the new APK. The request includes only the app’s version, though like any
                 download, GitHub sees your IP address. Usage data, on unless you turn it off, is the
-                fourth. Apart from those, only <a href="/feedback">Feedback</a> you write and send
-                yourself leaves the phone.
+                fourth. Apart from those, only what you send yourself leaves the phone:
+                <a href="/feedback">Feedback</a> you write, and Actions you set up and run. A web
+                request goes to the address you gave it, with any text or file you hand it. A public IP
+                check asks Cloudflare, and an online check asks Google.
               </p>
             </li>
           </ul>
@@ -755,8 +759,8 @@
             <details>
               <summary>How do updates work?</summary>
               <p>
-                Chronotif checks GitHub Releases once a day and downloads a newer version (under
-                1 MB) on any network, verified against the release’s <code>.sha256</code> file.
+                Chronotif checks GitHub Releases once a day and downloads a newer version on any
+                network, verified against the release’s <code>.sha256</code> file.
                 <em>Install updates by themselves</em> is on unless you turn it off: it installs
                 without asking where Android allows it. Otherwise a notification asks, and a tap
                 installs it; on Stable it reminds you each day until you do. <em>Check for updates</em> works on demand, on any
