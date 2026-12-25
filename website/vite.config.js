@@ -1,6 +1,7 @@
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { footer, masthead } from "./page.mjs";
 import { esc, releasesHtml, releaseTeaser } from "./releases.mjs";
 
 const REPO = "nagarete/chronotif";
@@ -103,7 +104,8 @@ function fillJsonLd(json, vars) {
 }
 
 // Every placeholder outside a JSON-LD block sits in HTML text or a quoted attribute, and is
-// escaped for both. `markup` holds HTML that releases.mjs built and escaped already.
+// escaped for both. `markup` holds HTML that releases.mjs
+// and page.mjs built and escaped already.
 function fillHtml(html, vars, markup) {
   const lookup = (k) => (k in markup ? markup[k] : k in vars ? esc(vars[k]) : undefined);
   return html
@@ -152,7 +154,10 @@ export default defineConfig(async () => {
     plugins: [
       {
         name: "chronotif-release",
-        transformIndexHtml: (html) => fillHtml(html, vars, markup),
+        transformIndexHtml(html, { path }) {
+          const home = path === "/index.html";
+          return fillHtml(html, vars, { ...markup, MASTHEAD: masthead(home), FOOTER: footer(home) });
+        },
       },
       {
         name: "chronotif-video-sizes",

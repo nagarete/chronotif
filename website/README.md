@@ -10,9 +10,10 @@ Everything for the site, including `node_modules/` and the build output, stays i
 `website/`. The Android app isn't affected.
 
 ```
-index.html               the page (all copy lives here)
+index.html               the homepage (all its copy lives here)
 src/style.css            styles
 vite.config.js           resolves the newest release for the download links
+page.mjs                 the masthead and footer every page shares
 releases.mjs             renders src/releases.json into /releases and the homepage teaser
 worker/index.js          the Worker: www redirect, security headers, video Range requests, /feedback
 worker/feedback.js       checks a Feedback post and writes its email (tested by `npm test`)
