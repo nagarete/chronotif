@@ -191,7 +191,7 @@ class SettingsSearchTest {
             for (tab in tabs) {
                 if (tab != 0) tabChips(root).first { it.getTag(R.id.settings_tab) == tab }.performClick()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
-                val rows = all(root).filter { it.tag is Int }.toMutableList()
+                val rows = all(root).filter { it.tag is Int && it.visibility == View.VISIBLE }.toMutableList()
                 if (section == "SEARCH" && tab == R.string.settings_tab_general) {
                     for (step in listOf(R.string.search_find_contacts, R.string.search_calls, R.string.search_currency_rates, R.string.search_definitions, R.string.search_find_calendar, R.string.search_find_files)) {
                         rows.remove(rows.first { it.tag == step })
@@ -225,8 +225,16 @@ class SettingsSearchTest {
         Prefs.handleShape = Prefs.SHAPE_CIRCLE
         Prefs.lockMode = Prefs.LOCK_ALWAYS
         Prefs.headerDateBeside = true
+        Prefs.autoUpdate = false
         android.provider.Settings.System.putInt(context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
         org.robolectric.shadows.ShadowBuild.setManufacturer("Xiaomi")
+        indexMatchesThePages()
+    }
+
+    @GoodTest("new settings missing from Settings search, or shown there without a value")
+    @Test fun `the clock's and the date's rows aren't found while those are off`() {
+        Prefs.headerClock = false
+        Prefs.headerDate = false
         indexMatchesThePages()
     }
 

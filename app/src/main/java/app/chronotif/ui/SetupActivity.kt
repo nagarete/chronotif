@@ -2598,6 +2598,11 @@ class SetupActivity : Activity() {
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
             "sidebar_blocks_back" -> HyperOsSidebar.blocksBack(this)
             "swipe_actions" -> Prefs.swipeToClear && Prefs.swipeActions
+            "clock" -> Prefs.headerClock
+            "date" -> Prefs.headerDate
+            "clock_and_date" -> Prefs.headerClock && Prefs.headerDate
+            "date_beside_clock" -> Prefs.headerClock && Prefs.headerDate && Prefs.headerDateBeside
+            "auto_update" -> Prefs.autoUpdate
             else -> error("Unknown when in settings_search.xml")
         }
         try {
