@@ -89,4 +89,13 @@ class ShortcutPickerTest {
             app.chronotif.CustomActions.save(context, emptyList())
         }
     }
+
+    @Test fun clearingTheAppSearchTakesItsClearButtonAway() {
+        val sheet = openSheet(R.string.lock_shortcut_left).window!!.decorView
+        val clear = all(sheet).single { it.contentDescription == context.getString(R.string.close) }
+        all(sheet).first { it is android.widget.EditText }.requestFocus()
+        assertEquals(View.VISIBLE, clear.visibility)
+        clear.performClick()
+        assertEquals(View.GONE, clear.visibility)
+    }
 }

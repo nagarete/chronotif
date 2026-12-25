@@ -141,8 +141,10 @@ class ActionEditorActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // A change of configuration hands the draft over as it is, with nothing to seal.
-        if (!isChangingConfigurations) outState.putString(DRAFT, if (ready) CustomActions.seal(draft) else keptSealed)
+        // A change of configuration hands the draft over as it is, and an unchanged one is read from
+        // the library again, so the keystore works here only for a draft that would be lost. Android
+        // wants the state before this returns, and the screen is already out of sight.
+        if (!isChangingConfigurations) outState.putString(DRAFT, if (!ready) keptSealed else if (changed()) CustomActions.seal(draft) else null)
     }
 
     private fun build() {
@@ -348,11 +350,14 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Whether the draft can be saved and run; says what's missing when it can't. */
+    private fun canRun(): Boolean {
+        if (!draft.complete) say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
+        return draft.complete
+    }
+
     private fun save() {
-        if (!draft.complete) {
-            say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
-            return
-        }
+        if (!canRun()) return
         val list = if (isNew) all + draft else all.map { if (it.id == draft.id) draft else it }
         store(list)
     }
@@ -379,10 +384,7 @@ class ActionEditorActivity : Activity() {
     }
 
     private fun tryIt() {
-        if (!draft.complete) {
-            say(R.string.action_needs_more)
-            return
-        }
+        if (!canRun()) return
         result.visibility = View.VISIBLE
         result.setTextColor(c.textSecondary)
         result.text = getString(R.string.action_running, draft.name)
@@ -397,8 +399,11 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Something would be lost by leaving. For a new action, only having picked its kind doesn't count. */
+    private fun changed() = draft != (saved ?: CustomAction(draft.id, "", draft.kind))
+
     private fun leave() {
-        if (draft == saved || (isNew && draft.name.isBlank() && !draft.complete)) return finish()
+        if (!changed()) return finish()
         AlertDialog.Builder(this)
             .setMessage(R.string.action_discard_ask)
             .setPositiveButton(R.string.action_discard) { _, _ -> finish() }
@@ -406,9 +411,9 @@ class ActionEditorActivity : Activity() {
             .show()
     }
 
-    // Before Android 13, Back arrives as a key.
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback above only for apps that opt in.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 33 && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) leave()
             return true
         }

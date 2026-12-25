@@ -690,6 +690,7 @@
     <string name="definition_verb">verb</string>
     <string name="definition_adjective">adjective</string>
     <string name="definition_adverb">adverb</string>
+    <string name="search_no_app">No app on this phone can open that.</string>
     <string name="search_file_no_app">No app on this phone opens that file.</string>
     <string name="search_in_app">Search %1$s</string>
     <string name="search_new_private_tab">New private tab in %1$s · copies “%2$s”</string>

@@ -13,8 +13,8 @@ import android.os.Bundle
 import android.widget.FrameLayout
 
 /**
- * Search on its own, over whatever is on screen (ADR 0008): opened from the edge handle's long
- * press, the Search tile, the widget and the app icon's shortcut. It shows no notifications, so it
+ * Search on its own, over whatever is on screen (ADR 0008): opened from a gesture on the edge
+ * handle, the Search tile, the widget and the app icon's shortcut. It shows no notifications, so it
  * never counts as a check. Over the lock screen, opening anything asks to unlock first.
  */
 class SearchActivity : Activity(), NotifList.Host {
@@ -38,6 +38,7 @@ class SearchActivity : Activity(), NotifList.Host {
     override val keepsSearchAfterUnlock get() = true
 
     private var unlocking = false
+    private var search: SearchOverlay? = null
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finish()
@@ -51,14 +52,22 @@ class SearchActivity : Activity(), NotifList.Host {
         app.chronotif.AppShortcuts.reportUsed(this, app.chronotif.AppShortcuts.SEARCH)
         val root = FrameLayout(this)
         setContentView(root)
-        val query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
-        root.post { SearchOverlay.show(root, this, query) { finishQuietly() } }
+        root.post { search = SearchOverlay.show(root, this, query()) { finishQuietly() } }
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0)
         app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.SEARCH_ELSEWHERE)
     }
 
-    // Opened over the tutorial screen (holding the edge handle), Search keeps a Tutorial run going.
+    private fun query() = intent.getStringExtra(EXTRA_QUERY).orEmpty()
+
+    // Opened again while it's up, as by a Custom action's gesture: its keyword goes in the field.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (query().isNotEmpty()) search?.type(query())
+    }
+
+    // Opened over the tutorial screen (with a gesture on the edge handle), Search keeps a Tutorial run going.
     override fun onStart() {
         super.onStart()
         app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SEARCH, true)

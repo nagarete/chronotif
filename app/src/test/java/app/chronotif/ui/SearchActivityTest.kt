@@ -497,6 +497,64 @@ class SearchActivityTest {
         assertEquals("market://search?q=chess&c=apps", started.dataString)
     }
 
+    private fun <T> withSearch(query: String = "", block: (org.robolectric.android.controller.ActivityController<SearchActivity>, SearchOverlay) -> T): T {
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, query)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            return block(controller, overlays(controller.get().window.decorView as ViewGroup).single())
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun views(v: android.view.View): List<android.view.View> =
+        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+
+    @Test fun openedAgainWithAKeywordItGoesInTheFieldOfTheSearchThatIsUp() = withSearch { controller, search ->
+        controller.newIntent(SearchActivity.intent(context, "yt "))
+        assertEquals("yt ", views(search).filterIsInstance<android.widget.EditText>().single().text.toString())
+    }
+
+    @Test fun withNoAppToOpenTheWebSearchStaysAndSaysSo() = withSearch { controller, search ->
+        shadowOf(context as Application).checkActivities(true)
+        typeInto(search, "newjeans")
+        views(search).last { it.hasOnClickListeners() && "Search the web for “newjeans”" in texts(it) }.performClick()
+        assertTrue("Search stays", !controller.get().isFinishing)
+        assertEquals(context.getString(app.chronotif.R.string.search_no_app), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun theWhatsAppButtonShowsOnlyForANumberWhatsAppCanReach() {
+        launcherApp("WhatsApp", pkg = "com.whatsapp")
+        fun offered(number: String) = withSearch { _, search ->
+            typeInto(search, "whatsapp")
+            idleUntil { "com.whatsapp" in texts(search) } // The apps are in.
+            views(search).filterIsInstance<android.widget.EditText>().single().setText(number)
+            idleUntil { context.getString(app.chronotif.R.string.search_number) in texts(search) }
+            views(search).any { it.contentDescription?.endsWith("com.whatsapp") == true }
+        }
+        assertTrue("A whole number", offered("+62 812 3456 7890"))
+        assertTrue("One without its area code", !offered("5550123"))
+    }
+
+    @Config(qualifiers = "w360dp-h400dp")
+    @Test fun lateDataLeavesTheResultsWhereTheyWereScrolled() {
+        repeat(10) { launcherApp("Alpha $it") }
+        withSearch { _, search ->
+            typeInto(search, "alpha")
+            idleUntil { texts(search).any { it.startsWith("test.alpha") } }
+            shadowOf(Looper.getMainLooper()).idle()
+            val scroll = views(search).filterIsInstance<android.widget.ScrollView>().single()
+            scroll.scrollTo(0, 60)
+            assertEquals("Room to scroll", 60, scroll.scrollY)
+            val row = views(scroll).last { it.hasOnClickListeners() }
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(search, "refreshWhenShown")
+            idleUntil { !row.isAttachedToWindow }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Laid out again", !row.isAttachedToWindow)
+            assertEquals(60, scroll.scrollY)
+        }
+    }
+
     // --- Definitions (ADR 0026) ---
 
     private fun withDictionary() {

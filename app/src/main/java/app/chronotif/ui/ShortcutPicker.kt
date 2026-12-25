@@ -266,6 +266,7 @@ internal class ShortcutPicker(
                 search.setText("")
                 search.clearFocus()
                 hideKeyboard()
+                visibility = View.GONE
                 actions.visibility = View.VISIBLE
             }
         }
@@ -303,20 +304,18 @@ internal class ShortcutPicker(
                 })
                 return@load
             }
-            ready.chunked(3).forEachIndexed { r, chunk ->
-                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                for (col in 0 until 3) {
-                    val a = chunk.getOrNull(col)
-                    val v = a?.let { actionTile(it) } ?: android.widget.Space(activity)
-                    row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
-                }
-                holder.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
-            }
+            holder.addView(grid(ready.map(::actionTile)))
         }
     }
 
-    private fun actionTile(a: CustomAction): View {
-        val on = current == HandleAction.ACTION && a.id == currentAction
+    private fun actionTile(a: CustomAction): View =
+        tileBox(a.name, current == HandleAction.ACTION && a.id == currentAction, { v, fg -> ActionLook.bind(activity, v, a, fg) }) {
+            dialog.dismiss()
+            onAction?.invoke(a)
+        }
+
+    /** An icon over its name, filled when it's [on], the one set now. */
+    private fun tileBox(name: String, on: Boolean, icon: (ImageView, Int) -> Unit, onClick: () -> Unit): LinearLayout {
         val fg = if (on) c.onPrimaryContainer else c.text
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -326,31 +325,30 @@ internal class ShortcutPicker(
             isSelected = on
             addView(ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                ActionLook.bind(context, this, a, fg)
+                icon(this, fg)
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(text(a.name, 13f, weight = 500, color = fg).apply {
+            addView(text(name, 13f, weight = 500, color = fg).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }, Ui.lp().apply { topMargin = dp(8) })
-            setOnClickListener {
-                dialog.dismiss()
-                onAction?.invoke(a)
-            }
+            setOnClickListener { onClick() }
         }
     }
 
-    /** The built-in actions, three to a row, the one set now filled. */
-    private fun tiles(kinds: List<HandleAction>, lens: Boolean): View {
+    /** The built-in actions, the one set now filled. */
+    private fun tiles(kinds: List<HandleAction>, lens: Boolean): View = grid(kinds.map { tile(it, lens) })
+
+    /** [tiles], three to a row. */
+    private fun grid(tiles: List<View>): View {
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        kinds.chunked(3).forEachIndexed { r, chunk ->
+        tiles.chunked(3).forEachIndexed { r, chunk ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             for (col in 0 until 3) {
                 // An empty cell is a Space matching the row's height: it keeps the column width and adds
                 // none. A cell of fixed height 0 makes the row take its height from that cell, so a row
                 // that isn't full collapsed and hid its tiles; a bare View would take all the sheet offers.
-                val kind = chunk.getOrNull(col)
-                val v = kind?.let { tile(it, lens) } ?: android.widget.Space(activity)
+                val v = chunk.getOrNull(col) ?: android.widget.Space(activity)
                 row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
             }
             grid.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
@@ -360,22 +358,10 @@ internal class ShortcutPicker(
 
     private fun tile(kind: HandleAction, lens: Boolean): View {
         val on = kind == current
-        val fg = if (on) c.onPrimaryContainer else c.text
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(6), dp(14), dp(6), dp(12))
-            background = c.pressable(if (on) c.primaryContainer else c.high, dp(if (on) 24 else 16).toFloat())
-            isSelected = on
-            addView(ImageView(context).apply {
-                setImageResource(icon(kind) ?: R.drawable.ic_none)
-                imageTintList = ColorStateList.valueOf(fg)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(text(activity.getString(label(kind)), 13f, weight = 500, color = fg).apply {
-                gravity = Gravity.CENTER
-                maxLines = 2
-            }, Ui.lp().apply { topMargin = dp(8) })
+        return tileBox(activity.getString(label(kind)), on, { v, fg ->
+            v.setImageResource(icon(kind) ?: R.drawable.ic_none)
+            v.imageTintList = ColorStateList.valueOf(fg)
+        }) { pick(kind, null) }.apply {
             if (kind == HandleAction.QR_SCANNER && !lens) {
                 addView(text(activity.getString(R.string.qr_needs_lens), 11f, color = c.textSecondary).apply {
                     gravity = Gravity.CENTER
@@ -383,7 +369,6 @@ internal class ShortcutPicker(
             }
             // Off, the System actions can still be picked, but read as not working yet.
             if (kind.system && !swipeService && !on) alpha = 0.6f
-            setOnClickListener { pick(kind, null) }
         }
     }
 

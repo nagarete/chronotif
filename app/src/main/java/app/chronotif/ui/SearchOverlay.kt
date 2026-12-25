@@ -107,7 +107,6 @@ class SearchOverlay private constructor(
     private var actions: List<CustomAction> = emptyList()
     private val suggestionsRow = LinearLayout(context)
     private val resultsScroll = ScrollView(context)
-    /** Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
     private val results = LinearLayout(context)
     private val numbers = Numbers(context.resources.configuration.locales[0])
     private val spacer = View(context)
@@ -181,36 +180,10 @@ class SearchOverlay private constructor(
         column.orientation = LinearLayout.VERTICAL
         column.setPadding(dp(12), 0, dp(12), 0)
 
-        favouritesBlock.orientation = LinearLayout.VERTICAL
-        favouritesBlock.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
-            setText(R.string.setup_actions)
-            Ui.shadow(this)
-            setPadding(dp(8), 0, dp(8), dp(8))
-        })
-        favouritesRows.apply {
-            orientation = LinearLayout.VERTICAL
-            background = pal.card(pal.corner())
-            setPadding(dp(6), dp(12), dp(6), dp(10))
-            isClickable = true
-        }
-        favouritesBlock.addView(favouritesRows, Ui.lp())
-        favouritesBlock.visibility = GONE
+        favouritesRows.orientation = LinearLayout.VERTICAL
+        startBlock(favouritesBlock, R.string.setup_actions, favouritesRows)
         column.addView(favouritesBlock, Ui.lp().apply { bottomMargin = dp(12) })
-
-        suggestionsBlock.orientation = LinearLayout.VERTICAL
-        suggestionsBlock.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
-            setText(R.string.search_suggestions)
-            Ui.shadow(this)
-            setPadding(dp(8), 0, dp(8), dp(8))
-        })
-        suggestionsRow.apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = pal.card(pal.corner())
-            setPadding(dp(6), dp(12), dp(6), dp(10))
-            isClickable = true // Taps between icons don't fall through and close.
-        }
-        suggestionsBlock.addView(suggestionsRow, Ui.lp())
-        suggestionsBlock.visibility = GONE
+        startBlock(suggestionsBlock, R.string.search_suggestions, suggestionsRow)
         column.addView(suggestionsBlock, Ui.lp())
 
         results.orientation = LinearLayout.VERTICAL
@@ -282,7 +255,7 @@ class SearchOverlay private constructor(
             background = pal.pressableCard(pal.corner())
             setPadding(dp(18), dp(12), dp(18), dp(14))
             addView(actionAnswerTitle, Ui.lp())
-            addView(actionAnswerText.apply { setTextIsSelectable(false) }, Ui.lp().apply { topMargin = dp(2) })
+            addView(actionAnswerText, Ui.lp().apply { topMargin = dp(2) })
             visibility = GONE
             // Tapping copies the reply, as an answer's card does, and puts it away.
             setOnClickListener {
@@ -334,6 +307,21 @@ class SearchOverlay private constructor(
         }
     }
 
+    /** One of the blocks shown before typing: [heading] over [rows] on a card. */
+    private fun startBlock(block: LinearLayout, heading: Int, rows: LinearLayout) {
+        block.orientation = LinearLayout.VERTICAL
+        block.addView(Ui.text(context, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply {
+            setText(heading)
+            Ui.shadow(this)
+            setPadding(dp(8), 0, dp(8), dp(8))
+        })
+        rows.background = pal.card(pal.corner())
+        rows.setPadding(dp(6), dp(12), dp(6), dp(10))
+        rows.isClickable = true // Taps between icons don't fall through and close.
+        block.addView(rows, Ui.lp())
+        block.visibility = GONE
+    }
+
     private fun locked(c: Context) = c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
 
     private fun locked() = locked(context)
@@ -363,7 +351,7 @@ class SearchOverlay private constructor(
             val picks = if (Prefs.searchSuggestions) Launchables.suggestions(apps) else emptyList()
             suggestionsBlock.visibility = if (picks.isEmpty()) GONE else VISIBLE
             suggestionsRow.removeAllViews()
-            for (a in picks) suggestionsRow.addView(cell(a), LinearLayout.LayoutParams(0, -2, 1f))
+            for (a in picks) suggestionsRow.addView(cell(a.label, appIcon(a)) { open(a) }, LinearLayout.LayoutParams(0, -2, 1f))
             showFavourites()
             ExchangeRates.cancelLive(ratesArrived)
             // Keep four columns, so fewer suggestions don't stretch apart.
@@ -410,6 +398,8 @@ class SearchOverlay private constructor(
     private fun show(found: Found) {
         val query = found.query
         shown = found
+        // Data that arrives late, or Show more, lays the same results out again: they stay where they were scrolled.
+        val stay = query == shownQuery && resultsScroll.visibility == VISIBLE
         suggestionsBlock.visibility = GONE
         favouritesBlock.visibility = GONE
         resultsScroll.visibility = VISIBLE
@@ -429,13 +419,7 @@ class SearchOverlay private constructor(
         val hits = ActionMatch.search(actions, query)
         if (hits.isNotEmpty()) results.addView(card(R.string.setup_actions, hits.map(::actionRow)), cardLp())
         Answer.of(query, numbers)?.let { a ->
-            val card = when (a) {
-                is Answer.Currency -> currencyCard(a.query)
-                is Answer.Clock -> clockCard(a.command)
-                is Answer.Define -> defineCard(a.word, found.definition)
-                else -> answerCard(a)
-            }
-            card?.let {
+            answerCard(a)?.let {
                 results.addView(it, cardLp())
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
                 if (a is Answer.Define) app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.DEFINE_SHOWN)
@@ -476,7 +460,7 @@ class SearchOverlay private constructor(
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
         results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
-        resultsScroll.scrollTo(0, 0)
+        if (!stay) resultsScroll.scrollTo(0, 0)
     }
 
     private fun cardLp() = Ui.lp().apply { bottomMargin = dp(10) }
@@ -495,52 +479,30 @@ class SearchOverlay private constructor(
     }
 
     /** A favourite: its icon in a round tile, its name under it. */
-    private fun actionCell(a: CustomAction): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        background = Ui.pressable(0, dp(14).toFloat(), pal.ripple)
-        setPadding(dp(2), dp(4), dp(2), dp(4))
+    private fun actionCell(a: CustomAction): View {
         val icon = ImageView(context).apply {
             background = Ui.rounded(pal.chip, dp(26).toFloat())
             val pad = if (a.kind == CustomAction.Kind.APP) 0 else dp(14)
             setPadding(pad, pad, pad, pad)
             ActionLook.bind(context, this, a, pal.text)
         }
-        addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)))
-        addView(Ui.text(context, 12f, pal.text, lines = 1).apply {
-            text = a.name
-            gravity = Gravity.CENTER_HORIZONTAL
-        }, Ui.lp().apply { topMargin = dp(6) })
-        contentDescription = a.name
-        setOnClickListener { runAction(ActionMatch.Hit(a, "", keyword = false)) }
+        return cell(a.name, icon) { runAction(ActionMatch.Hit(a, "", keyword = false)) }
     }
 
     /** A matched action: its name, and the text it'll take, or where to type it. */
-    private fun actionRow(hit: ActionMatch.Hit): View = LinearLayout(context).apply {
+    private fun actionRow(hit: ActionMatch.Hit): View {
         val a = hit.action
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        addView(ImageView(context).apply {
+        val icon = ImageView(context).apply {
             val pad = if (a.kind == CustomAction.Kind.APP) 0 else dp(8)
             setPadding(pad, pad, pad, pad)
             ActionLook.bind(context, this, a, pal.textSecondary)
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+        }
         val detail = when {
             hit.input.isNotBlank() -> context.getString(R.string.action_with_text, hit.input)
             a.takesText && a.keyword.isNotBlank() -> context.getString(R.string.action_type_after, a.keyword)
             else -> context.getString(ActionLook.label(a.kind))
         }
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = a.name })
-            addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply {
-                text = detail
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { runAction(hit) }
+        return resultRow(icon, a.name, detail) { runAction(hit) }
     }
 
     /**
@@ -548,15 +510,13 @@ class SearchOverlay private constructor(
      * typed, puts its keyword in the field instead, so the text goes after it, or says it needs a
      * keyword when it has none. Anything else runs
      * through [NotifList.Host.guarded], so on the lock screen it unlocks first; nothing goes over
-     * the network until this tap. A reply shows over the field; an app or link opening closes Search.
+     * the network until this tap. A reply shows over the field, or as a toast from the lock-screen
+     * view; an app or link opening closes Search.
      */
     private fun runAction(hit: ActionMatch.Hit) {
         val a = hit.action
         if (a.takesText && hit.input.isBlank() && a.keyword.isNotBlank()) {
-            val typed = a.keyword + " "
-            field.setText(typed)
-            field.setSelection(typed.length)
-            focusField()
+            type(a.keyword + " ")
             return
         }
         // With no keyword there's no way to type its text here, and an empty {text} isn't sent.
@@ -578,10 +538,21 @@ class SearchOverlay private constructor(
                         actionAnswer.visibility = GONE
                         host.launched()
                     }
-                    is CustomActions.Ran.Answer -> showActionAnswer(ran.title, ran.text, ran.ok)
+                    is CustomActions.Ran.Answer ->
+                        // The lock-screen view closes on unlock and takes Search with it.
+                        if (host is LockActivity) android.widget.Toast.makeText(context.applicationContext,
+                            context.getString(R.string.action_answer, ran.title, ran.text), android.widget.Toast.LENGTH_LONG).show()
+                        else showActionAnswer(ran.title, ran.text, ran.ok)
                 }
             }
         }
+    }
+
+    /** Puts [text] in the field, ready for more to be typed after it. */
+    fun type(text: String) {
+        field.setText(text)
+        field.setSelection(text.length)
+        focusField()
     }
 
     private fun showActionAnswer(title: String, text: String, ok: Boolean) {
@@ -642,7 +613,6 @@ class SearchOverlay private constructor(
         if (small.isNotEmpty()) addView(Ui.text(context, 13f, pal.textSecondary, lines = 2).apply { text = small })
         addView(Ui.text(context, if (big.length > 24) 20f else 30f, pal.text, bold = true, lines = 3).apply {
             text = big
-            setTextIsSelectable(false)
         }, Ui.lp().apply { topMargin = dp(4) })
         addView(Ui.text(context, 12f, pal.textSecondary, lines = 2).apply { text = note },
             Ui.lp().apply { topMargin = dp(6) })
@@ -720,23 +690,28 @@ class SearchOverlay private constructor(
     }
 
     /**
-     * Turning on Currency rates changes a setting and starts downloads, so on the lock screen it
-     * waits for an unlock, like Settings. Search then shows the rate: in its own window right
-     * away, or reopened when the lock-screen view closes on unlock.
+     * Turning on Currency rates or Definitions changes a setting and starts downloads, so on the
+     * lock screen it waits for an unlock, like Settings. Search then shows the rate, or how far
+     * along the dictionary is: in its own window right away, or reopened when the lock-screen view
+     * closes on unlock.
      */
-    private fun turnOnRates() {
+    private fun turnOn(on: () -> Unit) {
         if (!locked()) {
-            Prefs.currencyRates = true
+            on()
             refresh()
             return
         }
         val query = field.text.toString()
         hideKeyboard()
         host.guarded {
-            Prefs.currencyRates = true
+            on()
             if (host.keepsSearchAfterUnlock) refresh() else SearchActivity.open(host.context, query)
         }
     }
+
+    private fun turnOnRates() = turnOn { Prefs.currencyRates = true }
+
+    private fun turnOnDefinitions() = turnOn { Dictionary.turnOn(context) }
 
     /**
      * An explicit `define …` (ADR 0026): the Definition when the dictionary has the word. Without
@@ -822,24 +797,6 @@ class SearchOverlay private constructor(
         if (!allSenses && hidden > 0) addView(showMoreRow(hidden) { allSenses = true }, Ui.lp())
     }
 
-    /**
-     * Turning on Definitions starts a download, so on the lock screen it waits for an unlock, as
-     * Currency rates and Settings do. Search then shows how far along it is.
-     */
-    private fun turnOnDefinitions() {
-        if (!locked()) {
-            Dictionary.turnOn(context)
-            refresh()
-            return
-        }
-        val query = field.text.toString()
-        hideKeyboard()
-        host.guarded {
-            Dictionary.turnOn(host.context)
-            if (host.keepsSearchAfterUnlock) refresh() else SearchActivity.open(host.context, query)
-        }
-    }
-
     /** Progress moves the card's percentage; anything else (done, failed) lays the results out again. */
     private val onDictionary: () -> Unit = {
         if (Dictionary.state() != dictionaryState) {
@@ -900,12 +857,7 @@ class SearchOverlay private constructor(
 
     private fun timeDifference(minutes: Int): String {
         if (minutes == 0) return context.getString(R.string.search_time_same)
-        val m = Math.abs(minutes)
-        val amount = when {
-            m % 60 == 0 -> context.getString(R.string.search_hours, m / 60)
-            m < 60 -> context.getString(R.string.search_minutes, m)
-            else -> context.getString(R.string.search_hours_minutes, m / 60, m % 60)
-        }
+        val amount = SnoozeLength.text(context, Math.abs(minutes))
         return context.getString(if (minutes > 0) R.string.search_time_ahead else R.string.search_time_behind, amount)
     }
 
@@ -925,45 +877,34 @@ class SearchOverlay private constructor(
         context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
-    private fun settingsRow(p: SettingsPages.Page): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_settings)
-            imageTintList = ColorStateList.valueOf(pal.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-        addView(Ui.text(context, 16f, pal.text, lines = 1).apply { setText(p.label) }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) } }
+    private fun settingsRow(p: SettingsPages.Page): View = iconRow(R.drawable.ic_settings, context.getString(p.label), lines = 1) {
+        launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) }
     }
 
-    /** A row with [icon] in the leading 40dp slot, the way every result row lines up, and an optional second line. */
-    private fun iconRow(icon: Int, title: CharSequence, detail: String? = null, onClick: () -> Unit): View = LinearLayout(context).apply {
+    /** A result row: [lead] in the leading 40dp slot, the way every one lines up, then [title] and an optional second line. */
+    private fun resultRow(lead: View, title: CharSequence, detail: String? = null, lines: Int = 1, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = Ui.pressable(0, 0f, pal.ripple)
         setPadding(dp(14), dp(8), dp(14), dp(8))
-        addView(ImageView(context).apply {
-            setImageResource(icon)
-            imageTintList = ColorStateList.valueOf(pal.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+        addView(lead, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = title })
+            addView(Ui.text(context, 16f, pal.text, lines = lines).apply { text = title })
             if (detail != null) addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply { text = detail })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         setOnClickListener { onClick() }
     }
 
+    private fun iconRow(icon: Int, title: CharSequence, detail: String? = null, lines: Int = 2, onClick: () -> Unit) =
+        resultRow(ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(pal.textSecondary)
+            scaleType = ImageView.ScaleType.CENTER
+        }, title, detail, lines, onClick)
+
     /** Photo (or initial), name and the number the buttons use; tapping opens the contact. */
-    private fun contactRow(c: Contact): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(6), dp(8))
+    private fun contactRow(c: Contact): View {
         val avatar = FrameLayout(context).apply {
             background = Ui.rounded(pal.chip, dp(20).toFloat())
             addView(Ui.text(context, 17f, pal.textSecondary, bold = true, lines = 1).apply {
@@ -975,39 +916,44 @@ class SearchOverlay private constructor(
             PersonalData.photo(context, c) { photo.setImageDrawable(it) }
             Ui.clipOval(this)
         }
-        addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = c.name })
-            val detail = listOfNotNull(c.callNumber, if (c.whatsapp != null) context.getString(R.string.search_whatsapp) else null)
-            if (detail.isNotEmpty()) addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply { text = detail.joinToString(" · ") })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (c.callNumber != null || c.whatsapp?.chat != null) {
-            addView(actionButton(R.drawable.ic_message, context.getString(R.string.search_message, c.name)) {
-                PersonalData.message(host.context, c)
-            })
+        val detail = listOfNotNull(c.callNumber, if (c.whatsapp != null) context.getString(R.string.search_whatsapp) else null)
+            .joinToString(" · ").ifEmpty { null }
+        return resultRow(avatar, c.name, detail) {
+            launchOrSay(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) }
+        }.apply {
+            setPadding(dp(14), dp(8), dp(6), dp(8))
+            if (c.callNumber != null || c.whatsapp?.chat != null) {
+                addView(actionButton(R.drawable.ic_message, context.getString(R.string.search_message, c.name)) {
+                    PersonalData.message(host.context, c)
+                })
+            }
+            if (PersonalData.canVideoCall(context, c)) {
+                addView(actionButton(R.drawable.ic_video, context.getString(R.string.search_video_call, c.name)) {
+                    PersonalData.videoCall(host.context, c)
+                })
+            }
+            if (c.callNumber != null || c.whatsapp?.call != null) {
+                addView(actionButton(R.drawable.ic_call, context.getString(R.string.search_call, c.name)) {
+                    PersonalData.call(host.context, c)
+                })
+            }
         }
-        if (PersonalData.canVideoCall(context, c)) {
-            addView(actionButton(R.drawable.ic_video, context.getString(R.string.search_video_call, c.name)) {
-                PersonalData.videoCall(host.context, c)
-            })
-        }
-        if (c.callNumber != null || c.whatsapp?.call != null) {
-            addView(actionButton(R.drawable.ic_call, context.getString(R.string.search_call, c.name)) {
-                PersonalData.call(host.context, c)
-            })
-        }
-        setOnClickListener { launch(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) } }
     }
 
-    private fun actionButton(icon: Int, label: String, action: () -> Unit): View = ImageView(context).apply {
+    private fun actionButton(icon: Int, label: String, action: () -> Unit) =
+        roundButton(icon, label) { launch(Usage.Count.SEARCH_CONTACT, contactApp, action) }
+
+    private fun numberButton(icon: Int, label: String, action: () -> Boolean) =
+        roundButton(icon, label) { launchIf(Usage.Count.SEARCH_NUMBER, contactApp, action) }
+
+    private fun roundButton(icon: Int, label: String, onClick: () -> Unit): View = ImageView(context).apply {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(pal.accent)
         scaleType = ImageView.ScaleType.CENTER
         background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
         contentDescription = label
         layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        setOnClickListener { launch(Usage.Count.SEARCH_CONTACT, contactApp, action) }
+        setOnClickListener { onClick() }
     }
 
     /** "Show more" under a card: [more] is how many aren't showing; [expand] lets more show. */
@@ -1017,61 +963,40 @@ class SearchOverlay private constructor(
         setPadding(dp(68), dp(12), dp(14), dp(14))
         setOnClickListener {
             expand()
-            val y = resultsScroll.scrollY
             shown?.let(::show)
-            resultsScroll.post { resultsScroll.scrollTo(0, y) }
         }
     }
 
-    /** A typed number that no contact has: call, message, and WhatsApp when it's installed. */
-    private fun numberRow(number: String): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(6), dp(8))
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_call)
-            imageTintList = ColorStateList.valueOf(pal.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+    /** A typed number that no contact has: call, message, and WhatsApp when it's installed and the number is a whole one. */
+    private fun numberRow(number: String): View {
         val shown = android.telephony.PhoneNumberUtils.formatNumber(number, numbers.locale.country.ifEmpty { "US" }) ?: number
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = shown })
-            addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply { setText(R.string.search_number) })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        val whatsApp = PersonalData.whatsAppPackages.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.mine && it.component.packageName == pkg } }
-        if (whatsApp != null) {
-            addView(ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(11), dp(11), dp(11), dp(11))
-                background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
-                contentDescription = context.getString(R.string.search_message_on, shown, whatsApp.label)
-                Launchables.icon(context, whatsApp) { setImageDrawable(RoundedIcon(it)) }
-                setOnClickListener {
-                    launchIf(Usage.Count.SEARCH_NUMBER, whatsApp.label) {
-                        PersonalData.whatsAppNumber(host.context, number, whatsApp.component.packageName)
+        return iconRow(R.drawable.ic_call, shown, context.getString(R.string.search_number), lines = 1) {
+            launchIf(Usage.Count.SEARCH_NUMBER, contactApp) { PersonalData.callNumber(host.context, number) }
+        }.apply {
+            setPadding(dp(14), dp(8), dp(6), dp(8))
+            val whatsApp = PersonalData.whatsAppPackages.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.mine && it.component.packageName == pkg } }
+            val international = if (whatsApp != null) PersonalData.international(context, number) else null
+            if (whatsApp != null && international != null) {
+                addView(ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(11), dp(11), dp(11), dp(11))
+                    background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
+                    contentDescription = context.getString(R.string.search_message_on, shown, whatsApp.label)
+                    Launchables.icon(context, whatsApp) { setImageDrawable(RoundedIcon(it)) }
+                    setOnClickListener {
+                        launchIf(Usage.Count.SEARCH_NUMBER, whatsApp.label) {
+                            PersonalData.whatsAppNumber(host.context, international, whatsApp.component.packageName)
+                        }
                     }
-                }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            }
+            addView(numberButton(R.drawable.ic_message, context.getString(R.string.search_message, shown)) {
+                PersonalData.messageNumber(host.context, number)
+            })
+            addView(numberButton(R.drawable.ic_call, context.getString(R.string.search_call, shown)) {
+                PersonalData.callNumber(host.context, number)
+            })
         }
-        addView(numberButton(R.drawable.ic_message, context.getString(R.string.search_message, shown)) {
-            PersonalData.messageNumber(host.context, number)
-        })
-        addView(numberButton(R.drawable.ic_call, context.getString(R.string.search_call, shown)) {
-            PersonalData.callNumber(host.context, number)
-        })
-        setOnClickListener { launchIf(Usage.Count.SEARCH_NUMBER, contactApp) { PersonalData.callNumber(host.context, number) } }
-    }
-
-    private fun numberButton(icon: Int, label: String, action: () -> Boolean): View = ImageView(context).apply {
-        setImageResource(icon)
-        imageTintList = ColorStateList.valueOf(pal.accent)
-        scaleType = ImageView.ScaleType.CENTER
-        background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
-        contentDescription = label
-        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        setOnClickListener { launchIf(Usage.Count.SEARCH_NUMBER, contactApp, action) }
     }
 
     /**
@@ -1103,8 +1028,7 @@ class SearchOverlay private constructor(
         addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
         val music = if (f.kind == FoundFile.Kind.AUDIO) listOfNotNull(f.artist, f.album).joinToString(" · ").ifEmpty { null } else null
         val changed = android.text.format.DateUtils.formatDateTime(context, f.modified * 1000,
-            android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_ALL or
-                (if (sameYear(f.modified * 1000)) 0 else android.text.format.DateUtils.FORMAT_SHOW_YEAR))
+            android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_ALL)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(Ui.text(context, 16f, pal.text, lines = 1).apply {
@@ -1127,17 +1051,8 @@ class SearchOverlay private constructor(
     /** Under the web row: the same query in the Play Store, Maps, YouTube, Spotify and YouTube Music, for those installed. */
     private fun handoffRows(query: String): List<View> = Handoff.entries.mapNotNull { h ->
         val app = apps.firstOrNull { it.mine && it.component.packageName == h.pkg } ?: return@mapNotNull null
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Ui.pressable(0, 0f, pal.ripple)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            val icon = ImageView(context)
-            Launchables.icon(context, app) { icon.setImageDrawable(RoundedIcon(it)) }
-            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-            addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = context.getString(R.string.search_in_app, app.label) },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            setOnClickListener { launchIf(Usage.Count.SEARCH_HANDOFF, app.label) { h.open(host.context, query) } }
+        resultRow(appIcon(app), context.getString(R.string.search_in_app, app.label)) {
+            launchIf(Usage.Count.SEARCH_HANDOFF, app.label) { h.open(host.context, query) }
         }
     }
 
@@ -1149,28 +1064,18 @@ class SearchOverlay private constructor(
     private fun privateRow(query: String): View? {
         val tab = privateTab ?: return null
         val browser = apps.firstOrNull { it.mine && it.component.packageName == tab.pkg } ?: return null
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Ui.pressable(0, 0f, pal.ripple)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            val icon = ImageView(context)
-            Launchables.icon(context, browser) { icon.setImageDrawable(RoundedIcon(it)) }
-            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-            val q = query.trim()
-            val label = when {
-                !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label, q)
-                !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label, q)
-                WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
-                else -> context.getString(R.string.search_web_private, q)
-            }
-            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
-            setOnClickListener {
-                launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
-                    // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
-                    if (!tab.carriesQuery) copyPrivately(q)
-                    tab.open(host.context, webUrl(query))
-                }
+        val q = query.trim()
+        val label = when {
+            !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label, q)
+            !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label, q)
+            WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
+            else -> context.getString(R.string.search_web_private, q)
+        }
+        return resultRow(appIcon(browser), label, lines = 2) {
+            launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
+                // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
+                if (!tab.carriesQuery) copyPrivately(q)
+                tab.open(host.context, webUrl(query))
             }
         }
     }
@@ -1180,21 +1085,15 @@ class SearchOverlay private constructor(
             android.text.format.DateUtils.FORMAT_ABBREV_ALL or
             (if (e.allDay) 0 else android.text.format.DateUtils.FORMAT_SHOW_TIME) or
             // Stated, not left to Android's setting, so an event's time reads like the clocks (ADR 0057).
-            (if (Clocks.is24(context)) android.text.format.DateUtils.FORMAT_24HOUR else android.text.format.DateUtils.FORMAT_12HOUR) or
-            (if (sameYear(e.begin)) 0 else android.text.format.DateUtils.FORMAT_SHOW_YEAR)
+            (if (Clocks.is24(context)) android.text.format.DateUtils.FORMAT_24HOUR else android.text.format.DateUtils.FORMAT_12HOUR)
         // All-day events are stored at midnight UTC.
         val time = android.text.format.DateUtils.formatDateRange(
             context, java.util.Formatter(StringBuilder(), numbers.locale), e.begin, e.end, flags,
             if (e.allDay) "UTC" else null,
         ).toString()
         return iconRow(R.drawable.ic_event, e.title, time) {
-            launch(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
+            launchOrSay(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
         }
-    }
-
-    private fun sameYear(t: Long): Boolean {
-        val zone = java.time.ZoneId.systemDefault()
-        return java.time.Instant.ofEpochMilli(t).atZone(zone).year == java.time.LocalDate.now(zone).year
     }
 
     /**
@@ -1217,11 +1116,18 @@ class SearchOverlay private constructor(
     private val contactApp get() = context.getString(R.string.tutorial_contacts_app)
 
     /**
-     * Everything Search opens goes through here. In the Edge handle, Search and Actions parts of the Tutorial nothing opens:
+     * Everything Search opens goes through here, except what a Custom action opens ([runAction]). In the Edge handle, Search and Actions parts of the Tutorial nothing opens:
      * Search says what would have ([what]) instead. [kind] is what Usage data counts: which sort of
      * result was opened, never which one.
      */
     private fun launch(kind: Usage.Count, what: CharSequence, action: () -> Unit) = launchIf(kind, what) { action(); true }
+
+    /** As [launchIf], saying so when the phone has no app for it. */
+    private fun launchOrSay(kind: Usage.Count, what: CharSequence, action: () -> Boolean) = launchIf(kind, what) {
+        action().also { opened ->
+            if (!opened) android.widget.Toast.makeText(context, R.string.search_no_app, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** As [launch], for an [action] that may find nothing to open; then nothing is counted and Search doesn't close for it. */
     private fun launchIf(kind: Usage.Count, what: CharSequence, action: () -> Boolean) {
@@ -1235,20 +1141,10 @@ class SearchOverlay private constructor(
     }
 
     /** The web row, over the hand-off rows: an address opens directly, anything else is searched with the chosen engine. */
-    private fun webRow(query: String): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(10), dp(14), dp(10))
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_search)
-            imageTintList = ColorStateList.valueOf(pal.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+    private fun webRow(query: String): View {
         val label = if (WebQuery.isAddress(query)) context.getString(R.string.search_open_address, query.trim())
         else context.getString(R.string.search_web, query.trim())
-        addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { openWeb(query) }
+        return iconRow(R.drawable.ic_search, label) { openWeb(query) }.apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
     }
 
     /** An address as typed, anything else searched with the chosen engine. */
@@ -1259,45 +1155,37 @@ class SearchOverlay private constructor(
 
     private fun openWeb(query: String) {
         val url = webUrl(query)
-        launch(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
+        launchOrSay(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
             runCatching {
                 host.context.startActivity(
                     android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                         .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-            }
+            }.isSuccess
         }
     }
 
-    /** An icon with its name under it, for the suggestion row. */
-    private fun cell(a: Launchable): View = LinearLayout(context).apply {
+    /** An icon with its name under it, for the rows shown before typing. */
+    private fun cell(name: String, icon: ImageView, onTap: () -> Unit): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         background = Ui.pressable(0, dp(14).toFloat(), pal.ripple)
         setPadding(dp(2), dp(4), dp(2), dp(4))
-        val icon = ImageView(context)
-        Launchables.icon(context, a) { icon.setImageDrawable(RoundedIcon(it)) }
         addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)))
         addView(Ui.text(context, 12f, pal.text, lines = 1).apply {
-            text = a.label
+            text = name
             gravity = Gravity.CENTER_HORIZONTAL
         }, Ui.lp().apply { topMargin = dp(6) })
-        contentDescription = a.label
-        setOnClickListener { open(a) }
+        contentDescription = name
+        setOnClickListener { onTap() }
     }
 
-    private fun row(a: Launchable): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.pressable(0, 0f, pal.ripple)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        val icon = ImageView(context)
-        Launchables.icon(context, a) { icon.setImageDrawable(RoundedIcon(it)) }
-        addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
-        addView(Ui.text(context, 16f, pal.text, lines = 1).apply { text = a.label }, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { open(a) }
+    private fun appIcon(a: Launchable) = ImageView(context).also { v ->
+        Launchables.icon(context, a) { v.setImageDrawable(RoundedIcon(it)) }
     }
+
+    private fun row(a: Launchable): View = resultRow(appIcon(a), a.label) { open(a) }
 
     private fun open(a: Launchable) = launchIf(Usage.Count.SEARCH_APP, a.label) {
         Launchables.launch(host.context, a).also { opened ->
