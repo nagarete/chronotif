@@ -107,7 +107,7 @@ object Prefs {
         if (notifiedDirty) main.removeCallbacks(notifiedWrite)
         notifiedDirty = false
         // Asked at most once, and before the first marker is written, which would make a new install look old.
-        val old = lazy(LazyThreadSafetyMode.NONE) { existingInstall(context) }
+        val old = lazy(LazyThreadSafetyMode.NONE) { existingInstall() }
         keepOldDefaults(old)
         keepOldGestures(old)
         keepOldOpacity(old)
@@ -149,14 +149,7 @@ object Prefs {
     private const val DEFAULTS_SETTLED = "defaults_0_2_7"
 
     /** Updated from an older version, or with settings already saved (a restored backup, say). */
-    private fun existingInstall(context: Context): Boolean {
-        val info = try {
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            null
-        }
-        return (info != null && info.firstInstallTime != info.lastUpdateTime) || sp.all.isNotEmpty()
-    }
+    private fun existingInstall() = !AppVersion.fresh || sp.all.isNotEmpty()
 
     /**
      * The edge handle's defaults changed in 0.3.3 (ADR 0024): tap and swipe inward open Search and

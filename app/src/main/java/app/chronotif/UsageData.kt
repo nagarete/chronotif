@@ -217,9 +217,7 @@ object UsageData {
      */
     private fun markFirstOpen() {
         if (Prefs.firstOpen != 0L) return
-        val info = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
-        val fresh = info != null && info.firstInstallTime == info.lastUpdateTime
-        Prefs.firstOpen = if (fresh) System.currentTimeMillis() else -1L
+        Prefs.firstOpen = if (AppVersion.fresh) System.currentTimeMillis() else -1L
     }
 
     // On the worker. True if anything new was queued.
