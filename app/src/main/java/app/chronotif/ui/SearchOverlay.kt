@@ -408,6 +408,8 @@ class SearchOverlay private constructor(
     private fun show(found: Found) {
         val query = found.query
         shown = found
+        // Data that arrives late, or Show more, lays the same results out again: they stay where they were scrolled.
+        val stay = query == shownQuery && resultsScroll.visibility == VISIBLE
         suggestionsBlock.visibility = GONE
         favouritesBlock.visibility = GONE
         resultsScroll.visibility = VISIBLE
@@ -474,7 +476,7 @@ class SearchOverlay private constructor(
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
         results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
-        resultsScroll.scrollTo(0, 0)
+        if (!stay) resultsScroll.scrollTo(0, 0)
     }
 
     private fun cardLp() = Ui.lp().apply { bottomMargin = dp(10) }
@@ -1024,9 +1026,7 @@ class SearchOverlay private constructor(
         setPadding(dp(68), dp(12), dp(14), dp(14))
         setOnClickListener {
             expand()
-            val y = resultsScroll.scrollY
             shown?.let(::show)
-            resultsScroll.post { resultsScroll.scrollTo(0, y) }
         }
     }
 
