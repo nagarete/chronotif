@@ -43,7 +43,6 @@ class NotifList(
     private val onLock: Boolean,
     /** Whose notifications these are, and where what the user does with them goes. */
     val source: CardSource = CardSource.Real,
-    private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
 ) : CardCallbacks {
 
     interface Host {
@@ -821,7 +820,7 @@ class NotifList(
         }
         // Recheck the current session before attempting the system dismissal:
         // playback may have resumed after the swipe began.
-        if (!mediaDismiss(ctx, e)) {
+        if (!source.dismissMedia(ctx, e)) {
             render()
             return
         }
@@ -1221,7 +1220,6 @@ class NotifList(
 
         fun drawMessage(v: View, l: MessageLook) {
             v as CardView
-            v.showCount(0)
             v.bind(l.e, l.content.forMessage(l.message), l.style, l.open, l.reply, l.today, id = "${l.e.key}#${l.msg}", at = l.at)
             v.swipe.reset(v)
             v.layoutParams = cardGap(v)

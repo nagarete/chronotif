@@ -3046,8 +3046,8 @@ class NotificationBehaviorTest {
                 override val context: Context = activity
                 override fun launched() {}
                 override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, mediaDismiss = { ctx, e ->
-                MediaDismiss.dismiss(ctx, e, gateway)
+            }, container, onLock = false, source = object : CardSource by CardSource.Real {
+                override fun dismissMedia(context: Context, e: Entry) = MediaDismiss.dismiss(context, e, gateway)
             })
             list.render()
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
