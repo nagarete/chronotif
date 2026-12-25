@@ -27,15 +27,12 @@ object SettingMatch {
      * colour"). 2: each typed word starts one of the setting's words, in any order ("clock size",
      * "dismiss"). 3: the title has it anywhere. null: no match.
      */
-    fun tier(doc: Doc, q: Query): Int? {
-        if (q.words.isEmpty()) return null
-        return when {
-            doc.title.startsWith(q.text) -> 0
-            doc.titleWords.drop(1).any { it.startsWith(q.text) } -> 1
-            q.words.all { w -> doc.words.any { it.startsWith(w) } } -> 2
-            doc.title.contains(q.text) -> 3
-            else -> null
-        }
+    private fun tier(doc: Doc, q: Query): Int? = when {
+        doc.title.startsWith(q.text) -> 0
+        doc.titleWords.drop(1).any { it.startsWith(q.text) } -> 1
+        q.words.all { w -> doc.words.any { it.startsWith(w) } } -> 2
+        doc.title.contains(q.text) -> 3
+        else -> null
     }
 
     /** The settings matching [typed], best tier first and in their own order within a tier, at most [limit]. */

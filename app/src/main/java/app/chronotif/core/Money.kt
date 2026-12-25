@@ -22,7 +22,7 @@ object Money {
     /** [amount] of [from] asked for, in [to]; [to] is null when the query names no target. */
     data class Query(val amount: Double, val from: String, val to: String?)
 
-    /** Where a conversion's rates come from (ADR 0052). One conversion always uses one source. */
+    /** Where a conversion's rates come from (ADR 0052). One conversion uses one source, but for a pair with a coin ([convertLive]). */
     enum class Source { ECB, WIDER }
 
     /**
@@ -73,8 +73,8 @@ object Money {
     val CODES: Set<String> = ECB_CODES + WIDER_CODES
 
     /**
-     * The ECB's rates when it publishes both currencies, else Wider rates for both: one conversion
-     * never joins two sources. [ecb] is the saved ECB file, which may lack a currency the ECB has
+     * The ECB's rates when it publishes both currencies, else Wider rates for both; only
+     * [convertLive] joins two sources. [ecb] is the saved ECB file, which may lack a currency the ECB has
      * stopped publishing.
      */
     fun source(from: String, to: String, ecb: Rates?): Source =

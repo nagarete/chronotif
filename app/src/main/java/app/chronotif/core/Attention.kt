@@ -57,11 +57,7 @@ data class AppLevel(val level: Level, val since: Long = 0L) {
  * Where a notification is split ([since]): what arrived after it sits in PRIORITY when [priority],
  * in NEW otherwise; the rest sits in EARLIER.
  */
-data class Place(val since: Long, val priority: Boolean) {
-    companion object {
-        val NORMAL = Place(0L, false)
-    }
-}
+data class Place(val since: Long, val priority: Boolean)
 
 class Sections<T>(
     val calls: List<T>,
@@ -157,18 +153,16 @@ object Attention {
 
     /**
      * Folds EARLIER's or PRIORITY's [cards] (newest first) into app stacks (ADR 0004). A card joins the stack above it
-     * only when it comes straight after it, from the same [app], within [window] of the stack's newest
+     * only when it comes straight after it, from the same [app], within [STACK_WINDOW] of the stack's newest
      * card, so a stack never holds an old card above a newer one from another app. A null [app] stands
      * alone (a conversation that is already its own stack).
      */
-    fun <T> appStacks(
-        cards: List<T>, time: (T) -> Long, app: (T) -> String?, window: Long = STACK_WINDOW,
-    ): List<List<T>> {
+    fun <T> appStacks(cards: List<T>, time: (T) -> Long, app: (T) -> String?): List<List<T>> {
         val stacks = ArrayList<MutableList<T>>()
         for (card in cards) {
             val stack = stacks.lastOrNull()
             val a = app(card)
-            if (stack != null && a != null && app(stack[0]) == a && time(stack[0]) - time(card) <= window) {
+            if (stack != null && a != null && app(stack[0]) == a && time(stack[0]) - time(card) <= STACK_WINDOW) {
                 stack += card
             } else stacks += mutableListOf(card)
         }

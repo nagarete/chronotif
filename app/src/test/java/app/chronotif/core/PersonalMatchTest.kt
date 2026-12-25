@@ -15,7 +15,7 @@ class PersonalMatchTest {
         C("Ani Budiman"),
     )
 
-    private fun find(q: String) = PersonalMatch.contacts(people, q, { it.name }, { it.numbers.toList() }).map { it.name }
+    private fun find(q: String) = PersonalMatch.rankContacts(people, q, { AppMatch.Key(it.name) }, { it.numbers.map { n -> n.filter(Char::isDigit) } }).map { it.name }
 
     @Test fun contactsMatchTheStartOfAName() {
         assertEquals(listOf("Budi Santoso", "Ani Budiman"), find("bud"))
@@ -45,7 +45,7 @@ class PersonalMatchTest {
     private class E(val id: Long, val title: String, val begin: Long, val end: Long = begin + 1)
 
     private fun events(q: String, all: List<E>, now: Long = 1000) =
-        PersonalMatch.events(all, q, now, { it.id }, { it.title }, { it.begin }, { it.end }).map { "${it.title}@${it.begin}" }
+        PersonalMatch.rankEvents(all, q, now, { it.id }, { AppMatch.Key(it.title) }, { it.begin }, { it.end }).map { "${it.title}@${it.begin}" }
 
     @Test fun eventsAreSoonestFirstThenTheMostRecentPast() {
         val all = listOf(

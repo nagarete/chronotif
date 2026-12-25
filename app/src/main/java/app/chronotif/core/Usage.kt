@@ -332,17 +332,5 @@ object Usage {
         else -> quote(v.toString())
     }
 
-    fun quote(s: String): String = buildString {
-        append('"')
-        for (ch in s) when {
-            ch == '"' -> append("\\\"")
-            ch == '\\' -> append("\\\\")
-            ch == '\n' -> append("\\n")
-            ch == '\r' -> append("\\r")
-            ch == '\t' -> append("\\t")
-            ch < ' ' -> append("\\u%04x".format(ch.code))
-            else -> append(ch)
-        }
-        append('"')
-    }
+    fun quote(s: String): String = "\"" + Template.jsonEscape(s) + "\""
 }

@@ -9,7 +9,7 @@ package app.chronotif.core
 object Units {
     enum class Kind { LENGTH, MASS, TEMPERATURE, VOLUME, SPEED, AREA, DATA, TIME }
 
-    /** [factor] converts to the kind's base unit; temperatures convert through [toBase] instead. */
+    /** [factor] converts to the kind's base unit; temperatures are worked out in [convert] instead. */
     class Unit(
         val symbol: String,
         val kind: Kind,

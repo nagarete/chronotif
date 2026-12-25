@@ -7,8 +7,7 @@ import kotlin.math.roundToInt
 
 /**
  * Appearance (ADR 0033): the Style, Backdrop, card opacity and colours, as plain numbers so the
- * colour math is tested without Android. Every default reproduces the look from before the
- * Appearance page, colour for colour.
+ * colour math is tested without Android.
  */
 object Appearance {
     /** The blur at 100%. The default 50% is the 48 dp the Panel always had. */
@@ -30,10 +29,7 @@ object Appearance {
     const val OPACITY_DEFAULT = 95
     const val OPACITY_STEP = 5
 
-    /**
-     * Cards' corner radius in dp (ADR 0088). The default is the radius cards had before the
-     * setting, so nothing changes until it's moved.
-     */
+    /** Cards' corner radius in dp (ADR 0088). */
     const val CORNER_MAX_DP = 32
     const val CORNER_DEFAULT_DP = 22
     const val CORNER_STEP_DP = 2
@@ -235,14 +231,14 @@ object Appearance {
         return (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
     }
 
-    /** WCAG relative luminance of an RGB colour, 0 to 1. */
-    fun luminance(rgb: Int): Double {
-        fun ch(shift: Int): Double {
-            val v = ((rgb shr shift) and 0xFF) / 255.0
-            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
+    /** The channel of [rgb] at bit [shift], sRGB made linear, 0 to 1. */
+    private fun linear(rgb: Int, shift: Int): Double {
+        val v = ((rgb shr shift) and 0xFF) / 255.0
+        return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
     }
+
+    /** WCAG relative luminance of an RGB colour, 0 to 1. */
+    fun luminance(rgb: Int): Double = 0.2126 * linear(rgb, 16) + 0.7152 * linear(rgb, 8) + 0.0722 * linear(rgb, 0)
 
     fun contrast(a: Int, b: Int): Double {
         val x = luminance(a)
@@ -439,13 +435,9 @@ object Appearance {
 
     /** OKLab L, a and b of an RGB colour. */
     fun oklab(rgb: Int): Triple<Double, Double, Double> {
-        fun lin(shift: Int): Double {
-            val v = ((rgb shr shift) and 0xFF) / 255.0
-            return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
-        }
-        val r = lin(16)
-        val g = lin(8)
-        val b = lin(0)
+        val r = linear(rgb, 16)
+        val g = linear(rgb, 8)
+        val b = linear(rgb, 0)
         val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
