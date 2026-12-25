@@ -51,3 +51,10 @@ test("an address left as the contact becomes Reply-To", () => {
   const subject = raw.match(/^Subject: =\?UTF-8\?B\?(.+)\?=$/m)[1];
   assert.equal(Buffer.from(subject, "base64").toString("utf8"), "[Chronotif] Idea: Écrire en français");
 });
+
+test("a long subject is never cut through an emoji", () => {
+  const { message } = parse(JSON.stringify({ source: "app", text: `${"a".repeat(58)}😀 and more` }));
+  const raw = mail(message, { from: "feedback@chronotif.com", to: "you@example.com", id: "id", date: new Date(0) });
+  const subject = raw.match(/^Subject: =\?UTF-8\?B\?(.+)\?=$/m)[1];
+  assert.equal(Buffer.from(subject, "base64").toString("utf8"), `[Chronotif] Feedback: ${"a".repeat(58)}…`);
+});

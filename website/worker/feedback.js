@@ -59,7 +59,9 @@ const KIND_NAMES = { problem: "Problem", idea: "Idea", other: "Other" };
 export function mail(message, { from, to, id, date }) {
   const kind = KIND_NAMES[message.kind] ?? "Feedback";
   const firstLine = message.text.split(/\r?\n/, 1)[0];
-  const subject = `[Chronotif] ${kind}: ${firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine}`;
+  // An emoji is two UTF-16 units, so a cut can leave its first half; that goes too.
+  const start = firstLine.length > 60 ? `${firstLine.slice(0, 59).replace(/[\uD800-\uDBFF]$/, "")}…` : firstLine;
+  const subject = `[Chronotif] ${kind}: ${start}`;
   const reply = replyAddress(message.contact);
 
   const lines = [
