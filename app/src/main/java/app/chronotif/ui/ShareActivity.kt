@@ -84,7 +84,8 @@ class ShareActivity : Activity() {
             addView(ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
                 addView(list)
-            }, Ui.lp().apply { topMargin = dp(12) })
+                // The weight lets a long list shrink, so a reply under it always has room.
+            }, Ui.lp().apply { topMargin = dp(12); weight = 1f })
             addView(result, Ui.lp().apply { topMargin = dp(12) })
         }
         val root = FrameLayout(this).apply {
@@ -123,13 +124,16 @@ class ShareActivity : Activity() {
         @Suppress("DEPRECATION")
         file = if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else i.getParcelableExtra(Intent.EXTRA_STREAM)
-        text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            ?: i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        // Text shared with a stream beside it is still text; a stream alone is the file.
-        if (text.isNotBlank()) file = null
         // Only a content:// grant from the sharing app, never a file:// path or Chronotif's own
-        // provider: either would let another app have Chronotif read its own private files.
-        if (file?.scheme != android.content.ContentResolver.SCHEME_CONTENT || file?.authority?.startsWith(packageName) == true) file = null
+        // provider: either would let another app have Chronotif read its own private files. An
+        // authority can carry a user id before an @, which Android drops when it opens the address.
+        if (file?.scheme != android.content.ContentResolver.SCHEME_CONTENT ||
+            file?.authority?.substringAfterLast('@')?.startsWith(packageName) == true) file = null
+        // A subject beside a file is only its title.
+        text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: if (file == null) i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty() else ""
+        // Text shared with a stream beside it is still text; a stream without any is the file.
+        if (text.isNotBlank()) file = null
     }
 
     private fun fill(all: List<CustomAction>) {
