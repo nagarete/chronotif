@@ -399,6 +399,8 @@ class AttentionTest {
         fun at(day: Int, hour: Int, minute: Int = 0) =
             java.time.LocalDateTime.of(2026, 11, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
         val now = at(20, 14, 30)
+        assertEquals(now + 15 * 60_000, Snooze.until(SnoozeFor.MINUTES_15, now, zone))
+        assertEquals(now + 3 * 3_600_000, Snooze.until(SnoozeFor.HOURS_3, now, zone))
         assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, now, zone))
         // At 1 a.m. "tomorrow morning" is the one about to come, not the day after.
         assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(21, 1), zone))

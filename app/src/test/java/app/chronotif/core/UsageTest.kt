@@ -105,6 +105,10 @@ class UsageTest {
 
     @Test
     fun onlyStoresAndAndroidsInstallerAreNamed() {
+        assertEquals("play", Usage.installer("com.android.vending"))
+        assertEquals("package_installer", Usage.installer("com.google.android.packageinstaller"))
+        assertEquals("fdroid", Usage.installer("org.fdroid.fdroid"))
+        assertEquals("obtainium", Usage.installer("dev.imranr.obtainium"))
         // A messenger or file manager would say which other app is installed.
         assertEquals("other", Usage.installer("org.telegram.messenger"))
         assertEquals(null, Usage.installer(null))
@@ -112,6 +116,8 @@ class UsageTest {
 
     @Test
     fun installSourcesHaveNames() {
+        assertEquals("store", Usage.installSource(2))
+        assertEquals("downloaded_file", Usage.installSource(4))
         assertEquals(null, Usage.installSource(null))
     }
 
