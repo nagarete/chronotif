@@ -59,11 +59,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures {
-        // BuildConfigSource below writes app.chronotif.BuildConfig instead.
-        buildConfig = false
-    }
-
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
