@@ -89,13 +89,14 @@ jobs:
           key: gradle-${{ runner.os }}-${{ github.sha }}
           restore-keys: gradle-${{ runner.os }}-
 
-      # The Android jars Robolectric downloads from Maven Central when tests run.
+      # The Android jars Robolectric downloads from Maven Central when tests run, as main last
+      # saved them (see the build job).
       - name: Restore Robolectric's jars
         if: matrix.name == 'tests'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: robolectric-${{ runner.os }}-newest
           restore-keys: robolectric-${{ runner.os }}-
 
       - name: Run
