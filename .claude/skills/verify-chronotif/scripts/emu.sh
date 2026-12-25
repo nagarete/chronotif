@@ -132,7 +132,12 @@ cmd_boot() {
       cmd_instances >&2
       die "only $free MB of RAM available and an instance needs about 4500; finish or clean up another run first (MIN_FREE_MB=$MIN_FREE_MB)"
     fi
-    local gpu=(); if gpu_busy; then gpu=(-gpu swiftshader_indirect); fi
+    # Without -gpu the emulator distrusts NVIDIA's Linux driver and draws on the CPU, which costs
+    # over twice the CPU and more RAM. Name the GPU when there is a working one; anywhere else the
+    # emulator still decides.
+    local gpu=()
+    if gpu_busy; then gpu=(-gpu swiftshader_indirect)
+    elif command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then gpu=(-gpu host); fi
     exec 9>"$PORT_LOCK"; flock 9
     local p port=""
     # The emulator's console ports: even numbers 5554-5584, the adb port is the next odd one.
