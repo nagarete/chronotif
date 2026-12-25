@@ -18,6 +18,7 @@
       "A message that arrives late now shows as New instead of going straight to Earlier.",
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
+      "Fixed a card coming back after you clear it, in apps like Mattermost.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
       "Appearance has a Corner radius slider for how round cards are.",
       "Cards with a one-time code have a button that copies it. From Android 15, codes must first be allowed over adb.",

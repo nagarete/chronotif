@@ -107,6 +107,8 @@ A collapsed App stack shows its newest card with slivers underneath and a count 
 
 Earlier's Clear clears everything Earlier shows: its notifications, and the checked messages of conversations also in New, which are hidden as their stacks would be. It shows whenever Earlier has something to clear, including when that's only such messages.
 
+Clearing the last card of an app's notification group, or opening it when that takes it away, clears the group's summary too, as the system shade does. Mattermost, for one, leaves its summary up with the same words, so the card would seem to come back. The summary stays while anything else is in the group, a card that can't be cleared included. When the app removes its last card itself, the summary is the app's to remove.
+
 ## Gmail accounts
 
 Agreed in December 2026 after a tester with several Gmail accounts couldn't tell them apart (ADR 0081).

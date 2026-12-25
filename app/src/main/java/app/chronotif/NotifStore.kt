@@ -170,6 +170,13 @@ object NotifStore {
         }
     }
 
+    /** The clearable summaries of [gone]'s group when no other notification is left in it. */
+    fun emptiedSummaries(gone: Entry): List<Entry> {
+        val group = gone.groupId ?: return emptyList()
+        val left = entries.values.filter { it.groupId == group && it.key != gone.key }
+        return if (gone.isSummary || left.any { !it.isSummary }) emptyList() else left.filter { it.clearable }
+    }
+
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
     fun newCount(): Int {
         val lastCheck = Prefs.lastCheck
