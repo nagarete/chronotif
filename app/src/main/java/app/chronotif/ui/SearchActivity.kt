@@ -13,8 +13,8 @@ import android.os.Bundle
 import android.widget.FrameLayout
 
 /**
- * Search on its own, over whatever is on screen (ADR 0008): opened from the edge handle's long
- * press, the Search tile, the widget and the app icon's shortcut. It shows no notifications, so it
+ * Search on its own, over whatever is on screen (ADR 0008): opened from a gesture on the edge
+ * handle, the Search tile, the widget and the app icon's shortcut. It shows no notifications, so it
  * never counts as a check. Over the lock screen, opening anything asks to unlock first.
  */
 class SearchActivity : Activity(), NotifList.Host {
@@ -67,7 +67,7 @@ class SearchActivity : Activity(), NotifList.Host {
         if (query().isNotEmpty()) search?.type(query())
     }
 
-    // Opened over the tutorial screen (holding the edge handle), Search keeps a Tutorial run going.
+    // Opened over the tutorial screen (with a gesture on the edge handle), Search keeps a Tutorial run going.
     override fun onStart() {
         super.onStart()
         app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SEARCH, true)
