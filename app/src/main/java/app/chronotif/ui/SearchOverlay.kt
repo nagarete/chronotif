@@ -9,7 +9,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -1258,7 +1257,7 @@ class SearchOverlay private constructor(
 
     private var downY = 0f
     private var atBottomOnDown = false
-    private var tracker: VelocityTracker? = null
+    private val fling = FlingTracker()
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (closing) return true
@@ -1266,18 +1265,12 @@ class SearchOverlay private constructor(
             MotionEvent.ACTION_DOWN -> {
                 downY = ev.rawY
                 atBottomOnDown = resultsScroll.visibility != VISIBLE || !resultsScroll.canScrollVertically(1)
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                fling.start(ev)
             }
-            MotionEvent.ACTION_MOVE -> tracker?.addMovement(ev)
+            MotionEvent.ACTION_MOVE -> fling.add(ev)
             MotionEvent.ACTION_UP -> {
-                val t = tracker
-                t?.addMovement(ev)
-                t?.computeCurrentVelocity(1000)
-                val vy = t?.yVelocity ?: 0f
-                t?.recycle()
-                tracker = null
-                if (atBottomOnDown && downY - ev.rawY > dp(90) && vy < -dp(500)) {
+                fling.end(ev)
+                if (atBottomOnDown && downY - ev.rawY > dp(90) && fling.y < -dp(500)) {
                     MotionEvent.obtain(ev).also {
                         it.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(it)
