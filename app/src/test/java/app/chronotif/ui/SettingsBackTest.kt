@@ -94,6 +94,11 @@ class SettingsBackTest {
         assertFalse(activity.shown(tipsRow))
     }
 
+    @Test @Config(qualifiers = "ar-ldrtl") fun `a section's arrow points left in a right-to-left language`() {
+        val row = all(open().window.decorView).first { it is android.widget.TextView && it.text == context.getString(R.string.setup_tips) }.parent as ViewGroup
+        assertEquals(90f, row.getChildAt(row.childCount - 1).rotation)
+    }
+
     @Test fun `the bar's arrow returns from a page to the list`() {
         val activity = open()
         activity.openSection(R.string.setup_tips)

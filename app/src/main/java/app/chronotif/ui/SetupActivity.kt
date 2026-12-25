@@ -1516,7 +1516,8 @@ class SetupActivity : Activity() {
         setImageResource(R.drawable.ic_chevron)
         imageTintList = ColorStateList.valueOf(c.textSecondary)
         scaleType = ImageView.ScaleType.CENTER
-        rotation = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
+        // Asked of the phone's language: the view itself only knows once it's in the page.
+        rotation = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) 90f else -90f
     }
 
     private fun lock() {
