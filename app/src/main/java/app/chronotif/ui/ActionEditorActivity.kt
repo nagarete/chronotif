@@ -327,11 +327,14 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Whether the draft can be saved and run; says what's missing when it can't. */
+    private fun ready(): Boolean {
+        if (!draft.complete) say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
+        return draft.complete
+    }
+
     private fun save() {
-        if (!draft.complete) {
-            say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
-            return
-        }
+        if (!ready()) return
         val list = if (isNew) all + draft else all.map { if (it.id == draft.id) draft else it }
         store(list)
     }
@@ -358,10 +361,7 @@ class ActionEditorActivity : Activity() {
     }
 
     private fun tryIt() {
-        if (!draft.complete) {
-            say(R.string.action_needs_more)
-            return
-        }
+        if (!ready()) return
         result.visibility = View.VISIBLE
         result.setTextColor(c.textSecondary)
         result.text = getString(R.string.action_running, draft.name)
@@ -376,8 +376,11 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Something would be lost by leaving. For a new action, only having picked its kind doesn't count. */
+    private fun changed() = draft != (saved ?: CustomAction(draft.id, "", draft.kind))
+
     private fun leave() {
-        if (draft == saved || (isNew && draft.name.isBlank() && !draft.complete)) return finish()
+        if (!changed()) return finish()
         AlertDialog.Builder(this)
             .setMessage(R.string.action_discard_ask)
             .setPositiveButton(R.string.action_discard) { _, _ -> finish() }
