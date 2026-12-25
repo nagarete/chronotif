@@ -3,12 +3,17 @@
 package app.chronotif
 
 import android.app.Application
+import android.app.Notification
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.os.Process
+import android.service.notification.NotificationListenerService.Ranking
+import android.service.notification.NotificationListenerService.RankingMap
+import android.service.notification.StatusBarNotification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,6 +25,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.xmlpull.v1.XmlPullParser
 
 /** Android's backup carries the settings file and nothing from notifications or this phone (ADR 0030). */
@@ -151,6 +158,30 @@ class BackupTest {
         assertEquals(JobInfo.NETWORK_TYPE_UNMETERED, network())
         Prefs.definitionsAsked = true
         assertEquals(JobInfo.NETWORK_TYPE_ANY, network())
+    }
+
+    @Test
+    fun nothingANotificationDoesIsSavedWithTheSettings() {
+        Prefs.init(context)
+        val before = settings.all.toMap()
+        val ranking = ReflectionHelpers.callConstructor(RankingMap::class.java, ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
+        val n = Notification.Builder(context, "c").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Uploading").setOnlyAlertOnce(true).build()
+        @Suppress("DEPRECATION")
+        fun posted(time: Long) = StatusBarNotification("example.files", "example.files", 1, null, 1000, 0, 0, n, Process.myUserHandle(), time)
+        NotifStore.connect(emptyArray(), ranking)
+        // The second is a silent refresh of the first.
+        NotifStore.post(posted(1_000L), ranking)
+        NotifStore.post(posted(2_000L), ranking)
+        val key = posted(1_000L).key
+        Prefs.markChecked(2_000L)
+        Prefs.pin(key, Prefs.PIN_FOREVER)
+        Prefs.markOpened(key)
+        Prefs.snoozed(key, 3_000L)
+        Prefs.flushNotified()
+        NotifStore.disconnect()
+        assertEquals(before, settings.all)
+        assertTrue(state.contains("last_check") && state.contains("last_notified") && state.contains("pins"))
     }
 
     @Test
