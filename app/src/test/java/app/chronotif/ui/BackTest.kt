@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.EditText
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
@@ -136,6 +137,47 @@ class BackTest {
             assertEquals("Search closed", 0, views(a.window.decorView).count { it is Overlay })
             back(a)
             assertTrue("Then the view goes", a.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun aClosingSwitcherTakesNoTouchesAndBackLeavesTheViewUnderIt() {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        val controller = Robolectric.buildActivity(LockActivity::class.java).setup()
+        val a = controller.get()
+        try {
+            idle()
+            var customised = 0
+            val actions = object : LockSetupSwitcher.Actions {
+                override fun use(id: Int) {}
+                override fun add() {}
+                override fun customise(id: Int) { customised++ }
+            }
+            val switcher = LockSetupSwitcher.show(a.window.decorView, actions)!!
+            idle(500)
+            fun tapCustomise() {
+                val v = views(switcher).first { it is TextView && it.text.toString() == a.getString(R.string.lock_setups_customise) }
+                val at = IntArray(2).also(v::getLocationInWindow)
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    a.window.decorView.dispatchTouchEvent(
+                        MotionEvent.obtain(0, 10, action, at[0] + v.width / 2f, at[1] + v.height / 2f, 0))
+                }
+                idle()
+            }
+            tapCustomise()
+            assertEquals(1, customised)
+            switcher.close()
+            tapCustomise()
+            assertEquals("Closing, it takes the touch and does nothing with it", 1, customised)
+            idle(500)
+            assertEquals("Gone", 0, views(a.window.decorView).count { it is Overlay })
+
+            LockSetupSwitcher.show(a.window.decorView, actions)!!
+            idle(500)
+            back(a)
+            assertFalse("The view stays", a.isFinishing)
+            assertEquals("The switcher closed", 0, views(a.window.decorView).count { it is Overlay })
         } finally {
             controller.pause().stop().destroy()
         }
