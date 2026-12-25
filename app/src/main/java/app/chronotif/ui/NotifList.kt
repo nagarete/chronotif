@@ -745,7 +745,7 @@ class NotifList(
     // --- Card callbacks ---------------------------------------------------------------
 
     override fun onTap(e: Entry, c: Content) {
-        if (e.n.contentIntent == null) {
+        if (Act.tapIntent(e.n) == null) {
             if (!c.redacted) onToggleExpand(e, e.key)
             return
         }

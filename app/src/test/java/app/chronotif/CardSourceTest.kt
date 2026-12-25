@@ -54,6 +54,26 @@ class CardSourceTest {
 
     private fun opens() = PendingIntent.getActivity(context, 0, Intent(context, Activity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
+    @Test
+    fun aCardWithOnlyAFullScreenPageOpensIt() {
+        val n = Notification.Builder(context, "alarms").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Wake up").setFullScreenIntent(opens(), true).build()
+        @Suppress("DEPRECATION")
+        val sbn = StatusBarNotification("example.clock", "example.clock", 1, null, 1000, 0, 0, n, Process.myUserHandle(), 1000)
+        NotifStore.post(sbn, ReflectionHelpers.callConstructor(RankingMap::class.java,
+            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>())))
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = LinearLayout(activity)
+        val list = NotifList(object : NotifList.Host {
+            override val context: Context = activity
+            override fun launched() {}
+            override fun guarded(action: () -> Unit) = action()
+        }, container, onLock = false)
+        val e = NotifStore.get(sbn.key)!!
+        list.onTap(e, Content.of(context, e, false))
+        assertEquals(Activity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
+    }
+
     @Suppress("DEPRECATION")
     private fun entry(pkg: String, title: String, time: Long, id: Int = 1): Entry {
         val n = Notification.Builder(context, "samples").setSmallIcon(android.R.drawable.ic_dialog_info)
