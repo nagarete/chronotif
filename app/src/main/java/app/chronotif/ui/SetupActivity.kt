@@ -101,7 +101,7 @@ class SetupActivity : Activity() {
             listOf(R.string.settings_tab_general, R.string.lock_setups, R.string.lock_clock, R.string.lock_shortcuts)),
         SEARCH(R.string.setup_search, R.drawable.ic_search,
             listOf(R.string.settings_tab_general, R.string.settings_tab_finds, R.string.settings_tab_can_do)),
-        ACTIONS(R.string.setup_actions, R.drawable.ic_section_actions),
+        ACTIONS(R.string.setup_actions, R.drawable.ic_bolt),
         UPDATES(R.string.setup_updates, R.drawable.ic_section_updates),
         ABOUT(R.string.setup_about, R.drawable.ic_section_about),
         FEEDBACK(R.string.setup_feedback, R.drawable.ic_section_feedback),

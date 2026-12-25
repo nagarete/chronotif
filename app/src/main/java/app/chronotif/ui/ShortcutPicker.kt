@@ -435,7 +435,7 @@ internal class ShortcutPicker(
             HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
             HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
             HandleAction.LOCK_SCREEN -> R.drawable.ic_lock
-            HandleAction.POWER_MENU -> R.drawable.ic_power
+            HandleAction.POWER_MENU -> R.drawable.ic_section_general
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.CUT -> R.drawable.ic_cut
             HandleAction.COPY -> R.drawable.ic_copy
