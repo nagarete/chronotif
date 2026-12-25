@@ -235,6 +235,7 @@ object HandleActions {
         playRecheck = Runnable {}
         settleHop()
         torchNote = null
+        flipWhenKnown = false
     }
 
     /**
@@ -341,6 +342,13 @@ object HandleActions {
                 flip(appContext ?: return)
             }
         }
+
+        // Another app has the camera. Waiting on would turn the torch on by itself once it lets go.
+        override fun onTorchModeUnavailable(cameraId: String) {
+            if (cameraId != torchId || !flipWhenKnown) return
+            flipWhenKnown = false
+            sayBusy(appContext ?: return)
+        }
     }
     private var appContext: Context? = null
     /**
@@ -379,6 +387,10 @@ object HandleActions {
 
     private fun flip(context: Context) {
         val id = torchId ?: return
-        if (!Torch.set(context, id, !torchOn)) torchNote?.let { say(context, it, HandleAction.FLASHLIGHT, R.string.handle_flashlight_busy) }
+        if (!Torch.set(context, id, !torchOn)) sayBusy(context)
+    }
+
+    private fun sayBusy(context: Context) {
+        torchNote?.let { say(context, it, HandleAction.FLASHLIGHT, R.string.handle_flashlight_busy) }
     }
 }

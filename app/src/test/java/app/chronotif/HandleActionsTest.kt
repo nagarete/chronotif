@@ -7,6 +7,9 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
@@ -29,6 +32,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowCameraCharacteristics
+import org.robolectric.shadows.ShadowCameraManager
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073).
@@ -114,6 +122,65 @@ class HandleActionsTest {
         connectService()
         run(HandleAction.SELECT_ALL)
         assertEquals(listOf("Select all needs Android 13 or later"), notes)
+    }
+
+    /** Holds the callback for the test to answer, as Android's camera service would. */
+    @Implements(CameraManager::class)
+    class HeldTorch : ShadowCameraManager() {
+        @Implementation
+        override fun registerTorchCallback(callback: CameraManager.TorchCallback, handler: Handler?) {
+            answer = callback
+        }
+
+        @Implementation
+        override fun setTorchMode(id: String, on: Boolean) {
+            set += on
+        }
+
+        companion object {
+            var answer: CameraManager.TorchCallback? = null
+            val set = ArrayList<Boolean>()
+        }
+    }
+
+    /** Runs the first Flashlight gesture of the process, up to where it waits to hear the torch's state. */
+    private fun firstFlashlight(): CameraManager.TorchCallback {
+        for (f in listOf("listening", "flipWhenKnown", "torchOn")) ReflectionHelpers.setStaticField(HandleActions::class.java, f, false)
+        ReflectionHelpers.setStaticField(HandleActions::class.java, "torchId", null)
+        HeldTorch.answer = null
+        HeldTorch.set.clear()
+        val camera = ShadowCameraCharacteristics.newCameraCharacteristics()
+        shadowOf(camera).set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true)
+        shadowOf(camera).set(CameraCharacteristics.LENS_FACING, CameraCharacteristics.LENS_FACING_BACK)
+        shadowOf(context.getSystemService(CameraManager::class.java)).addCamera("0", camera)
+        run(HandleAction.FLASHLIGHT)
+        repeat(300) {
+            idle(0)
+            HeldTorch.answer?.let { return it }
+            Thread.sleep(10)
+        }
+        error("The torch was never asked about")
+    }
+
+    @Test
+    @Config(shadows = [HeldTorch::class])
+    fun theFirstFlashlightGestureWhileTheCameraIsBusySaysSoAndNeverTurnsItOnLater() {
+        val torch = firstFlashlight()
+        torch.onTorchModeUnavailable("0")
+        assertEquals(listOf("The camera is using the flashlight"), notes)
+        torch.onTorchModeChanged("0", false)
+        assertTrue("Not when the other app lets go of the camera", HeldTorch.set.isEmpty())
+        run(HandleAction.FLASHLIGHT)
+        assertEquals("The next gesture works", listOf(true), HeldTorch.set)
+    }
+
+    @Test
+    @Config(shadows = [HeldTorch::class])
+    fun aFlashlightGestureStillWaitingEndsWhenTheHandleGoes() {
+        val torch = firstFlashlight()
+        HandleActions.handleHidden()
+        torch.onTorchModeChanged("0", false)
+        assertTrue(HeldTorch.set.isEmpty())
     }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
