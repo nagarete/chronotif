@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -101,7 +102,8 @@ abstract class OverlayView(context: Context, private val blursBehind: Boolean = 
     /** Once closing, nothing in it reacts: its content may already be one the screen can't show. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = closing || super.dispatchTouchEvent(ev)
 
-    // Back arrives as a key before Android 13, and wherever Android doesn't send it to callbacks.
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback only for apps that opt in.
+    @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()

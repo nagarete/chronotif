@@ -230,6 +230,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     // Up to Android 15, Back arrives as a key: 13 to 15 use callbacks only for apps that opt in. It
     // goes to a Preview, the image viewer, Search or the setups switcher first when one is open.
+    @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !Overlay.dismissTop(window.decorView)) back()
