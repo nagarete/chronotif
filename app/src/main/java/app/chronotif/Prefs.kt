@@ -1030,7 +1030,13 @@ object Prefs {
         set(v) = sp.edit().putBoolean("auto_update_noticed", v).apply()
 
     /** Nightly APKs opt into nightly updates on first install; existing choices persist. */
-    var nightlyUpdates by Flag("nightly_updates", BuildConfig.NIGHTLY)
+    var nightlyUpdates: Boolean
+        get() = sp.getBoolean("nightly_updates", BuildConfig.NIGHTLY)
+        set(v) {
+            // The other channel's update is no longer what a check would install.
+            if (v != nightlyUpdates) updateAvailable = null
+            sp.edit().putBoolean("nightly_updates", v).apply()
+        }
 
     // --- First run (ADR 0083) ---
 

@@ -2097,6 +2097,7 @@ class SetupActivity : Activity() {
                 if (Prefs.nightlyUpdates) 1 else 0, note = getString(R.string.update_channel_desc)) {
                 Prefs.nightlyUpdates = it == 1
                 Prefs.updateFailedVersion = null
+                refreshers.forEach { r -> r() }
             }
         }
         group {

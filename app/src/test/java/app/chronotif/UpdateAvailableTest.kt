@@ -3,9 +3,12 @@
 package app.chronotif
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,5 +102,40 @@ class UpdateAvailableTest {
     fun aVersionNoNewerThanThisOneIsNotOffered() {
         Prefs.updateAvailable = "0.0.1"
         assertNull(Updater.available)
+    }
+
+    @Test
+    fun switchingTheUpdateChannelDropsTheOtherChannelsUpdate() {
+        Prefs.nightlyUpdates = true
+        Prefs.updateAvailable = "9.0.1-nightly.1"
+        Prefs.nightlyUpdates = true
+        assertEquals("9.0.1-nightly.1", Updater.available)
+        Prefs.nightlyUpdates = false
+        assertNull(Updater.available)
+    }
+
+    @Test
+    fun androidMayInstallAnUpdateWithoutAsking() {
+        val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions!!
+        assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in asked)
+    }
+
+    @Test
+    fun theUpdatedNoticeStaysWhenTheInstallerAnswersAfterIt() {
+        Prefs.autoUpdate = true
+        Updater.offer(context, "9.0.0", confirm)
+        UpdateReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        UpdateReceiver().onReceive(context, Intent(UpdateReceiver.ACTION_STATUS)
+            .putExtra(Updater.EXTRA_VERSION, "9.0.0").putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS))
+        val notice = shadowOf(nm).allNotifications.single()
+        assertEquals(context.getString(R.string.update_done_title, AppVersion.name), notice.extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun updateAvailableGoesOnceTheUpdateIsInWithAutoUpdateOff() {
+        Prefs.autoUpdate = false
+        Updater.offer(context, "9.0.0", confirm)
+        UpdateReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertEquals(0, shadowOf(nm).allNotifications.size)
     }
 }

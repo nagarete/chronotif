@@ -10,6 +10,9 @@
     <!-- Android 16 requires it for the update jobs' network constraints; the updater also reads whether the network is metered. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets Chronotif's own update install without a question on Android 12+; with Auto-update off,
+         Updater.kt still has Android ask. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- "Update ready" / "Updated" notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

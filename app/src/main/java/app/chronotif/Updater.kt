@@ -386,6 +386,8 @@ object Updater {
         val installer = context.packageManager.packageInstaller
         // Drop sessions left over from an update the user never confirmed.
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        // An Update available still showing would open a question whose session is gone.
+        clearNotification(context)
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
@@ -540,6 +542,9 @@ class UpdateReceiver : BroadcastReceiver() {
                 Updater.outcome(Updater.Outcome.INSTALLED)
             }
             Updater.sync(context)
+            // Update available has done its job. Cleared here, not on the installer's answer: that comes
+            // about a second after this and would take the updated notice with it.
+            Updater.clearNotification(context)
             if (Prefs.autoUpdate) {
                 Updater.notify(
                     context, context.getString(R.string.update_done_title, AppVersion.name),
@@ -565,10 +570,7 @@ class UpdateReceiver : BroadcastReceiver() {
                     Updater.offer(context, version, confirm)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-                Updater.outcome(Updater.Outcome.INSTALLED)
-                Updater.clearNotification(context)
-            }
+            PackageInstaller.STATUS_SUCCESS -> Updater.outcome(Updater.Outcome.INSTALLED)
             // Dismissing the system prompt isn't a failure; on Stable the next daily check asks again.
             PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.outcome(Updater.Outcome.DISMISSED)
             else -> {
