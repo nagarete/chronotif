@@ -140,9 +140,11 @@ object NotifStore {
         val was = s.message
         if (message == null && was == null) return Content.signature(n) != s.signature
         if (message == null) return false
-        if (was == null) return true
-        return message.time > was.time || message.time == was.time && message.signature != was.signature
+        return was == null || newer(message, was)
     }
+
+    private fun newer(message: MessageStamp, was: MessageStamp) =
+        message.time > was.time || message.time == was.time && message.signature != was.signature
 
     fun hiddenMessages(key: String): Set<String> = hidden[key].orEmpty()
 
@@ -221,15 +223,23 @@ object NotifStore {
         return ids.isEmpty() || !h.containsAll(ids)
     }
 
+    /**
+     * Starts over with [active], the notifications showing now, or null when Android wouldn't say.
+     * One stamped ahead of the clock, which was set back since, arrives now, and so does the last check.
+     */
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
         entries.clear()
         forgetPresses()
-        hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
+        active?.let { all -> hidden.keys.retainAll(all.map { it.key }.toSet()) }
         clock.clear(System.currentTimeMillis())
-        active?.sortedBy { it.postTime }?.forEach { put(it, map) }
-        Prefs.forgetOpened(entries.keys)
-        Prefs.forgetPins(entries.keys)
+        active?.sortedBy { it.postTime }?.forEach { put(it, map, System.currentTimeMillis()) }
+        Prefs.clockSetBack()
+        // Without a list, nothing says these notifications are gone.
+        if (active != null) {
+            Prefs.forgetOpened(entries.keys)
+            Prefs.forgetPins(entries.keys)
+        }
         changed()
     }
 
@@ -296,12 +306,13 @@ object NotifStore {
         swiped.clear()
     }
 
-    private fun put(sbn: StatusBarNotification, map: RankingMap) {
+    private fun put(sbn: StatusBarNotification, map: RankingMap, latest: Long = Long.MAX_VALUE) {
         if (DemoMode.hides(sbn.packageName)) return
         val n = sbn.notification
         presses[sbn.key]?.let { press ->
             val message = Content.incomingMessage(n)
-            if (message == null || message == press.message) confirming += sbn.key
+            // Without its newest message, only the older ones are left: still its answer to the press.
+            if (message == null || press.message != null && !newer(message, press.message)) confirming += sbn.key
             else {
                 // A new message arrived after Mark as read: that's no confirmation.
                 presses -= sbn.key
@@ -313,7 +324,7 @@ object NotifStore {
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.
         val returned = Prefs.unsnooze(sbn.key)
-        val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else sbn.postTime
+        val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else minOf(sbn.postTime, latest)
         val ranking = rankingOf(sbn.key, map)
         val alertTime = clock.onPosted(sbn.key, postTime, Content.signature(n), quiet,
             conversation = !live && Content.isConversation(n),

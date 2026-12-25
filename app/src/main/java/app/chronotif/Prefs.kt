@@ -254,11 +254,18 @@ object Prefs {
     val lastCheck: Long get() = state.getLong("last_check", 0L)
 
     fun markChecked(seenUpTo: Long) {
-        val next = Attention.advance(lastCheck, seenUpTo)
+        // Nothing seen can be later than now; a list drawn before the clock was set back may say so.
+        val next = Attention.advance(lastCheck, minOf(seenUpTo, System.currentTimeMillis()))
         if (next != lastCheck) {
             state.edit().putLong("last_check", next).apply()
             NotifStore.changed()
         }
+    }
+
+    /** A last check ahead of the clock would keep everything out of New until the clock caught up. */
+    fun clockSetBack() {
+        val now = System.currentTimeMillis()
+        if (lastCheck > now) state.edit().putLong("last_check", now).apply()
     }
 
     private const val SEP = '\u001F'
