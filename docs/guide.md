@@ -55,7 +55,10 @@ Notifications stay in memory on the phone. Chronotif saves your settings, the ti
 check, when each of the last few apps notified (for Search's suggestions, never what they said),
 which cards you pinned or opened, the names of apps' notification channels (for App levels), and
 Usage data waiting to be sent, all in app-private storage. Android's backup carries your settings
-and nothing else (ADR 0030).
+and nothing else (ADR 0030). They come along when you copy apps to a new phone or use *Back up now*
+in Android's settings. Android's own daily backup waits until an app isn't running, and Chronotif
+nearly always is, so don't count on that one alone. *Actions* aren't in the backup, since a
+request's headers may hold a token (ADR 0060).
 
 If you turn them on for Search, contacts and calendar events are read on the phone when you search
 and never stored, and files are looked up by name in Android's own index, using All files access

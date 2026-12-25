@@ -7,6 +7,7 @@ package app.chronotif
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import app.chronotif.core.AppLevel
 import app.chronotif.core.Appearance
 import app.chronotif.core.HandleCount
@@ -58,31 +59,44 @@ object Prefs {
     const val LOCK_WHEN_NEW = 1
     const val LOCK_ALWAYS = 2
 
+    /** The settings: the only file Android backs up (ADR 0030), named in `res/xml/backup_rules.xml` and `data_extraction_rules.xml`. */
+    internal const val SETTINGS_FILE = "chronotif"
     private lateinit var sp: SharedPreferences
 
-    // A setting that is one saved value: its key, and what it is until it's set. The operators are
-    // inlined into each property, so a read is one call to the store and nothing is allocated.
-    private class Flag(val key: String, val unset: Boolean)
-    private class Whole(val key: String, val unset: Int)
-    private class Moment(val key: String, val unset: Long)
-    private class Fraction(val key: String, val unset: Float)
-    private class Text(val key: String)
+    /**
+     * What belongs to this phone or comes from its notifications, never backed up (ADR 0030). A new
+     * key goes here unless it's something the user chose.
+     */
+    internal const val STATE_FILE = "chronotif_state"
+    private lateinit var state: SharedPreferences
 
-    private inline operator fun Flag.getValue(o: Any?, p: KProperty<*>): Boolean = sp.getBoolean(key, unset)
-    private inline operator fun Flag.setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(key, v).apply()
-    private inline operator fun Whole.getValue(o: Any?, p: KProperty<*>): Int = sp.getInt(key, unset)
-    private inline operator fun Whole.setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(key, v).apply()
-    private inline operator fun Moment.getValue(o: Any?, p: KProperty<*>): Long = sp.getLong(key, unset)
-    private inline operator fun Moment.setValue(o: Any?, p: KProperty<*>, v: Long) = sp.edit().putLong(key, v).apply()
-    private inline operator fun Fraction.getValue(o: Any?, p: KProperty<*>): Float = sp.getFloat(key, unset)
-    private inline operator fun Fraction.setValue(o: Any?, p: KProperty<*>, v: Float) = sp.edit().putFloat(key, v).apply()
-    private inline operator fun Text.getValue(o: Any?, p: KProperty<*>): String? = sp.getString(key, null)
-    private inline operator fun Text.setValue(o: Any?, p: KProperty<*>, v: String?) = sp.edit().putString(key, v).apply()
+    // A setting that is one saved value: its key, what it is until it's set, and whether it belongs to
+    // this phone only ([state]). The operators are inlined into each property, so a read is one call
+    // to the store and nothing is allocated.
+    private class Flag(val key: String, val unset: Boolean, val onPhone: Boolean = false)
+    private class Whole(val key: String, val unset: Int, val onPhone: Boolean = false)
+    private class Moment(val key: String, val unset: Long, val onPhone: Boolean = false)
+    private class Fraction(val key: String, val unset: Float, val onPhone: Boolean = false)
+    private class Text(val key: String, val onPhone: Boolean = false)
+
+    private fun at(onPhone: Boolean) = if (onPhone) state else sp
+
+    private inline operator fun Flag.getValue(o: Any?, p: KProperty<*>): Boolean = at(onPhone).getBoolean(key, unset)
+    private inline operator fun Flag.setValue(o: Any?, p: KProperty<*>, v: Boolean) = at(onPhone).edit().putBoolean(key, v).apply()
+    private inline operator fun Whole.getValue(o: Any?, p: KProperty<*>): Int = at(onPhone).getInt(key, unset)
+    private inline operator fun Whole.setValue(o: Any?, p: KProperty<*>, v: Int) = at(onPhone).edit().putInt(key, v).apply()
+    private inline operator fun Moment.getValue(o: Any?, p: KProperty<*>): Long = at(onPhone).getLong(key, unset)
+    private inline operator fun Moment.setValue(o: Any?, p: KProperty<*>, v: Long) = at(onPhone).edit().putLong(key, v).apply()
+    private inline operator fun Fraction.getValue(o: Any?, p: KProperty<*>): Float = at(onPhone).getFloat(key, unset)
+    private inline operator fun Fraction.setValue(o: Any?, p: KProperty<*>, v: Float) = at(onPhone).edit().putFloat(key, v).apply()
+    private inline operator fun Text.getValue(o: Any?, p: KProperty<*>): String? = at(onPhone).getString(key, null)
+    private inline operator fun Text.setValue(o: Any?, p: KProperty<*>, v: String?) = at(onPhone).edit().putString(key, v).apply()
 
     fun init(context: Context) {
         // Here rather than in App, because tests set up Prefs without App and read the version too.
         AppVersion.init(context)
-        sp = context.applicationContext.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+        sp = context.applicationContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
+        state = context.applicationContext.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
         notifiedMemo = null
         levels = null
         channels = null
@@ -98,6 +112,12 @@ object Prefs {
         keepOldLook(old)
         splitCountFromLook()
         countFromSwitch()
+        moveStateOut()
+        // A fit made before the phone's model was saved with it was made on this phone.
+        if (sp.contains(FINGERPRINT_TOP) && !sp.contains(FINGERPRINT_MODEL)) {
+            sp.edit().putString(FINGERPRINT_MODEL, Build.MODEL).apply()
+        }
+        if (!state.contains(RUNNING_IN_NEW)) state.edit().putLong(RUNNING_IN_NEW, System.currentTimeMillis()).apply()
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
         if (!sp.contains(SUPPORT_SINCE)) sp.edit().putLong(SUPPORT_SINCE, System.currentTimeMillis()).apply()
     }
@@ -190,13 +210,53 @@ object Prefs {
         sp.edit().putInt("handle_count_mode", if (on) COUNT_NEW else COUNT_OFF).remove("handle_count").apply()
     }
 
+    /** What the settings file also held before [STATE_FILE] was split from it. */
+    private val MOVED_OUT = listOf(
+        "last_check", "snoozed", "pins", "opened", "last_notified",
+        "exchange_rates", "exchange_rates_at", "wider_rates", "wider_rates_at", "live_rates", "live_rates_at",
+        "qr_tile_added", "superpowers_tile_added", "search_tile_added", "tutorial_place",
+        "update_failed_version", "update_available", "update_offered", "update_daily_at",
+        "update_outcome", "update_outcome_code", "update_outcome_manual",
+        "running_in_new_since", "first_open",
+        "usage_id", "usage_day", "usage_counts", "usage_speeds", "usage_crashes", "usage_batch", "usage_exits_seen",
+        "usage_on_pending", "usage_setup_since", "usage_steps", "usage_steps_sent",
+    )
+
+    /**
+     * Moves [MOVED_OUT] into its own file, once, on the first start after the update. Written to
+     * disk before anything is removed, so a stop in between loses nothing; the mark goes with the
+     * copies, so a second try only finishes the removal and never puts an old value back.
+     */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private fun moveStateOut() {
+        val left = MOVED_OUT.filter(sp::contains)
+        if (left.isEmpty()) return
+        if (!state.getBoolean(STATE_MOVED, false)) {
+            val all = sp.all
+            val copy = state.edit().putBoolean(STATE_MOVED, true).putBoolean("definitions_asked", definitions)
+            for (key in left) when (val v = all[key]) {
+                is Boolean -> copy.putBoolean(key, v)
+                is Int -> copy.putInt(key, v)
+                is Long -> copy.putLong(key, v)
+                is String -> copy.putString(key, v)
+                is Set<*> -> copy.putStringSet(key, v.mapTo(HashSet()) { it as String })
+            }
+            if (!copy.commit()) return
+        }
+        val edit = sp.edit()
+        left.forEach(edit::remove)
+        edit.commit()
+    }
+
+    private const val STATE_MOVED = "moved_from_settings"
+
     /** Wall-clock time up to which the user has seen notifications. */
-    val lastCheck: Long get() = sp.getLong("last_check", 0L)
+    val lastCheck: Long get() = state.getLong("last_check", 0L)
 
     fun markChecked(seenUpTo: Long) {
         val next = Attention.advance(lastCheck, seenUpTo)
         if (next != lastCheck) {
-            sp.edit().putLong("last_check", next).apply()
+            state.edit().putLong("last_check", next).apply()
             NotifStore.changed()
         }
     }
@@ -357,12 +417,12 @@ object Prefs {
     }
 
     /** A notification key to a time, kept as "time<TAB>key" strings under [name]. */
-    private fun readTimes(name: String): Map<String, Long> = sp.getStringSet(name, null).orEmpty().mapNotNull { s ->
+    private fun readTimes(name: String): Map<String, Long> = state.getStringSet(name, null).orEmpty().mapNotNull { s ->
         s.substringBefore('\t').toLongOrNull()?.let { s.substringAfter('\t') to it }
     }.toMap()
 
     private fun writeTimes(name: String, all: Map<String, Long>) {
-        sp.edit().putStringSet(name, all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
+        state.edit().putStringSet(name, all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
         NotifStore.changed()
     }
 
@@ -407,11 +467,11 @@ object Prefs {
      * Notifications snoozed from Chronotif, as "until<TAB>key", kept across restarts: when Android
      * posts one again it has come back from its snooze and counts as New (ADR 0010).
      */
-    private fun snoozes(): Set<String> = sp.getStringSet("snoozed", null).orEmpty()
+    private fun snoozes(): Set<String> = state.getStringSet("snoozed", null).orEmpty()
 
     fun snoozed(key: String, until: Long) {
         val kept = snoozes().filterNot { it.substringAfter('\t') == key } + "$until\t$key"
-        sp.edit().putStringSet("snoozed", kept.toSet()).apply()
+        state.edit().putStringSet("snoozed", kept.toSet()).apply()
     }
 
     /**
@@ -428,7 +488,7 @@ object Prefs {
             if (k == key) found = true
             k != key && until + 86_400_000L > now
         }.toSet()
-        if (kept != all) sp.edit().putStringSet("snoozed", kept).apply()
+        if (kept != all) state.edit().putStringSet("snoozed", kept).apply()
         return found
     }
 
@@ -773,14 +833,20 @@ object Prefs {
     internal val store: SharedPreferences get() = sp
 
     /** Whether the Chronotif QR scanner tile is in Quick Settings, as far as Android has told the tile. */
-    var qrTileAdded by Flag("qr_tile_added", false)
+    var qrTileAdded by Flag("qr_tile_added", false, onPhone = true)
 
     /** Whether the Chronotif Superpowers tile is in Quick Settings, as far as Android has told the tile. */
-    var superpowersTileAdded by Flag("superpowers_tile_added", false)
+    var superpowersTileAdded by Flag("superpowers_tile_added", false, onPhone = true)
 
     /** Where the person's touch put their under-display fingerprint sensor's top edge, as a
-     *  fraction of the screen's height; 0 when it hasn't been fitted (see FingerprintSpot). */
-    var fingerprintTop by Fraction("fingerprint_top", 0f)
+     *  fraction of the screen's height; 0 when it hasn't been fitted (see FingerprintSpot). Backed up
+     *  with the phone's model, and 0 on any other model (ADR 0030). */
+    var fingerprintTop: Float
+        get() = if (sp.getString(FINGERPRINT_MODEL, null) == Build.MODEL) sp.getFloat(FINGERPRINT_TOP, 0f) else 0f
+        set(v) = sp.edit().putFloat(FINGERPRINT_TOP, v).putString(FINGERPRINT_MODEL, Build.MODEL).apply()
+
+    private const val FINGERPRINT_TOP = "fingerprint_top"
+    private const val FINGERPRINT_MODEL = "fingerprint_model"
 
     // --- Panel header. These choose what shows, where and how big (ADR 0005); the locale decides
     // how the date reads, and Time format may choose 12 or 24 hours (ADR 0057).
@@ -855,25 +921,28 @@ object Prefs {
     var currencyRates by Flag("currency_rates", true)
 
     /** The last downloaded rates, in [app.chronotif.core.Money.encode]'s form. */
-    var exchangeRates by Text("exchange_rates")
+    var exchangeRates by Text("exchange_rates", onPhone = true)
 
-    var exchangeRatesFetchedAt by Moment("exchange_rates_at", 0L)
+    var exchangeRatesFetchedAt by Moment("exchange_rates_at", 0L, onPhone = true)
 
     /** The last downloaded Wider rates (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
-    var widerRates by Text("wider_rates")
+    var widerRates by Text("wider_rates", onPhone = true)
 
-    var widerRatesFetchedAt by Moment("wider_rates_at", 0L)
+    var widerRatesFetchedAt by Moment("wider_rates_at", 0L, onPhone = true)
 
     /** The last live coin prices (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
-    var liveRates by Text("live_rates")
+    var liveRates by Text("live_rates", onPhone = true)
 
-    var liveRatesFetchedAt by Moment("live_rates_at", 0L)
+    var liveRatesFetchedAt by Moment("live_rates_at", 0L, onPhone = true)
 
     /**
      * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on
      * new installs, since turning it on downloads 6 MB.
      */
     var definitions by Flag("definitions", false)
+
+    /** *Definitions* was turned on on this phone, not by a restored backup, which waits for Wi-Fi to download (ADR 0030). */
+    var definitionsAsked by Flag("definitions_asked", false, onPhone = true)
 
     /** Search finds calendar events. Off until turned on, which asks for the Calendar permission. */
     var searchCalendar by Flag("search_calendar", false)
@@ -882,7 +951,7 @@ object Prefs {
     var searchFiles by Flag("search_files", false)
 
     /** The Tutorial part and step the user left at, as "PART:step", or null. */
-    var tutorialPlace by Text("tutorial_place")
+    var tutorialPlace by Text("tutorial_place", onPhone = true)
 
     /** Tutorial parts the user has finished, by [Tutorial.Part] name. */
     var tutorialDone: Set<String>
@@ -895,7 +964,7 @@ object Prefs {
         set(v) = sp.edit().putStringSet("search_setup_skipped", v).apply()
 
     /** Whether the Search tile is in Quick Settings, as far as Android has told the tile. */
-    var searchTileAdded by Flag("search_tile_added", false)
+    var searchTileAdded by Flag("search_tile_added", false, onPhone = true)
 
     /**
      * When each app last notified, for Search's suggestion row: app id (package|user) to
@@ -914,7 +983,7 @@ object Prefs {
     private val notifiedWrite = Runnable { flushNotified() }
 
     private fun notifiedNow(): MutableMap<String, Long> = notifiedMemo
-        ?: sp.getString("last_notified", null).orEmpty().split(';').mapNotNull { pair ->
+        ?: state.getString("last_notified", null).orEmpty().split(';').mapNotNull { pair ->
             val i = pair.lastIndexOf('=')
             if (i <= 0) null else pair.substring(i + 1).toLongOrNull()?.let { pair.substring(0, i) to it }
         }.toMap(HashMap()).also { notifiedMemo = it }
@@ -937,7 +1006,7 @@ object Prefs {
         notifiedDirty = false
         main.removeCallbacks(notifiedWrite)
         val kept = notifiedNow().entries.sortedByDescending { it.value }
-        sp.edit().putString("last_notified", kept.joinToString(";") { "${it.key}=${it.value}" }).apply()
+        state.edit().putString("last_notified", kept.joinToString(";") { "${it.key}=${it.value}" }).apply()
     }
 
     /** How long arrivals gather before [lastNotified] is written. */
@@ -986,23 +1055,23 @@ object Prefs {
     var usageNoticed by Flag("usage_noticed", false)
 
     /** The random install ID events carry; null while Usage data is off. */
-    var usageId by Text("usage_id")
+    var usageId by Text("usage_id", onPhone = true)
 
     /** The day (epoch day) the waiting counts began. */
-    var usageDay by Moment("usage_day", 0L)
+    var usageDay by Moment("usage_day", 0L, onPhone = true)
 
     /** The day's counts, in [app.chronotif.core.Usage.encodeCounts]'s form. */
-    val usageCounts: String? get() = sp.getString("usage_counts", null)
+    val usageCounts: String? get() = state.getString("usage_counts", null)
 
     /** The day's timed Panel opens, in [app.chronotif.core.Usage.encodeSpeeds]'s form. */
-    val usageSpeeds: String? get() = sp.getString("usage_speeds", null)
+    val usageSpeeds: String? get() = state.getString("usage_speeds", null)
 
     /** Crashes waiting to be sent. */
-    val usageCrashes: String? get() = sp.getString("usage_crashes", null)
+    val usageCrashes: String? get() = state.getString("usage_crashes", null)
 
     /** The counts and speeds kept in memory; null leaves that one as it is. */
     fun keepUsage(counts: String?, speeds: String?) {
-        sp.edit().apply {
+        state.edit().apply {
             if (counts != null) putString("usage_counts", counts)
             if (speeds != null) putString("usage_speeds", speeds)
         }.apply()
@@ -1011,7 +1080,7 @@ object Prefs {
     /** Written at once with the counts and speeds kept in memory: it's called as the process ends. */
     @android.annotation.SuppressLint("ApplySharedPref")
     fun keepUsageCrashes(v: String, counts: String?, speeds: String?) {
-        sp.edit().apply {
+        state.edit().apply {
             putString("usage_crashes", v)
             if (counts != null) putString("usage_counts", counts)
             if (speeds != null) putString("usage_speeds", speeds)
@@ -1019,7 +1088,7 @@ object Prefs {
     }
 
     /** A batch built and not yet taken by PostHog: its exact request body, sent again unchanged. */
-    val usageBatch: String? get() = sp.getString("usage_batch", null)
+    val usageBatch: String? get() = state.getString("usage_batch", null)
 
     /**
      * Keeps [batch] and takes what went into it out of what's waiting, in one write that's on disk
@@ -1027,7 +1096,7 @@ object Prefs {
      */
     @android.annotation.SuppressLint("ApplySharedPref")
     fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String, crashes: String, steps: String) {
-        sp.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
+        state.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
             .putString("usage_speeds", speeds).putString("usage_crashes", crashes).putBoolean("usage_on_pending", false)
             .putString("usage_steps", steps)
             .commit()
@@ -1036,29 +1105,29 @@ object Prefs {
     /** PostHog has [batch], or never will; a different batch kept since stays. */
     @android.annotation.SuppressLint("ApplySharedPref")
     fun dropUsageBatch(batch: String) {
-        if (usageBatch == batch) sp.edit().remove("usage_batch").commit()
+        if (usageBatch == batch) state.edit().remove("usage_batch").commit()
     }
 
     /** The newest app exit already looked at, so each ANR is counted once. */
-    var usageExitsSeen by Moment("usage_exits_seen", 0L)
+    var usageExitsSeen by Moment("usage_exits_seen", 0L, onPhone = true)
 
     /**
-     * Since when Android's own Running work shows in New when it arrives (ADR 0090): set the first
-     * time it's read, so what was already running when the rule came in stays behind the pill.
+     * Since when Android's own Running work shows in New when it arrives (ADR 0090): the first start
+     * with the rule ([init]), so what was already running when it came in stays behind the pill.
      */
-    val runningInNewSince: Long
-        get() = sp.getLong("running_in_new_since", 0L).takeIf { it > 0L }
-            ?: System.currentTimeMillis().also { sp.edit().putLong("running_in_new_since", it).apply() }
+    val runningInNewSince: Long get() = state.getLong(RUNNING_IN_NEW, 0L)
+
+    private const val RUNNING_IN_NEW = "running_in_new_since"
 
     /** A new install of Usage data hasn't sent its first event yet. */
-    var usageOnPending by Flag("usage_on_pending", false)
+    var usageOnPending by Flag("usage_on_pending", false, onPhone = true)
 
     /**
      * When Chronotif was first opened after a fresh install, until the first Usage data install
      * takes it (ADR 0082). 0 before the first start has looked; -1 once taken, or when the first
      * start was an update from a version that didn't save it. Kept when Usage data is turned off.
      */
-    var firstOpen by Moment("first_open", 0L)
+    var firstOpen by Moment("first_open", 0L, onPhone = true)
 
     /** [firstOpen] for the Usage data install starting now, or 0; later installs get 0. */
     fun takeFirstOpen(): Long {
@@ -1072,49 +1141,49 @@ object Prefs {
      * long in they came (ADR 0082). 0 for an install that doesn't send setup steps: one turned
      * back on, or one that started before setup steps were sent.
      */
-    var usageSetupSince by Moment("usage_setup_since", 0L)
+    var usageSetupSince by Moment("usage_setup_since", 0L, onPhone = true)
 
     /** The setup steps already queued for this install, so each goes once. */
-    val usageStepsSent: Set<String> get() = sp.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
+    val usageStepsSent: Set<String> get() = state.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
 
     /** Setup steps waiting to be sent, in [app.chronotif.core.Usage.encodeSteps]'s form. */
-    val usageSteps: String? get() = sp.getString("usage_steps", null)
+    val usageSteps: String? get() = state.getString("usage_steps", null)
 
     /** Queues setup steps and marks [sent] as queued, in one write. */
     fun keepUsageSteps(steps: String, sent: Set<String>) {
-        sp.edit().putString("usage_steps", steps).putStringSet("usage_steps_sent", sent).apply()
+        state.edit().putString("usage_steps", steps).putStringSet("usage_steps_sent", sent).apply()
     }
 
     /** Forgets the install ID and everything waiting to be sent. */
     fun clearUsage() {
-        sp.edit().remove("usage_id").remove("usage_day").remove("usage_counts").remove("usage_speeds")
+        state.edit().remove("usage_id").remove("usage_day").remove("usage_counts").remove("usage_speeds")
             .remove("usage_crashes").remove("usage_exits_seen").remove("usage_on_pending").remove("usage_batch")
             .remove("usage_setup_since").remove("usage_steps_sent").remove("usage_steps").apply()
     }
 
     /** A version that failed to install; automatic checks skip it until a manual retry. */
-    var updateFailedVersion by Text("update_failed_version")
+    var updateFailedVersion by Text("update_failed_version", onPhone = true)
 
     /** The newest version Update available asked about. */
-    var updateAvailable by Text("update_available")
+    var updateAvailable by Text("update_available", onPhone = true)
 
     /** The version Update available last notified about; a Nightly build is notified once (ADR 0027). */
-    var updateOffered by Text("update_offered")
+    var updateOffered by Text("update_offered", onPhone = true)
 
     /** When the daily update job last started a check, in epoch ms; 0 if it never has. */
-    var updateDailyAt by Moment("update_daily_at", 0L)
+    var updateDailyAt by Moment("update_daily_at", 0L, onPhone = true)
 
     /** How the last update check, or the install it started, ended: an [Updater.Outcome] key, or null before the first. */
-    val updateOutcome: String? get() = sp.getString("update_outcome", null)
+    val updateOutcome: String? get() = state.getString("update_outcome", null)
 
     /** The HTTP status or install status behind [updateOutcome], 0 when there's none. */
-    val updateOutcomeCode: Int get() = sp.getInt("update_outcome_code", 0)
+    val updateOutcomeCode: Int get() = state.getInt("update_outcome_code", 0)
 
     /** [updateOutcome] came from "Check for updates" in Settings, not the daily job. */
-    val updateOutcomeManual: Boolean get() = sp.getBoolean("update_outcome_manual", false)
+    val updateOutcomeManual: Boolean get() = state.getBoolean("update_outcome_manual", false)
 
     fun keepUpdateOutcome(outcome: String, code: Int, manual: Boolean) {
-        sp.edit().putString("update_outcome", outcome).putInt("update_outcome_code", code)
+        state.edit().putString("update_outcome", outcome).putInt("update_outcome_code", code)
             .putBoolean("update_outcome_manual", manual).apply()
     }
 }

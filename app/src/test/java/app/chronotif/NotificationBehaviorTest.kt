@@ -165,7 +165,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun whenAppsNotifiedIsWrittenOnceABurstSettlesAndKeptAcrossARestart() {
-        val saved = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+        val saved = context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE)
         val chat = plain("hi", 1000, 1, "example.chat")
         val mail = plain("hello", 2000, 2, "example.mail")
         assertEquals("Search sees each arrival at once", setOf(chat.appId, mail.appId), Prefs.lastNotified.keys)
@@ -2677,7 +2677,7 @@ class NotificationBehaviorTest {
     @Test
     fun androidsOwnRunningShowsInNewAtItsTimeUntilChecked() {
         // ADR 0090. Running already there when the rule came in stays behind the pill.
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().putLong("running_in_new_since", 500).commit()
+        context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE).edit().putLong("running_in_new_since", 500).commit()
         Prefs.markChecked(1000)
         @Suppress("DEPRECATION")
         fun system(title: String, time: Long, id: Int, tag: String? = null) {

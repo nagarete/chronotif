@@ -38,7 +38,7 @@ class SavedSettingsTest {
 
     /** Everything saved, whichever file it's in. */
     private val saved: Map<String, Any?>
-        get() = listOf("chronotif", "chronotif_state").fold(emptyMap()) { all, f -> all + context.getSharedPreferences(f, Context.MODE_PRIVATE).all }
+        get() = listOf(Prefs.SETTINGS_FILE, Prefs.STATE_FILE).fold(emptyMap()) { all, f -> all + context.getSharedPreferences(f, Context.MODE_PRIVATE).all }
 
     @Before
     fun setUp() {

@@ -27,7 +27,7 @@ import java.util.concurrent.Executor
 @Config(sdk = [35], application = Application::class)
 class UsageDataTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private val saved get() = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+    private val saved get() = context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE)
     private val sent = ArrayList<String>()
     private var answer = 200
 
