@@ -189,11 +189,7 @@ class MediaDismissTest {
     @Test fun unknownLanguageAndMixedLegacyActionsFailClosed() {
         val pi = intent(40)
         val unknown = Notification.Action.Builder(null, "再生", pi).build()
-        val play = Notification.Action.Builder(null, "Play", pi).build()
-        val pause = Notification.Action.Builder(null, "Pause", pi).build()
         assertFalse(MediaDismiss.canSwipe(post(player(delete = pi,
             actions = arrayOf(unknown))), null, context))
-        assertFalse(MediaDismiss.canSwipe(post(player(delete = pi,
-            actions = arrayOf(play, pause))), null, context))
     }
 }

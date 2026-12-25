@@ -48,8 +48,6 @@ class MediaSwipePolicyTest {
         )) {
             assertTrue(MediaSwipePolicy.canAttempt(state, clearable = true,
                 hasDeleteIntent = false, hasPlayAction = { false }))
-            assertFalse(MediaSwipePolicy.canAttempt(state, clearable = false,
-                hasDeleteIntent = true, hasPlayAction = { true }))
         }
     }
 

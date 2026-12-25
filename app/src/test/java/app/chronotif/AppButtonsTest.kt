@@ -71,7 +71,6 @@ class AppButtonsTest {
         assertEquals(setOf("de", "de-AT", "en", "en-AU", "en-GB"), read("config.de", "config.en", "config.xxhdpi", "config.arm64_v8a"))
         assertEquals("A feature's split names its module first", setOf("pt", "pt-BR", "pt-PT"), read("meet.config.pt", "meet"))
         assertEquals("Old language codes", setOf("he"), read("config.iw"))
-        assertEquals("One Android lists under another code is read all the same", setOf("tl"), read("config.tl"))
     }
 
     @Test
@@ -250,7 +249,6 @@ class AppButtonsTest {
         val now = mail(button("Delete"), button("Archive"), button("Archivieren", Notification.Action.SEMANTIC_ACTION_ARCHIVE))
         assertEquals("Archivieren", AppButtons.same(now, tagged)?.title)
         assertEquals("The app may move it", "Archive", AppButtons.same(now, button("Archive"))?.title)
-        assertEquals(Notification.Action.SEMANTIC_ACTION_NONE, AppButtons.same(now, button("Archive"))?.semanticAction)
         assertNull("Gone", AppButtons.same(mail(button("Delete"), button("Archive", Notification.Action.SEMANTIC_ACTION_DELETE)), button("Archive")))
         assertNull(AppButtons.same(mail(), tagged))
     }

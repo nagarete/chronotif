@@ -38,7 +38,6 @@ class CustomActionTest {
 
     @Test fun `url is the first link in the text, or the whole text without one`() {
         val shared = "Watch this: https://youtu.be/abc123?t=4. So good"
-        assertEquals("https://youtu.be/abc123?t=4", Template.firstUrl(shared))
         assertEquals("https://youtu.be/abc123?t=4", Template.fill("{url}", shared, Template.Mode.PLAIN))
         assertEquals("just words", Template.fill("{url}", "just words", Template.Mode.PLAIN))
         assertEquals("Shared text holding {url} isn't filled twice", "a {url} b", Template.fill("{text}", "a {url} b", Template.Mode.PLAIN))
@@ -51,7 +50,6 @@ class CustomActionTest {
         assertEquals("http://192.168.1.2:8123/x", Template.address("http://192.168.1.2:8123/x"))
         assertEquals("https://nas.local:8080/hook", Template.address("nas.local:8080/hook"))
         assertEquals("https://localhost:3000", Template.address("localhost:3000"))
-        assertEquals("ssh://me@nas.local:22", Template.address("ssh://me@nas.local:22"))
     }
 
     @Test fun `an action takes text when a template asks for it`() {

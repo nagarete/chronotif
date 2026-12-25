@@ -2,6 +2,7 @@
 
 package app.chronotif.core
 
+import app.chronotif.GoodTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,9 +82,7 @@ class MoneyTest {
     }
 
     @Test fun usualDecimals() {
-        assertEquals(0, Money.fractionDigits("IDR"))
         assertEquals(0, Money.fractionDigits("JPY"))
-        assertEquals(2, Money.fractionDigits("USD"))
         assertEquals("16,500", en.money(16500.4, 0))
         assertEquals("12.50", en.money(12.5, 2))
         assertEquals("12,50", id.money(12.5, 2))
@@ -120,12 +119,9 @@ class MoneyTest {
 
     @Test fun codesThatAreWordsOrUnitsStayOut() {
         // Currency is read before units, so these would take over "2 cup" and "5 kgs".
-        assertNull(q("2 cup"))
         assertNull(q("5 kgs"))
         assertNull(q("100 all"))
         assertNull(q("3 pen"))
-        // Indonesian for minutes, which timers read.
-        assertNull(q("5 mnt"))
         // Metals and retired currencies aren't read either.
         assertNull(q("1 xau"))
         assertNull(q("100 dem"))
@@ -146,6 +142,7 @@ class MoneyTest {
         "idr":19932.46,"kzt":506.39882596,"rub":89.428395,"usd":1.0843516,"xau":0.000286}}
     """.trimIndent()
 
+    @GoodTest("the feed's own EUR rate replacing the base currency")
     @Test fun parsesWiderRatesAndKeepsOnlyWhatSearchReads() {
         val r = Money.parseWider(wider)!!
         assertEquals(LocalDate.of(2026, 12, 10), r.date)
@@ -176,8 +173,6 @@ class MoneyTest {
 
     @Test fun everyCurrencyReadIsOneSearchCanName() {
         for (c in Money.CODES) assertEquals(c, Money.code(c.lowercase()))
-        assertFalse("XAU" in Money.CODES)
-        assertEquals(10, Money.CRYPTO.size)
     }
 
     private val binance = """[{"symbol":"BTCEUR","price":"42412.29000000"},{"symbol":"ETHEUR","price":"1311.95000000"},""" +

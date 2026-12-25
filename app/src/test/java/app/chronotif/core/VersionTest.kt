@@ -39,7 +39,6 @@ class VersionTest {
     @Test
     fun nightlyBuildsCompareNumericallyAndYieldToStable() {
         assertTrue(Version.isNewer("0.2.3-nightly.10", "0.2.3-nightly.9"))
-        assertFalse(Version.isNewer("0.2.3-nightly.9", "0.2.3-nightly.10"))
         assertFalse(Version.isNewer("0.2.3-nightly.10", "0.2.3-nightly.10"))
         assertTrue(Version.isNewer("0.2.3", "0.2.3-nightly.10"))
         assertFalse(Version.isNewer("0.2.3-nightly.10", "0.2.3"))

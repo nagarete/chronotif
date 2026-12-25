@@ -51,6 +51,7 @@ class HandleAfterOverlayTest {
             .count { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif handle" }
     }
 
+    @GoodTest("no edge handle when Display over other apps is allowed second")
     @Test fun `granting display over other apps after the listener connected shows the handle`() {
         ShadowSettings.setCanDrawOverlays(false)
         Robolectric.buildService(ListenerService::class.java).create().get().onListenerConnected()

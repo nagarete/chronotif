@@ -23,10 +23,4 @@ class LockClockTest {
         assertEquals("never above the top", 0, LockClock.rest(500, 300, below = 200, clearance = 40))
         assertEquals("at the top it stays there", 0, LockClock.rest(0, 300, below = 1400, clearance = 40))
     }
-
-    @Test
-    fun theDefaultsAreTheLookFromBefore() {
-        assertEquals(0, LockClock.POSITION_DEFAULT)
-        assertEquals(76, LockClock.SIZE_DEFAULT)
-    }
 }

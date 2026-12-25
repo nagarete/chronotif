@@ -186,7 +186,7 @@ class SearchChecklistTest {
         assertFalse(texts(row).contains(a.getString(R.string.add)))
     }
 
-    @Test @Config(sdk = [31]) fun `before Android 13 the tile's row says how to add it by hand`() {
+    @Test @Config(sdk = [30]) fun `before Android 13 the tile's row says how to add it by hand`() {
         val a = openSearch()
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_tile_manual)))
     }

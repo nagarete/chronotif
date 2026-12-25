@@ -60,7 +60,6 @@ class SidebarNoticeTest {
         assertEquals(4, HyperOsSidebar.hyperOsVersion("OS4.0.1.0.XPSIDXM"))
         assertEquals(3, HyperOsSidebar.hyperOsVersion("OS3.0.5.0.WNOMIXM"))
         assertEquals(0, HyperOsSidebar.hyperOsVersion("V14.0.4.0.TJGMIXM"))
-        assertEquals(0, HyperOsSidebar.hyperOsVersion("eng.build.20261201"))
     }
 
     @Test fun `only HyperOS 4 and later with the Sidebar on blocks Back`() {

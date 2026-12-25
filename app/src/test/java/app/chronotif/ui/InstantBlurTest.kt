@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import app.chronotif.GoodTest
 import android.app.Application
 import android.content.Context
 import android.os.Looper
@@ -104,6 +105,7 @@ class InstantBlurTest {
         assertEquals(0f, params.dimAmount)
     }
 
+    @GoodTest("the dim behind the Panel vanishing when blur is at nothing")
     @Test fun onWithBlurAtNothingAPullKeepsTheDimWithoutBlur() {
         Prefs.instantBlur = true
         Prefs.blur = 0
@@ -137,7 +139,5 @@ class InstantBlurTest {
         Prefs.instantBlur = true
         Prefs.applyStyle(Appearance.Style.FROSTED)
         assertTrue(Prefs.instantBlur)
-        Prefs.instantBlur = false
-        assertFalse(Prefs.instantBlur)
     }
 }

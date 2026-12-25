@@ -103,12 +103,15 @@ jobs:
 
       # The Android jars Robolectric downloads from Maven Central when tests run. Kept apart, so a
       # publish, whose tests come from the Gradle cache, doesn't spend time restoring them.
+      # Tests run on more than one Android version, each its own jar, so the key ends in the list of
+      # jars held and a run that downloaded another one saves a new cache. Without it, a jar missing
+      # from the first save is downloaded by every run, and Maven Central refuses some of those (429).
       - name: Restore Robolectric's jars
         if: steps.release.outputs.publish != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: robolectric-${{ runner.os }}-newest
           restore-keys: robolectric-${{ runner.os }}-
 
       # Every published APK uses the existing signing key so channel changes preserve app data.
@@ -157,12 +160,20 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ github.sha }}
 
-      - name: Save Robolectric's jars
+      - name: List Robolectric's jars
+        id: robolectric
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          # No jars at all means the tests came from the Gradle cache: nothing to save.
+          cd ~/.m2/repository/org/robolectric 2>/dev/null || exit 0
+          echo "jars=$(find . -name '*.jar' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Save Robolectric's jars
+        if: steps.robolectric.outputs.jars != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.jars }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
       - name: Build PR test APK

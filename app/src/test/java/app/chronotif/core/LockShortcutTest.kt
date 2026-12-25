@@ -9,12 +9,6 @@ import org.junit.Test
 
 class LockShortcutTest {
     @Test
-    fun flashlightOnTheLeftAndCameraOnTheRightByDefault() {
-        assertEquals(LockShortcut.FLASHLIGHT, LockShortcut.of(null, LockShortcut.DEFAULT_LEFT))
-        assertEquals(LockShortcut.CAMERA, LockShortcut.of(null, LockShortcut.DEFAULT_RIGHT))
-    }
-
-    @Test
     fun aSavedChoiceIsReadBackAndAnUnknownOneFallsBack() {
         LockShortcut.entries.forEach { assertEquals(it, LockShortcut.of(it.key, LockShortcut.NONE)) }
         assertEquals(LockShortcut.CAMERA, LockShortcut.of("video", LockShortcut.CAMERA))

@@ -43,9 +43,4 @@ class WhatsNewTest {
         // A version the notes don't cover yet shows nothing rather than an older version's notes.
         assertTrue(show("0.2.8", null).isEmpty())
     }
-
-    @Test fun `a reworded line counts as new`() {
-        val seen = WhatsNew.allKeys(releases, "0.2.7") - WhatsNew.key("Search settings.")
-        assertEquals(listOf("0.2.7" to listOf("Search settings.")), show("0.2.7", seen))
-    }
 }

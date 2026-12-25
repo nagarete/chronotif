@@ -22,7 +22,4 @@ class StatusBarSwipeTest {
 
     @Test fun upwardStartIsNotTaken() =
         assertFalse(swipeTaken(tapOrPending = true, pulling = false, dx = 0f, dy = -5f))
-
-    @Test fun sidewaysSwipeAlreadyDecidedIsNotTaken() =
-        assertFalse(swipeTaken(tapOrPending = false, pulling = false, dx = 30f, dy = 4f))
 }

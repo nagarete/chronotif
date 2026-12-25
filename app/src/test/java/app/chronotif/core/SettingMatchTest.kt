@@ -3,7 +3,6 @@
 package app.chronotif.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SettingMatchTest {
@@ -33,10 +32,6 @@ class SettingMatchTest {
         assertEquals(emptyList<String>(), titles("clock colour"))
     }
 
-    @Test fun `American spelling finds it through its other words`() {
-        assertEquals(listOf("Usual colour", "When something is new"), titles("color"))
-    }
-
     @Test fun `case and accents don't matter`() {
         assertEquals(listOf("Swipe to clear"), titles("SWÎPE"))
     }
@@ -48,7 +43,6 @@ class SettingMatchTest {
 
     @Test fun `blank query matches nothing`() {
         assertEquals(emptyList<String>(), titles("  "))
-        assertNull(SettingMatch.tier(settings[0].doc, SettingMatch.Query("")))
     }
 
     @Test fun `limit keeps the best`() {

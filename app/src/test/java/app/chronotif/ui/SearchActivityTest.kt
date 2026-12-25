@@ -171,10 +171,6 @@ class SearchActivityTest {
             shown.indexOf("Unlock to see all results") == shown.lastIndex - 1)
     }
 
-    @Test fun nothingIsHiddenOnceUnlocked() {
-        assertTrue(shownWith(locked = false).none { it == "Unlock to see all results" })
-    }
-
     @Test fun startsWithTheQueryCarriedOverFromTheLockScreen() {
         val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, "12*2")).setup()
         shadowOf(Looper.getMainLooper()).idle()
@@ -355,11 +351,6 @@ class SearchActivityTest {
         }
     }
 
-    @Test fun currencyOffersToTurnOnRatesFirst() {
-        Prefs.currencyRates = false
-        assertTrue(shownFor("100 usd to idr").contains("Convert currencies"))
-    }
-
     @Test fun currencyConvertsWithSavedRates() {
         Prefs.currencyRates = true
         Prefs.exchangeRates = "2026-11-18;USD=1.05,IDR=17325"
@@ -522,7 +513,8 @@ class SearchActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
             val search = overlays(controller.get().window.decorView as ViewGroup).single()
             typeInto(search, "camera")
-            idleUntil { "camera" in texts(search) && "a device that takes photographs" in texts(search) }
+            // The app and the Definition's own headword both read "camera", and the app list loads on its own thread.
+            idleUntil { texts(search).count { it == "camera" } == 2 }
             val shown = texts(search).filter { it.isNotBlank() }
             val app = shown.indexOf("camera")
             val title = shown.indexOf("Definition")

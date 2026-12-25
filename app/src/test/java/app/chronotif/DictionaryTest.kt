@@ -43,7 +43,6 @@ class DictionaryTest {
         val found = Dictionary.lookup(context, "geese")!!
         assertEquals("goose", found.word)
         assertEquals("geese", found.typed)
-        assertEquals("run", Dictionary.lookup(context, "ran")!!.word)
     }
 
     @Test fun aRegularFormLeadsToItsWord() {

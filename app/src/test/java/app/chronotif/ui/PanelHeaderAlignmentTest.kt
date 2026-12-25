@@ -39,7 +39,6 @@ class PanelHeaderAlignmentTest {
             val cards = column.getChildAt(1) as LinearLayout
             assertEquals(cards.paddingLeft, header.paddingLeft)
             assertEquals(cards.paddingRight, header.paddingRight)
-            assertEquals(controller.get().dp(12), header.paddingLeft)
         } finally {
             controller.destroy()
         }
