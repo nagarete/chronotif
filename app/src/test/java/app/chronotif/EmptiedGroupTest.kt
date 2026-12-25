@@ -12,6 +12,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
+import app.chronotif.core.Level
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -54,8 +55,9 @@ class EmptiedGroupTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun post(id: Int, group: String = "town-square", summary: Boolean = false, ongoing: Boolean = false): StatusBarNotification {
-        val n = Notification.Builder(context, "messages")
+    private fun post(id: Int, group: String = "town-square", summary: Boolean = false, ongoing: Boolean = false,
+        channel: String = "messages"): StatusBarNotification {
+        val n = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Maya Chen").setContentText("Lunch at 1?")
             .setGroup(group).setGroupSummary(summary).setOngoing(ongoing)
@@ -129,5 +131,37 @@ class EmptiedGroupTest {
         assertEquals(emptySet<Int>(), shown())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertEquals(setOf(2), shown())
+    }
+
+    @GoodTest("clearing a card cancelling a notification of an app or channel the user excluded")
+    @Test fun `an Excluded summary stays, whoever cleared the card`() {
+        val card = post(1)
+        post(2, summary = true, channel = "digest")
+        Prefs.setChannelLevel(NotifStore.get(card.key)!!.appId, "digest", Level.EXCLUDED)
+        clear(card)
+        assertEquals(setOf(2), active())
+
+        Prefs.setAppLevel(NotifStore.visible(includeExcluded = true).single().appId, Level.EXCLUDED)
+        val other = post(3)
+        // A watch's listener cleared it: Android gives the same reason.
+        listener.cancelNotification(other.key)
+        gone(other)
+        assertEquals(setOf(2), active())
+    }
+
+    @Test fun `an Excluded card left in the group keeps its summary`() {
+        val card = post(1)
+        post(2, channel = "digest")
+        post(3, summary = true)
+        Prefs.setChannelLevel(NotifStore.get(card.key)!!.appId, "digest", Level.EXCLUDED)
+        clear(card)
+        assertEquals(setOf(2, 3), active())
+    }
+
+    @Test fun `a summary that can't be cleared stays`() {
+        val card = post(1)
+        post(2, summary = true, ongoing = true)
+        clear(card)
+        assertEquals(setOf(2), active())
     }
 }

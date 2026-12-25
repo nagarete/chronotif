@@ -170,11 +170,15 @@ object NotifStore {
         }
     }
 
-    /** The clearable summaries of [gone]'s group when no other notification is left in it. */
+    /**
+     * The clearable summaries of [gone]'s group when no other notification is left in it. An
+     * Excluded app's or channel's is left alone, as clearing never touches those (ADR 0032).
+     */
     fun emptiedSummaries(gone: Entry): List<Entry> {
         val group = gone.groupId ?: return emptyList()
         val left = entries.values.filter { it.groupId == group && it.key != gone.key }
-        return if (gone.isSummary || left.any { !it.isSummary }) emptyList() else left.filter { it.clearable }
+        return if (gone.isSummary || left.any { !it.isSummary }) emptyList()
+            else left.filter { it.clearable && Prefs.levelOf(it).level != Level.EXCLUDED }
     }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
