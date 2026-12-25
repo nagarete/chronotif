@@ -3,7 +3,6 @@
 package app.chronotif.ui
 
 import android.content.Context
-import android.graphics.Typeface
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -49,14 +48,7 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         ) { draft.contact = it }), Ui.lp())
         group.addView(details(), Ui.lp())
 
-        send = text(context.getString(R.string.send), 14f, weight = 600).apply {
-            gravity = Gravity.CENTER
-            minHeight = dp(40)
-            setPadding(dp(24), 0, dp(24), 0)
-            setTextColor(c.onPrimary)
-            background = c.pressable(c.primary, dp(20).toFloat())
-            setOnClickListener { sendNow() }
-        }
+        send = c.pill(context, context.getString(R.string.send), filled = true) { sendNow() }.apply { setPadding(dp(24), 0, dp(24), 0) }
         body.addView(send, gap(16).apply { width = -2; marginStart = dp(4) })
         status = text("", 13f, secondary = true)
         body.addView(status, gap(8).apply { marginStart = dp(4); marginEnd = dp(4) })
@@ -227,13 +219,7 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         }
 
     private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
-        TextView(context).apply {
-            text = s
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-            setTextColor(if (secondary) c.textSecondary else c.text)
-            setLineSpacing(0f, 1.1f)
-        }
+        c.label(context, s, sp, weight, if (secondary) c.textSecondary else c.text)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 

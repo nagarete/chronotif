@@ -969,7 +969,7 @@ class SetupActivity : Activity() {
                 done -> R.string.tutorial_again
                 else -> R.string.tutorial_start
             })
-            paint(start, filled = part == Tutorial.upNext())
+            c.paintPill(start, filled = part == Tutorial.upNext())
         }
     }
 
@@ -2310,14 +2310,7 @@ class SetupActivity : Activity() {
         openSearch(said)
     }
 
-    private fun micButton() = ImageView(this).apply {
-        setImageResource(R.drawable.ic_mic)
-        imageTintList = ColorStateList.valueOf(c.textSecondary)
-        scaleType = ImageView.ScaleType.CENTER
-        background = c.pressable(0, dp(24).toFloat())
-        contentDescription = getString(R.string.settings_search_voice)
-        setOnClickListener { listen() }
-    }
+    private fun micButton() = c.iconButton(this, R.drawable.ic_mic, R.string.settings_search_voice, c.textSecondary) { listen() }
 
     /** The bar over the section list, and over every page on a wide screen: it opens search. */
     private fun searchBar() = LinearLayout(this).apply {
@@ -2343,18 +2336,12 @@ class SetupActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), dp(4), dp(16), 0)
-        fun icon(res: Int, name: Int, act: () -> Unit) = ImageView(context).apply {
-            setImageResource(res)
-            imageTintList = ColorStateList.valueOf(c.text)
-            scaleType = ImageView.ScaleType.CENTER
-            background = c.pressable(0, dp(24).toFloat())
-            contentDescription = getString(name)
-            setOnClickListener { act() }
-        }
-        addView(icon(R.drawable.ic_arrow_back, if (fromTutorial) R.string.tutorial_return else R.string.settings_sections) { if (fromTutorial) finish() else goHome() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(c.iconButton(context, R.drawable.ic_arrow_back, if (fromTutorial) R.string.tutorial_return else R.string.settings_sections) {
+            if (fromTutorial) finish() else goHome()
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         pageTitle = text("", 24f, weight = 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         addView(pageTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
-        addView(icon(R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(c.iconButton(context, R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         pageSwitch = FrameLayout(context)
         addView(pageSwitch, Ui.lp(-2))
     }
@@ -2378,14 +2365,7 @@ class SetupActivity : Activity() {
                 true
             }
         }
-        clearQuery = ImageView(this).apply {
-            setImageResource(R.drawable.ic_close)
-            imageTintList = ColorStateList.valueOf(c.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-            background = c.pressable(0, dp(24).toFloat())
-            contentDescription = getString(R.string.clear)
-            setOnClickListener { query.setText("") }
-        }
+        clearQuery = c.iconButton(this, R.drawable.ic_close, R.string.clear, c.textSecondary) { query.setText("") }
         results = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
@@ -2405,14 +2385,7 @@ class SetupActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_arrow_back)
-                    imageTintList = ColorStateList.valueOf(c.text)
-                    scaleType = ImageView.ScaleType.CENTER
-                    background = c.pressable(0, dp(24).toFloat())
-                    contentDescription = getString(R.string.close)
-                    setOnClickListener { closeSearch() }
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.close) { closeSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(query, LinearLayout.LayoutParams(0, dp(48), 1f))
                 addView(clearQuery, LinearLayout.LayoutParams(dp(48), dp(48)))
                 if (canSpeak) addView(micButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -2801,13 +2774,7 @@ class SetupActivity : Activity() {
     // --- Setting helpers ---
 
     private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
-        TextView(this).apply {
-            text = s
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-            setTextColor(if (secondary) c.textSecondary else c.text)
-            setLineSpacing(0f, 1.1f)
-        }
+        c.label(this, s, sp, weight, if (secondary) c.textSecondary else c.text)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
@@ -2871,19 +2838,7 @@ class SetupActivity : Activity() {
         return row
     }
 
-    /** A pill-shaped button: filled for the thing to do next, tonal otherwise. */
-    private fun button(label: CharSequence, filled: Boolean, onClick: () -> Unit) = text(label, 14f, weight = 600).apply {
-        gravity = Gravity.CENTER
-        minHeight = dp(40)
-        setPadding(dp(20), 0, dp(20), 0)
-        paint(this, filled)
-        setOnClickListener { onClick() }
-    }
-
-    private fun paint(button: TextView, filled: Boolean) {
-        button.setTextColor(if (filled) c.onPrimary else c.text)
-        button.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
-    }
+    private fun button(label: CharSequence, filled: Boolean, onClick: () -> Unit) = c.pill(this, label, filled, onClick)
 
     /**
      * A section's own on/off, above every Tab so it never hides behind one: a filled bar at the
@@ -3146,7 +3101,7 @@ class SetupActivity : Activity() {
         val refresh = {
             if (granted == null) {
                 button.setText(R.string.open)
-                paint(button, filled = false)
+                c.paintPill(button, filled = false)
             } else {
                 // Stays tappable when granted: ROMs can drop a grant (or the binding) behind
                 // our back, and the settings screen is the only way to repair it.
@@ -3156,7 +3111,7 @@ class SetupActivity : Activity() {
                     broken() -> R.string.reconnect
                     else -> R.string.granted
                 })
-                paint(button, filled = !ok)
+                c.paintPill(button, filled = !ok)
             }
         }
         refresh()

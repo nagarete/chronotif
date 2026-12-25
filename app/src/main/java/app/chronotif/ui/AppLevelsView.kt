@@ -4,20 +4,15 @@ package app.chronotif.ui
 
 import android.app.Activity
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Process
 import android.util.LruCache
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -52,7 +47,7 @@ class AppLevelsView(
 
     private val source = CardSource.Real
     private val topSlot = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-    private val search = searchField()
+    private val search = c.appSearchField(host)
     private lateinit var list: ListView
     private var apps: List<App> = emptyList()
     private var shown: List<Any> = emptyList()
@@ -220,16 +215,11 @@ class AppLevelsView(
         }, Ui.lp())
         addView(group, gap(16))
         addView(text(getString(R.string.app_levels_note), 13f, secondary = true).apply { setPadding(dp(4), 0, dp(4), 0) }, gap(12))
-        addView(searchBar(), LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(20); bottomMargin = dp(4) })
+        addView(c.appSearchBar(context, search, end = dp(16)), LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(20); bottomMargin = dp(4) })
     }
 
-    /** 4 hours, 24 hours, 3 days, Never: one picked, as Settings' other segmented rows. */
+    /** 4 hours, 24 hours, 3 days, Never: one picked. */
     private fun limitChoices(): View {
-        val row = LinearLayout(host).apply {
-            orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = GradientDrawable().apply { setSize(dp(4), 0) }
-            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        }
         val labels = listOf(R.string.priority_limit_4h, R.string.priority_limit_24h, R.string.priority_limit_3d, R.string.priority_limit_never)
         val views = labels.map { l ->
             text(getString(l), 14f, weight = 500).apply {
@@ -237,20 +227,11 @@ class AppLevelsView(
                 maxLines = 2
                 minHeight = dp(40)
                 setPadding(dp(6), dp(8), dp(6), dp(8))
-            }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
-        }
-        fun paint() {
-            val picked = Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours)
-            views.forEachIndexed { i, v -> c.segment(v, i == picked) }
-        }
-        views.forEachIndexed { i, v ->
-            v.setOnClickListener {
-                Prefs.priorityLimitHours = Prefs.PRIORITY_LIMITS[i]
-                paint()
             }
         }
-        paint()
-        return row
+        return c.segments(host, views, Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours)) {
+            Prefs.priorityLimitHours = Prefs.PRIORITY_LIMITS[it]
+        }
     }
 
     // --- An app's page
@@ -328,14 +309,7 @@ class AppLevelsView(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(16), 0)
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_arrow_back)
-            imageTintList = ColorStateList.valueOf(c.text)
-            scaleType = ImageView.ScaleType.CENTER
-            background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
-            contentDescription = getString(R.string.close)
-            setOnClickListener { showList() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.close) { showList() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(text(title, 22f).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -379,45 +353,12 @@ class AppLevelsView(
         if (enabled) setOnClickListener { onClick() }
     }
 
-    private fun searchField() = EditText(host).apply {
-        background = null
-        hint = getString(R.string.app_levels_search)
-        setHintTextColor(c.textSecondary)
-        setTextColor(c.text)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        isSingleLine = true
-        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        setPadding(0, 0, 0, 0)
-        onTyped { filter() }
-    }
-
-    private fun searchBar() = LinearLayout(host).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.rounded(c.high, dp(26).toFloat())
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_search)
-            imageTintList = ColorStateList.valueOf(c.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(48), -1).apply { marginStart = dp(4) })
-        addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(16) })
-        setOnClickListener {
-            search.requestFocus()
-            host.getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
-        }
-    }
-
     private fun hideKeyboard() {
         host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
     }
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) = TextView(host).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(if (secondary) c.textSecondary else c.text)
-        setLineSpacing(0f, 1.1f)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
+        c.label(host, s, sp, weight, if (secondary) c.textSecondary else c.text)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
@@ -441,6 +382,7 @@ class AppLevelsView(
 
     // After every property above, which the list and its adapter use.
     init {
+        search.onTyped { filter() }
         val head = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             addView(topSlot, Ui.lp())

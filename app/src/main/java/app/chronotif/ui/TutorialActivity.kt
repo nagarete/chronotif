@@ -5,13 +5,11 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -77,14 +75,7 @@ class TutorialActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(16), 0)
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_back)
-                imageTintList = ColorStateList.valueOf(c.text)
-                scaleType = ImageView.ScaleType.CENTER
-                background = c.pressable(0, dp(24).toFloat())
-                contentDescription = getString(R.string.tutorial_leave)
-                setOnClickListener { finish() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.tutorial_leave) { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         }
         val scroll = ScrollView(this).apply {
