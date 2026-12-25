@@ -29,7 +29,7 @@ class Contact(
     val numbers: List<String>,
     /** What the call and message buttons use; null when the contact has no number. */
     val callNumber: String?,
-    /** The contact's WhatsApp chat and voice-call entries, when WhatsApp or WhatsApp Business added them to Contacts. */
+    /** The contact's WhatsApp chat, voice-call and video-call entries, when WhatsApp or WhatsApp Business added them to Contacts. */
     val whatsapp: WhatsApp? = null,
 )
 
@@ -67,7 +67,11 @@ object PersonalData {
         val app = context.applicationContext
         io.execute {
             val list = runCatching { readContacts(app) }.getOrDefault(emptyList())
-            main.post { done(list) }
+            main.post {
+                // A changed photo keeps its address, so photos are read again with the contacts.
+                photos.evictAll()
+                done(list)
+            }
         }
     }
 
@@ -116,9 +120,9 @@ object PersonalData {
     }
 
     /**
-     * WhatsApp adds a chat and a voice-call entry to each contact who uses it, and WhatsApp
-     * Business adds its own. Opening one of those entries is how the Contacts app starts a chat or
-     * call, and Search does the same, preferring WhatsApp when a contact has both.
+     * WhatsApp adds a chat, a voice-call and a video-call entry to each contact who uses it, and
+     * WhatsApp Business adds its own. Opening one of those entries is how the Contacts app starts a
+     * chat or call, and Search does the same, preferring WhatsApp when a contact has both.
      */
     private fun readWhatsApp(context: Context): Map<Long, WhatsApp> {
         val chats = HashMap<Long, WhatsApp.Entry>()
@@ -216,10 +220,8 @@ object PersonalData {
      * a phone call. With it off, the dialer opens with the number ready.
      */
     fun call(context: Context, contact: Contact) {
-        val calls = callsOn(context)
-        if (calls && openWhatsApp(context, contact.whatsapp?.call)) return
-        val number = contact.callNumber ?: return
-        start(context, Intent(if (calls) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        if (callsOn(context) && openWhatsApp(context, contact.whatsapp?.call)) return
+        callNumber(context, contact.callNumber ?: return)
     }
 
     /** True when the video button shows: the contact is on WhatsApp and calls are allowed. */
@@ -233,8 +235,7 @@ object PersonalData {
     /** A WhatsApp chat when the contact is on WhatsApp, otherwise the SMS app. */
     fun message(context: Context, contact: Contact) {
         if (openWhatsApp(context, contact.whatsapp?.chat)) return
-        val number = contact.callNumber ?: return
-        start(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)))
+        messageNumber(context, contact.callNumber ?: return)
     }
 
     /**

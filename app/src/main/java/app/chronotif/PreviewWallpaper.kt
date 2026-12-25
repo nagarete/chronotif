@@ -66,12 +66,14 @@ object PreviewWallpaper {
     fun save(ctx: Context, uri: Uri, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
         io.execute {
+            val tmp = File(app.noBackupFilesDir, "lock-preview-wallpaper.tmp")
             val ok = runCatching {
                 val b = decode(ImageDecoder.createSource(app.contentResolver, uri), SAVED_PX, software = true)!!
-                val tmp = File(app.noBackupFilesDir, "lock-preview-wallpaper.tmp")
-                tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                // With storage full, compress returns false rather than throwing.
+                tmp.outputStream().use { check(b.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
                 tmp.renameTo(file(app))
             }.getOrDefault(false)
+            if (!ok) tmp.delete()
             main.post { done(ok) }
         }
     }
@@ -122,13 +124,7 @@ object PreviewWallpaper {
 
     private fun decode(source: ImageDecoder.Source, maxPx: Int, software: Boolean = false): Bitmap? = runCatching {
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val scale = min(1f, maxPx / max(info.size.width, info.size.height).toFloat())
-            if (scale < 1f) {
-                decoder.setTargetSize(
-                    (info.size.width * scale).toInt().coerceAtLeast(1),
-                    (info.size.height * scale).toInt().coerceAtLeast(1),
-                )
-            }
+            decoder.shrinkTo(info, maxPx)
             // Only a software bitmap can be compressed to a file; one just for showing stays on the GPU.
             if (software) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }

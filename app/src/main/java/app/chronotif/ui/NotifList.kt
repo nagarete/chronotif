@@ -494,7 +494,7 @@ class NotifList(
      * render would otherwise read every card's extras again.
      */
     private fun contentOf(e: Entry, redacted: Boolean): Content {
-        val app = Apps.label(ctx, e.pkg)
+        val app = Apps.label(ctx, e)
         parsed[e.key]?.let { p ->
             if (p.e === e && p.ranking === e.ranking && p.redacted == redacted && p.app == app) return p.content
         }
@@ -623,7 +623,7 @@ class NotifList(
         val entries = stack.map { it.e }
         val replyingHere = replying?.first.let { r -> r != null && stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } }
         if (appStackOpen(stack) || replyingHere) {
-            rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
+            rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e), stack.any { it.canClear },
                 close = {
                     openStacks -= stackId
                     if (replyingHere) replying = null

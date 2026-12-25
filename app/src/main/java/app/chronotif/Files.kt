@@ -47,7 +47,8 @@ class FoundFile(
 object Files {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val thumbnails = LruCache<Uri, Drawable>(32)
+    /** By file and when it changed, so an edited picture shows as it is now. */
+    private val thumbnails = LruCache<Pair<Uri, Long>, Drawable>(32)
 
     /** The most files one query finds; three show before Show more. */
     const val MAX = 20
@@ -163,13 +164,14 @@ object Files {
     /** A photo's or video's thumbnail, or a song's cover, delivered on the main thread; nothing for a document or on failure. */
     fun thumbnail(context: Context, f: FoundFile, px: Int, done: (Drawable) -> Unit) {
         if (f.kind == FoundFile.Kind.DOCUMENT) return
-        thumbnails.get(f.uri)?.let { return done(it) }
+        val k = f.uri to f.modified
+        thumbnails.get(k)?.let { return done(it) }
         val app = context.applicationContext
         io.execute {
             val bitmap = runCatching { app.contentResolver.loadThumbnail(f.uri, Size(px, px), null) }.getOrNull() ?: return@execute
             val d = BitmapDrawable(app.resources, bitmap)
             main.post {
-                thumbnails.put(f.uri, d)
+                thumbnails.put(k, d)
                 done(d)
             }
         }

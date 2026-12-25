@@ -17,8 +17,8 @@ object SeenChannels {
 
     private const val SEP = '\u001F'
     private var sp: SharedPreferences? = null
-    /** appId to channel id to name, in the order first seen. */
-    private val seen = LinkedHashMap<String, LinkedHashMap<String, String>>()
+    /** appId to channel id to name. */
+    private val seen = HashMap<String, HashMap<String, String>>()
 
     fun init(context: Context) {
         val p = context.applicationContext.getSharedPreferences("seen_channels", Context.MODE_PRIVATE)
@@ -26,15 +26,16 @@ object SeenChannels {
         seen.clear()
         for (s in p.getStringSet("seen", null).orEmpty()) {
             val (app, id, name) = s.split(SEP, limit = 3).takeIf { it.size == 3 } ?: continue
-            seen.getOrPut(app) { LinkedHashMap() }[id] = name
+            seen.getOrPut(app) { HashMap() }[id] = name
         }
     }
 
     /** The apps that have posted, by [Entry.appId]. */
     val apps: Set<String> get() = seen.keys
 
-    /** [appId]'s channels in the order first seen. */
-    fun channels(appId: String): List<Channel> = seen[appId].orEmpty().map { (id, name) -> Channel(id, name) }
+    /** [appId]'s channels by name. */
+    fun channels(appId: String): List<Channel> =
+        seen[appId].orEmpty().map { (id, name) -> Channel(id, name) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
     /** [e]'s channel's name: as Android gives it, else as last seen, else its id. */
     fun name(e: Entry): String = e.channelName ?: seen[e.appId]?.get(e.channelId) ?: e.channelId
@@ -45,7 +46,7 @@ object SeenChannels {
         if (e.pkg == BuildConfig.APPLICATION_ID || e.isSample) return
         val id = e.channelId
         val name = name(e)
-        val chs = seen.getOrPut(e.appId) { LinkedHashMap() }
+        val chs = seen.getOrPut(e.appId) { HashMap() }
         if (chs[id] == name) return
         chs[id] = name
         write(p)
