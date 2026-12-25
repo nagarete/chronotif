@@ -1,0 +1,8 @@
+/* What the pages built on real app screens (shots/) share: the screen, its status bar and a highlight. */
+:root { --accent: #b7c4ff; }
+.shot { position: absolute; left: 0; width: 412px; display: block; }
+.status { position: absolute; left: 0; right: 0; top: 0; height: 28px; padding: 7px 22px 0; display: flex; justify-content: space-between;
+          font: 500 13px var(--sans); z-index: 5; }
+.batt { width: 22px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; margin-top: 3px; }
+.batt::after { content: ""; position: absolute; left: 1.5px; top: 1.5px; bottom: 1.5px; width: 13px; background: currentColor; border-radius: 1px; }
+.glow { position: absolute; border-radius: 18px; z-index: 6; }
