@@ -61,6 +61,7 @@ import app.chronotif.core.SupportAsk
 import app.chronotif.core.Usage
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.reflect.KMutableProperty0
 
 /**
  * Setup and settings, not needed in daily use. Each section is its own page, and the section list
@@ -143,8 +144,7 @@ class SetupActivity : Activity() {
     private var tab = 0
     private var imeInset = 0
     private val refreshers = ArrayList<() -> Unit>()
-    private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", true) ||
-        Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
+    private val isXiaomi = app.chronotif.FirstRun.isXiaomi()
 
     private companion object {
         /** A listener the system is still binding looks disconnected for a moment after launch. */
@@ -1163,9 +1163,7 @@ class SetupActivity : Activity() {
         val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
         val count = fixed.size + 1
         val gapPx = dp(6)
-        val sideWidth = if (wide) listWidth else 0
-        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
-        val size = minOf(dp(40), (room - gapPx * (count - 1)) / count)
+        val size = minOf(dp(40), (rowRoom - gapPx * (count - 1)) / count)
         val views = fixed.map { (a, name) ->
             Swatch(this, a.rgb ?: (Ui.wallpaperAccent(this) and 0xFFFFFF), c.high, c.primary).apply {
                 contentDescription = getString(name)
@@ -1369,54 +1367,27 @@ class SetupActivity : Activity() {
     private fun handleColours() {
         group(R.string.handle_colours) {
             // Each colour ends with Your own colour, which opens the picker and is only picked on Use colour.
-            swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
-                usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour },
-                custom = Prefs.handleColourRgb.takeIf { Prefs.handleColour == Prefs.COLOUR_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handleColourRgb) {
-                        Prefs.handleColourRgb = it
-                        Prefs.handleColour = Prefs.COLOUR_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handleColour = usualColours[it].first
-                applyHandle()
-                reshow()
-            }
-            swatches(R.string.handle_new_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handleNewColour },
-                custom = Prefs.handleNewRgb.takeIf { Prefs.handleNewColour == Prefs.NEW_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handleNewRgb) {
-                        Prefs.handleNewRgb = it
-                        Prefs.handleNewColour = Prefs.NEW_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handleNewColour = newColours[it].first
-                applyHandle()
-                reshow()
-            }
-            swatches(R.string.handle_pending_colour, newColours.map { EdgeHandle.newColour(this, it.first) },
-                newColours.map { it.second }, newColours.indexOfFirst { it.first == Prefs.handlePendingColour },
-                custom = Prefs.handlePendingRgb.takeIf { Prefs.handlePendingColour == Prefs.NEW_CUSTOM },
-                onCustom = {
-                    pickHandleColour(Prefs.handlePendingRgb) {
-                        Prefs.handlePendingRgb = it
-                        Prefs.handlePendingColour = Prefs.NEW_CUSTOM
-                        changed()
-                        applyHandle()
-                        reshow()
-                    }
-                }) {
-                Prefs.handlePendingColour = newColours[it].first
-                applyHandle()
-                reshow()
-            }
+            fun colour(title: Int, options: List<Pair<Int, Int>>, dot: (Int) -> Int?, custom: Int,
+                pref: KMutableProperty0<Int>, rgb: KMutableProperty0<Int>) =
+                swatches(title, options.map { dot(it.first) }, options.map { it.second }, options.indexOfFirst { it.first == pref.get() },
+                    custom = rgb.get().takeIf { pref.get() == custom },
+                    onCustom = {
+                        pickHandleColour(rgb.get()) {
+                            rgb.set(it)
+                            pref.set(custom)
+                            changed()
+                            applyHandle()
+                            reshow()
+                        }
+                    }) {
+                    pref.set(options[it].first)
+                    applyHandle()
+                    reshow()
+                }
+            colour(R.string.handle_colour, usualColours, EdgeHandle::idleColour, Prefs.COLOUR_CUSTOM, Prefs::handleColour, Prefs::handleColourRgb)
+            val newColour = { colour: Int -> EdgeHandle.newColour(this, colour) }
+            colour(R.string.handle_new_colour, newColours, newColour, Prefs.NEW_CUSTOM, Prefs::handleNewColour, Prefs::handleNewRgb)
+            colour(R.string.handle_pending_colour, newColours, newColour, Prefs.NEW_CUSTOM, Prefs::handlePendingColour, Prefs::handlePendingRgb)
         }
     }
 
@@ -1640,19 +1611,19 @@ class SetupActivity : Activity() {
                         reshow()
                     }
                     // Nothing picked for this setup yet: choosing its own picture starts with picking one.
-                    else -> pickLockPicture()
+                    else -> pickPicture(REQUEST_LOCK_PICTURE)
                 }
             }
             if (own) item(null, content = LinearLayout(this).apply {
-                addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickLockPicture() }, Ui.lp(-2))
+                addView(button(getString(R.string.lock_wallpaper_change), filled = false) { pickPicture(REQUEST_LOCK_PICTURE) }, Ui.lp(-2))
             })
         }
     }
 
-    private fun pickLockPicture() {
+    private fun pickPicture(request: Int) {
         try {
             @Suppress("DEPRECATION")
-            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_LOCK_PICTURE)
+            startActivityForResult(PreviewWallpaper.pickIntent(), request)
         } catch (e: android.content.ActivityNotFoundException) {
             android.util.Log.w("SetupActivity", "No app picks images", e)
         }
@@ -1775,21 +1746,12 @@ class SetupActivity : Activity() {
                 if (canAllow) addView(button(getString(R.string.lock_preview_wallpaper_allow), filled = true) {
                     open(Files.allFilesPage(this@SetupActivity))
                 }, Ui.lp(-2).apply { marginEnd = dp(8) })
-                addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPreviewWallpaper() }, Ui.lp(-2))
+                addView(button(getString(R.string.lock_preview_wallpaper_pick), filled = false) { pickPicture(REQUEST_PREVIEW_WALLPAPER) }, Ui.lp(-2))
             }
         }
         item(R.string.lock_preview_wallpaper, null, content = buttons)
         // Back from allowing All files access, or taking it away: the wallpaper shows, or goes.
         refreshers += { if (current == Section.LOCK && readable != PreviewWallpaper.readable(this)) body.post { reshow() } }
-    }
-
-    private fun pickPreviewWallpaper() {
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(PreviewWallpaper.pickIntent(), REQUEST_PREVIEW_WALLPAPER)
-        } catch (e: android.content.ActivityNotFoundException) {
-            android.util.Log.w("SetupActivity", "No app picks images", e)
-        }
     }
 
     /** Greys out a slider row whose setting has nothing to change right now, or brings it back. */
@@ -2999,8 +2961,8 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * A section's own on/off, as Android's Settings show one: a filled bar at the top of the page,
-     * above every Tab, so it never hides behind one.
+     * A section's own on/off, above every Tab so it never hides behind one: a filled bar at the
+     * top of a wide screen's page, or a switch in the title bar on a narrow one.
      */
     private fun mainSwitch(title: Int, desc: Int, value: () -> Boolean, onChange: (Boolean) -> Unit) {
         val sw = M3Switch(this, c)
@@ -3012,15 +2974,8 @@ class SetupActivity : Activity() {
                 addView(sw)
                 contentDescription = getString(title)
                 tag = title
-                accessibilityDelegate = M3Switch.RowAccessibility(sw)
-                setOnClickListener {
-                    sw.setChecked(!sw.isChecked, animate = true)
-                    onChange(sw.isChecked)
-                    changed()
-                    renderList()
-                }
+                bindSwitch(this, sw, value, onChange)
             })
-            refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
             return
         }
         val texts = LinearLayout(this).apply {
@@ -3037,22 +2992,20 @@ class SetupActivity : Activity() {
             tag = title
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             addView(sw, Ui.lp(-2).apply { marginStart = dp(16) })
-            accessibilityDelegate = M3Switch.RowAccessibility(sw)
-            setOnClickListener {
-                sw.setChecked(!sw.isChecked, animate = true)
-                onChange(sw.isChecked)
-                changed()
-                renderList()
-            }
         }
+        bindSwitch(row, sw, value, onChange)
         body.addView(row, gap(16))
-        refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
     }
 
     private fun toggle(title: Int, desc: Int?, value: () -> Boolean, onChange: (Boolean) -> Unit): M3Switch {
         val sw = M3Switch(this, c)
         sw.setChecked(value(), animate = false)
-        val row = item(title, desc?.let { getString(it) }, trailing = sw)
+        bindSwitch(item(title, desc?.let { getString(it) }, trailing = sw), sw, value, onChange)
+        return sw
+    }
+
+    /** Makes [row] the switch [sw] draws: a tap changes it, and TalkBack reads it as one. */
+    private fun bindSwitch(row: View, sw: M3Switch, value: () -> Boolean, onChange: (Boolean) -> Unit) {
         row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
         row.setOnClickListener {
             sw.setChecked(!sw.isChecked, animate = true)
@@ -3062,7 +3015,6 @@ class SetupActivity : Activity() {
         }
         // Kept in step with the setting, which a checklist step above may change, or a permission taken away.
         refreshers += { if (sw.isChecked != value()) sw.setChecked(value(), animate = true) }
-        return sw
     }
 
     // --- Search's checklist ([SearchSetup]).
@@ -3269,7 +3221,7 @@ class SetupActivity : Activity() {
         val refresh = {
             if (granted == null) {
                 button.setText(R.string.open)
-                styleButton(button, filled = false)
+                paint(button, filled = false)
             } else {
                 // Stays tappable when granted: ROMs can drop a grant (or the binding) behind
                 // our back, and the settings screen is the only way to repair it.
@@ -3279,17 +3231,12 @@ class SetupActivity : Activity() {
                     broken() -> R.string.reconnect
                     else -> R.string.granted
                 })
-                styleButton(button, filled = !ok)
+                paint(button, filled = !ok)
             }
         }
         refresh()
         refreshers += refresh
         return row
-    }
-
-    private fun styleButton(b: TextView, filled: Boolean) {
-        b.setTextColor(if (filled) c.onPrimary else c.text)
-        b.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
     }
 
     /**
@@ -3444,9 +3391,8 @@ class SetupActivity : Activity() {
         return (columns downTo 2).firstOrNull { (room - dp(6) * (it - 1)) / it - dp(4) >= widest } ?: 1
     }
 
-    /** Colour dots, wrapping to fit; a null colour is "none", drawn struck through. */
     /**
-     * A row of colour swatches, one picked. With [onCustom], a last swatch opens the colour picker
+     * A row of colour swatches, one picked, wrapping to fit; a null colour is "none", drawn struck through. With [onCustom], a last swatch opens the colour picker
      * instead of picking at once; [custom] is the colour made with it while that's the one in use.
      */
     private fun swatches(
@@ -3454,8 +3400,7 @@ class SetupActivity : Activity() {
         custom: Int? = null, onCustom: (() -> Unit)? = null, onPick: (Int) -> Unit,
     ): View {
         val gapPx = dp(6)
-        val sideWidth = if (wide) listWidth else 0
-        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
+        val room = rowRoom
         // One line where it fits at 32dp or more, as the Accent row does; wrapped below that.
         val count = colours.size + (if (onCustom != null) 1 else 0)
         val size = minOf(dp(40), maxOf(dp(32), (room - gapPx * (count - 1)) / count))
