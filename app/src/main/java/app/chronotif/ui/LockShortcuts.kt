@@ -343,17 +343,14 @@ internal class LockShortcuts(
     })
 
     companion object {
-        @Volatile private var torchLooked = false
         @Volatile private var torchFound: String? = null
 
-        /** The flashlight's camera, looked up once per process: listing cameras asks the camera service. */
-        private fun torchCamera(context: Context): String? {
-            if (!torchLooked) {
-                torchFound = Torch.cameraId(context)
-                torchLooked = true
-            }
-            return torchFound
-        }
+        /**
+         * The flashlight's camera, kept once found: listing cameras asks the camera service. Finding
+         * none isn't kept, since the service lists no cameras while it restarts.
+         */
+        private fun torchCamera(context: Context): String? =
+            torchFound ?: Torch.cameraId(context).also { torchFound = it }
 
         /** Each app slot's app as last found, by its key; read and written on the main thread. */
         private val found = HashMap<String, Launchable>()

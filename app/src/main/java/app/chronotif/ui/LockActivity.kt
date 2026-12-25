@@ -77,6 +77,8 @@ class LockActivity : Activity(), NotifList.Host {
         dwell()
     }
     private var unlocking = false
+    /** Between [onResume] and [onPause]. */
+    private var onScreen = false
     /** Unlocked, and staying up until an action that finishes later hands off (see [guardedUntil]). */
     private var handingOff = false
     private val shortcuts by lazy { LockShortcuts(this, practice) { then -> unlock(then) } }
@@ -92,9 +94,9 @@ class LockActivity : Activity(), NotifList.Host {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // Screen off: start fresh next time. Unlocked by biometrics: step aside —
-            // unless we asked for the unlock ourselves and still have something to run.
+            // unless we asked for the unlock ourselves and still have something to run or hand off.
             main.removeCallbacks(held)
-            if (intent.action == Intent.ACTION_SCREEN_OFF || !unlocking) finish()
+            if (intent.action == Intent.ACTION_SCREEN_OFF || !(unlocking || handingOff)) finish()
         }
     }
 
@@ -277,6 +279,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         if (!practice && !unlocking && !handingOff && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             finish()
             return
@@ -290,16 +293,18 @@ class LockActivity : Activity(), NotifList.Host {
     /**
      * What's on screen now counts as seen once it has stayed a moment, committed only if the user
      * goes on to unlock. Each render starts its own wait, so a card that arrives later counts too,
-     * whichever way the phone is unlocked.
+     * whichever way the phone is unlocked. One that arrives behind the unlock prompt hasn't been
+     * seen: its wait starts only if the prompt is cancelled.
      */
     private fun dwell() {
-        if (practice) return
+        if (practice || unlocking || !onScreen) return
         val upTo = list.shownUpTo
         main.postDelayed({ LockSession.seen(upTo) }, SEEN_TOKEN, SEEN_AFTER_MS)
     }
 
     override fun onPause() {
         super.onPause()
+        onScreen = false
         list.source.removeListener(render)
         main.removeCallbacksAndMessages(SEEN_TOKEN)
         // Unlocked (any method) while we were up: what was shown has now been seen.
@@ -502,7 +507,6 @@ class LockActivity : Activity(), NotifList.Host {
         km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 unlocking = false
-                LockSession.seen(list.shownUpTo)
                 LockSession.unlocked()
                 then?.invoke()
                 if (!stay) finish()
@@ -510,10 +514,12 @@ class LockActivity : Activity(), NotifList.Host {
 
             override fun onDismissCancelled() {
                 unlocking = false
+                dwell()
             }
 
             override fun onDismissError() {
                 unlocking = false
+                dwell()
             }
         })
     }

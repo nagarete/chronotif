@@ -191,7 +191,12 @@ class NotifList(
     var earlierPieces = 0
         private set
     /** An open Preview or image viewer: whose notification it shows, and whether an update still matches it. */
-    private class Open(val key: String, val overlay: Overlay, val stillShows: (Entry) -> Boolean = { true })
+    private class Open(
+        val key: String, val overlay: Overlay,
+        /** Its content was hidden already when it opened. */
+        val hidden: Boolean = false,
+        val stillShows: (Entry) -> Boolean = { true },
+    )
 
     private val overlays = ArrayList<Open>()
 
@@ -252,7 +257,7 @@ class NotifList(
             val now = all.firstOrNull { it.key == open.key }
             when {
                 !(open.overlay as View).isAttachedToWindow -> true
-                now == null || vis[open.key] == LockPolicy.Vis.REDACT || !open.stillShows(now) -> {
+                now == null || (vis[open.key] == LockPolicy.Vis.REDACT && !open.hidden) || !open.stillShows(now) -> {
                     open.overlay.close()
                     true
                 }
@@ -399,10 +404,14 @@ class NotifList(
                 } else {
                     appStack(stack, rows, today, CardView.Style.FULL)
                     val id = appStackId(stack)
-                    piled(start, stack.mapTo(HashSet()) { it.e.key }, appStackOpen(stack), {
+                    piled(start, stack.mapTo(HashSet()) { it.e.key }, appStackOpen(stack) || replyingIn(stack), {
                         openStacks += id
                         source.noticed(CardSource.Noticed.STACK_OPENED)
-                    }, { openStacks -= id })
+                    }, {
+                        openStacks -= id
+                        // A reply in one of its cards would keep it open.
+                        if (replyingIn(stack)) replying = null
+                    })
                 }
             }
         }
@@ -532,7 +541,10 @@ class NotifList(
         return true
     }
 
-    /** The app a card stacks by; a conversation with several messages is already its own stack, so it stands alone. */
+    /** Whether the card being replied to is in [stack]. */
+    private fun replyingIn(stack: List<Piece>): Boolean =
+        replying?.first?.let { r -> stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } } == true
+
     /**
      * What a card stacks by in Earlier and Priority (ADR 0004): its app, or null when it stands alone.
      * A Conversation stack with several messages is already its own stack. With Stack chats from
@@ -621,7 +633,7 @@ class NotifList(
         val top = stack[0]
         val stackId = appStackId(stack)
         val entries = stack.map { it.e }
-        val replyingHere = replying?.first.let { r -> r != null && stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } }
+        val replyingHere = replyingIn(stack)
         if (appStackOpen(stack) || replyingHere) {
             rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
                 close = {
@@ -877,7 +889,8 @@ class NotifList(
                 pinned = source.pinnedUntil(e) > System.currentTimeMillis(),
                 app = source.appLevel(e.appId),
                 channel = source.channelLevel(e.appId, e.channelId),
-                channelName = SeenChannels.name(e),
+                // An app can name a channel after the chat, so a hidden card doesn't say it.
+                channelName = if (c.redacted) ctx.getString(R.string.level_channel_hidden) else SeenChannels.name(e),
             )
 
             override fun setAppLevel(level: Level) = host.guarded { source.setAppLevel(e.appId, level) }
@@ -888,7 +901,7 @@ class NotifList(
 
             override fun unpin() = host.guarded { source.unpin(e) }
         }) ?: return
-        overlays += Open(e.key, preview, stillShows)
+        overlays += Open(e.key, preview, c.redacted, stillShows)
         source.noticed(CardSource.Noticed.PREVIEW)
     }
 

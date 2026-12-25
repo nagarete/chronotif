@@ -80,8 +80,8 @@ class LockPile(
     }
     /** Holds the slivers and the count above the list, following the last resting card as it scrolls. */
     private val deco = FrameLayout(ctx).apply {
-        addView(sliver2, FrameLayout.LayoutParams(-1, ctx.dp(7)))
-        addView(sliver1, FrameLayout.LayoutParams(-1, ctx.dp(7)))
+        addView(sliver2, FrameLayout.LayoutParams(-1, ctx.dp(7), Gravity.TOP))
+        addView(sliver1, FrameLayout.LayoutParams(-1, ctx.dp(7), Gravity.TOP))
         addView(count, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
     }
 
@@ -109,7 +109,9 @@ class LockPile(
 
     init {
         // Over the list, under the clock.
-        stage.addView(big, 1, FrameLayout.LayoutParams(0, 0))
+        // Placed from the left in every language, as [artwork] and [placeDeco] work it out: without
+        // a gravity of its own, a child starts at the right in a right-to-left one.
+        stage.addView(big, 1, FrameLayout.LayoutParams(0, 0, Gravity.TOP))
         stage.addView(deco, FrameLayout.LayoutParams(-1, -1))
         scroll.setOnScrollChangeListener { _, _, _, _, _ ->
             apply()
@@ -458,6 +460,8 @@ class LockPile(
         val top = card.lastOrNull()
         val first = top ?: after.firstOrNull()
         for (v in card) if (moved.remove(v)) unfoldRow(v)
+        // A folded card whose app turned it into a call rests whole now.
+        for (v in live) if (moved.remove(v)) unfoldRow(v)
         if (p >= 1f) {
             moved.forEach(::unfoldRow)
             moved.clear()

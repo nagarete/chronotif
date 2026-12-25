@@ -17,6 +17,7 @@
     <string name="app_level">App level</string>
     <string name="level_this_app">This app · %1$s</string>
     <string name="level_this_channel">%1$s · %2$s</string>
+    <string name="level_channel_hidden">This channel</string>
     <string name="level_same_as_app">Same as app</string>
     <string name="level_same_as_app_named">Same as app (%1$s)</string>
     <string name="level_priority">Priority</string>

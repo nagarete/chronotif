@@ -2637,6 +2637,37 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aCardThatArrivesBehindTheUnlockPromptStaysNew() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            activity.guarded {}
+            plain("Running late", 9000, 2, "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            unlockSucceeds()
+            assertEquals("Only the card seen before the prompt is checked", 1, NotifStore.newCount())
+        }
+    }
+
+    @Test
+    fun aCardThatArrivedBehindACancelledUnlockPromptCountsOnceShown() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            activity.guarded {}
+            plain("Running late", 9000, 2, "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            ReflectionHelpers.getStaticField<KeyguardManager.KeyguardDismissCallback>(
+                ShadowKeyguardManager::class.java, "callback").onDismissCancelled()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            ShadowKeyguardManager.reset()
+            shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+            activity.guarded {}
+            unlockSucceeds()
+            assertEquals(0, NotifStore.newCount())
+        }
+    }
+
+    @Test
     fun withDoubleTapToSleepOffATapOnEmptySpaceAsksToUnlockAtOnce() {
         Prefs.lockDoubleTapSleep = false
         plain("Lunch?", 4000, 1, "example.chat")
@@ -4514,6 +4545,23 @@ class NotificationBehaviorTest {
 
     // --- Hidden content's Preview ---
 
+    @Test
+    fun aHiddenCardsPreviewStaysWhenAnotherAppPostsAndDoesNotNameItsChannel() {
+        Prefs.lockHideContent = true
+        val e = plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            assertFalse(seen(activity.window.decorView).contains("Lunch?"))
+            activity.holdACard()
+            plain("Download 41%", 5000, 9, "example.browser")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            val preview = activity.overlays().single() as View
+            button(preview, R.string.app_level).performClick()
+            val shown = texts(preview)
+            assertTrue("$shown", shown.any { it.startsWith("This channel") })
+            assertFalse("$shown", shown.any { SeenChannels.name(e) in it })
+        }
+    }
+
     // --- Chevrons and icon buttons ---
 
     private fun chevron(card: View) = views(card).filterIsInstance<android.widget.ImageView>()
@@ -4620,6 +4668,87 @@ class NotificationBehaviorTest {
     }
 
     // --- The Pile ---
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aFoldedCardThatTurnsIntoACallShows() {
+        val last = thirteenNew().last()
+        withLockView { activity ->
+            assertFalse(last in seen(activity.window.decorView))
+            post(Notification.Builder(context, "calls").setSmallIcon(android.R.drawable.ic_menu_call).setContentTitle(last)
+                .setCategory(Notification.CATEGORY_CALL).setOngoing(true).build(), 6000, 13, "example.app12")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(last in seen(activity.window.decorView))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-ldrtl-w411dp-h891dp")
+    fun inARightToLeftLanguageTheSliversAndArtworkStayCentred() {
+        thirteenNew()
+        fun centred(v: View, activity: LockActivity) {
+            val at = IntArray(2).also { v.getLocationInWindow(it) }
+            val width = v.width * v.scaleX
+            assertEquals(activity.window.decorView.width / 2f, at[0] + width / 2f, 2f)
+        }
+        withLockView { activity ->
+            assertEquals(View.LAYOUT_DIRECTION_RTL, activity.window.decorView.layoutDirection)
+            centred(ReflectionHelpers.getField(ReflectionHelpers.getField(activity, "pile"), "sliver1"), activity)
+        }
+        NotifStore.connect(emptyArray(), ranking)
+        song("Garden", playing = false)
+        withLockView { activity -> centred(activity.bigArtwork()!!, activity) }
+    }
+
+    @Test
+    fun closingAPriorityAppStackOnTheLockScreenClosesTheReplyInIt() {
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.chat"), app.chronotif.core.Level.PRIORITY)
+        post(replyable(listOf("first chat" to 1100L)), 1100, id = 1)
+        val e = post(replyable(listOf("second chat" to 1200L)), 1200, id = 2)
+        withLockList { list, container ->
+            list.render()
+            assertTrue(list.openPileCard(list.pile.single()))
+            list.onAction(e, "${e.key}#${Content.of(context, e, false).messages.single().id}", 0)
+            assertTrue(replyBoxShown(container))
+            list.closePileCards(list.pile)
+            assertFalse(list.pile.single().opened)
+            assertFalse(replyBoxShown(container))
+            assertFalse("The stack folded", "first chat" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun theSetupsSwitcherSwitchesBackAfterACancelledCustomise() {
+        val first = LockSetups.current
+        val second = LockSetups.add(context)!!.id
+        LockSetups.use(first)
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val switcher = app.chronotif.ui.LockSetupSwitcher.show(controller.get().window.decorView,
+                object : app.chronotif.ui.LockSetupSwitcher.Actions {
+                    override fun use(id: Int) = LockSetups.use(id)
+                    override fun add() {}
+                    // The unlock that opens Settings is cancelled: the setup stays in use, and so does the switcher.
+                    override fun customise(id: Int) = LockSetups.use(id)
+                })!!
+            fun page(name: String) = views(switcher).first { it !is TextView && it.contentDescription?.toString()?.startsWith(name) == true }
+            fun tap(v: View) {
+                v.performClick()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            }
+            tap(page("Setup 2"))
+            tap(button(switcher, R.string.lock_setups_customise))
+            assertEquals(second, LockSetups.current)
+            assertEquals("Setup 2 · In use", page("Setup 2").contentDescription)
+            assertEquals("Setup 1", page("Setup 1").contentDescription)
+            tap(page("Setup 1"))
+            tap(page("Setup 1"))
+            assertEquals(first, LockSetups.current)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 
     // --- What's new ---
 

@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
@@ -72,15 +73,21 @@ class LockSetupSwitcher private constructor(
 
     private val setups = LockSetups.all().map(LockLook::of)
     private val wallpaper = SharedWallpaper(context)
-    private val current = LockSetups.current
     private val pager = Pager(context)
+    /** Each setup's name under its page. */
+    private val names = ArrayList<TextView>()
     private val customise: TextView = Ui.text(context, 15f, 0xFFFFFFFF.toInt(), bold = true, lines = 1).apply {
         setText(R.string.lock_setups_customise)
         gravity = Gravity.CENTER
         minHeight = dp(44)
         setPadding(dp(24), 0, dp(24), 0)
         background = Ui.pressable(0x33FFFFFF, dp(22).toFloat(), 0x33FFFFFF)
-        setOnClickListener { setups.getOrNull(pager.middle)?.let { actions.customise(it.id) } }
+        setOnClickListener {
+            val setup = setups.getOrNull(pager.middle) ?: return@setOnClickListener
+            actions.customise(setup.id)
+            // It's in use now, and stays so when the unlock is cancelled.
+            showInUse()
+        }
     }
     private var closing = false
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
@@ -103,9 +110,10 @@ class LockSetupSwitcher private constructor(
         setups.forEachIndexed { i, look ->
             pager.addView(page(i, look, pageDp))
         }
+        showInUse()
         if (setups.size < LockSetups.MAX) pager.addView(addPage(pageW))
         pager.pageW = pageW
-        pager.at = setups.indexOfFirst { it.id == current }.coerceAtLeast(0).toFloat()
+        pager.at = setups.indexOfFirst { it.id == LockSetups.current }.coerceAtLeast(0).toFloat()
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -129,17 +137,23 @@ class LockSetupSwitcher private constructor(
         update()
     }
 
-    /** One setup: its small lock screen over its number, and whether it's in use. */
+    /** Names each page, and says which setup is in use. */
+    private fun showInUse() {
+        val current = LockSetups.current
+        names.forEachIndexed { i, name ->
+            val inUse = setups[i].id == current
+            name.text = context.getString(if (inUse) R.string.lock_setup_in_use else R.string.lock_setup_name, i + 1)
+            name.typeface = Typeface.create(Typeface.DEFAULT, if (inUse) 600 else 400, false)
+            pager.getChildAt(i).contentDescription = name.text
+        }
+    }
+
+    /** One setup: its small lock screen over its name. */
     private fun page(i: Int, look: LockLook, pageDp: Int): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         addView(LockClockPreview(context, pageDp, wallpaper::get) { look }, Ui.lp(-2))
-        val inUse = look.id == current
-        addView(Ui.text(context, 14f, 0xFFFFFFFF.toInt(), bold = inUse, lines = 1).apply {
-            text = if (inUse) context.getString(R.string.lock_setup_in_use, i + 1) else context.getString(R.string.lock_setup_name, i + 1)
-        }, Ui.lp(-2).apply { topMargin = dp(10) })
-        contentDescription = (getChildAt(1) as TextView).text
-        // For TalkBack, which can't swipe the pager: activating a page uses it.
+        addView(Ui.text(context, 14f, 0xFFFFFFFF.toInt(), lines = 1).also { names += it }, Ui.lp(-2).apply { topMargin = dp(10) })
         setOnClickListener { pick(i) }
     }
 
@@ -183,7 +197,7 @@ class LockSetupSwitcher private constructor(
             return
         }
         val id = setups[i].id
-        if (id != current) actions.use(id)
+        if (id != LockSetups.current) actions.use(id)
         close()
     }
 
