@@ -318,7 +318,7 @@ On the lock screen every Custom action asks to unlock first, from a corner and f
 
 In Search (ADR 0061), *Show when Search opens* puts an action in the *Actions* row, four to a line, before anything is typed. A keyword, typed as the first word, offers its action at the top of the results with the rest of what's typed as its text (*With “https://youtu.be/…”*). Two or more letters that begin a keyword, or a word of an action's name, offer it with no text yet. Tapping an action that takes text before any was typed puts its keyword in the field instead of running it. Search reads the library once when it opens, off the main thread, and goes to the network only when an action is picked.
 
-In Android's Share menu (ADR 0062), *Chronotif action* shows only while some action takes text (for shared text and links) or a file (for a shared file); without one, Chronotif isn't listed. Sharing opens a sheet of the actions that take what was shared; picking one runs it with that text or file, and a reply shows on the sheet. It's always a tap, even with one action, so a stray share sends nothing.
+In Android's Share menu (ADR 0062), *Chronotif action* shows only while some action takes text (for shared text and links) or a file (for a shared file, contact card, web page or table); without one, Chronotif isn't listed. A plain text file (*.txt*) is shared as text is, so it's listed only while an action takes text. Sharing opens a sheet of the actions that take what was shared; picking one runs it with that text or file, and a reply shows on the sheet. It's always a tap, even with one action, so a stray share sends nothing.
 
 ## Tutorial
 

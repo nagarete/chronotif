@@ -96,6 +96,13 @@ class UpdateAvailableTest {
     }
 
     @Test
+    fun theUpdatedNoticeOpensTheReleaseNotes() {
+        UpdateReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        val tap = shadowOf(shadowOf(nm).allNotifications.single().contentIntent).savedIntent
+        assertEquals("https://chronotif.com/releases", tap.dataString)
+    }
+
+    @Test
     fun aVersionNoNewerThanThisOneIsNotOffered() {
         Prefs.updateAvailable = "0.0.1"
         assertNull(Updater.available)

@@ -40,7 +40,7 @@ import app.chronotif.core.LockShortcut
 @SuppressLint("ViewConstructor")
 class LockClockPreview(
     context: Context,
-    private val widthDp: Int = WIDTH_DP,
+    private val widthDp: Int,
     /** Where the phone's wallpaper comes from; previews side by side share one decode (see [SharedWallpaper]). */
     private val phoneWallpaper: (maxPx: Int, done: (android.graphics.Bitmap?) -> Unit) -> Unit =
         { px, done -> PreviewWallpaper.load(context, px, done) },
@@ -142,11 +142,8 @@ class LockClockPreview(
         Ui.clipOval(this)
     }
 
-    /**
-     * Shows the setup's own picture, else the picked picture or the lock wallpaper, read again:
-     * after a pick, or once Chronotif may read it.
-     */
-    fun loadWallpaper() {
+    /** Shows the setup's own picture, else the picked picture or the lock wallpaper. */
+    private fun loadWallpaper() {
         val l = look()
         // The preview's own size is enough; the stand-in stays until the picture is decoded.
         val maxW = dp(widthDp)
@@ -184,17 +181,20 @@ class LockClockPreview(
         v.imageTintList = null
         v.visibility = if (kind == LockShortcut.NONE) View.INVISIBLE else View.VISIBLE
         v.background = Ui.rounded(LockShortcuts.restingFill, dp(LockShortcuts.SIZE_DP / 2).toFloat())
-        val res = ShortcutPicker.icon(kind)
-        if (res != null) {
-            v.setImageResource(res)
-            v.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
-        } else if (kind == LockShortcut.ACTION) {
+        // The action's own icon, as on the lock screen, not the bolt its kind has in the picker.
+        if (kind == LockShortcut.ACTION) {
             // The action library is read off the main thread the first time.
             CustomActions.find(app, actionId) { a ->
                 if (a != null && drawn?.let { if (v === leftButton) it.leftAction else it.rightAction } == actionId) {
                     ActionLook.bind(context, v, a, 0xFFFFFFFF.toInt())
                 }
             }
+            return
+        }
+        val res = ShortcutPicker.icon(kind)
+        if (res != null) {
+            v.setImageResource(res)
+            v.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
         } else if (kind == LockShortcut.APP) {
             Background.run({ runCatching { Launchables.find(app, appKey) }.getOrNull() }) { a ->
                 if (a != null && drawn?.let { if (v === leftButton) it.leftApp else it.rightApp } == appKey) {
@@ -230,11 +230,6 @@ class LockClockPreview(
         screen.layout(0, 0, screenW, screenH)
         screen.scaleX = scale
         screen.scaleY = scale
-    }
-
-    companion object {
-        /** About a third of a phone's width: big enough to read, small enough to keep the sliders in view. */
-        const val WIDTH_DP = 150
     }
 }
 

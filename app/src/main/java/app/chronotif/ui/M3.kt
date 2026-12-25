@@ -25,7 +25,7 @@ import app.chronotif.Prefs
 import app.chronotif.core.Appearance
 
 /**
- * Material 3 colour roles for settings, in light or dark following the system. They follow the
+ * Material 3 colour roles for settings, in light or dark as [context] is. They follow the
  * Accent colour (ADR 0037): a picked one builds the palettes at Material 3's tones, so each pair
  * reads the same whatever the colour. From your wallpaper takes the phone's own tonal palettes from
  * Android 12, as the system's settings do; before that, indigo.
@@ -38,7 +38,7 @@ class M3(context: Context) {
     val surface: Int
     /** A group's rows. */
     val item: Int
-    /** The drawer's sheet. */
+    /** The section list beside a page on wide screens, and bottom sheets. */
     val drawer: Int
     /** Tiles and unpicked choices. */
     val high: Int

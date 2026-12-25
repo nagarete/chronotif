@@ -39,7 +39,7 @@ class QrTile : TileService() {
     }
 
     private fun show(tile: Tile, lens: Boolean) {
-        tile.subtitle = if (lens) null else getString(R.string.qr_tile_needs_lens)
+        tile.subtitle = if (lens) null else getString(R.string.qr_needs_lens)
         tile.updateTile()
     }
 

@@ -16,6 +16,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -23,6 +24,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import app.chronotif.core.Version
 import app.chronotif.ui.SetupActivity
+import app.chronotif.ui.WhatsNewSheet
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -541,9 +543,10 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             Updater.sync(context)
             if (Prefs.autoUpdate) {
+                val notes = Intent(Intent.ACTION_VIEW, Uri.parse(WhatsNewSheet.NOTES_URL))
                 Updater.notify(
                     context, context.getString(R.string.update_done_title, AppVersion.name),
-                    context.getString(R.string.update_done_body), null,
+                    context.getString(R.string.update_done_body), PendingIntent.getActivity(context, 0, notes, PendingIntent.FLAG_IMMUTABLE),
                 )
             }
             return

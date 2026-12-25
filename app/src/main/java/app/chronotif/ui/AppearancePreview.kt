@@ -52,13 +52,7 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
 
     /** Draws the current settings. Cheap enough to run on every slider step. */
     fun refresh() {
-        val blurs = Backdrop.blurs(context)
-        if (Build.VERSION.SDK_INT >= 31) {
-            // The window's blur spreads over a whole screen; this is about half a screen across.
-            val r = dp(Appearance.blurDp(Prefs.blur)) / 2f
-            scene.setRenderEffect(if (blurs && r > 0f) RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) else null)
-        }
-        dim.setBackgroundColor((Backdrop.dim(blurs) * 255).toInt() shl 24)
+        scene.backdrop(dim)
         val pal = Palette(panelContext)
         newCard.paint(pal, receded = false)
         earlierCard.paint(pal, receded = true)
@@ -117,6 +111,17 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
     internal class Scene(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val sky = Paint()
+
+        /** Draws the Backdrop as set now: this blurred, and [dim] over it. */
+        fun backdrop(dim: View) {
+            val blurs = Backdrop.blurs(context)
+            if (Build.VERSION.SDK_INT >= 31) {
+                // The window's blur spreads over a whole screen; a preview is about half a screen across.
+                val r = dp(Appearance.blurDp(Prefs.blur)) / 2f
+                setRenderEffect(if (blurs && r > 0f) RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) else null)
+            }
+            dim.setBackgroundColor((Backdrop.dim(blurs) * 255).toInt() shl 24)
+        }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             sky.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFFFFB86B.toInt(), 0xFF5B7CFA.toInt(), Shader.TileMode.CLAMP)

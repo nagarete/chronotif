@@ -183,6 +183,13 @@ object CustomActions {
         (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optString(1) } }
     }.orEmpty()
 
+    /** One action as text the editor can keep while Android has it closed, its headers sealed as on disk; null when they can't be. */
+    fun seal(action: CustomAction): String? = encode(listOf(action)) { hide(it) }?.toString()
+
+    /** Reads back what [seal] made, off the main thread. */
+    fun unseal(sealed: String, done: (CustomAction?) -> Unit) =
+        lane.run({ runCatching { decode(JSONArray(sealed)) { reveal(it) }.firstOrNull() }.getOrNull() }, done)
+
     // --- Encryption: AES-GCM with a key that never leaves the keystore.
 
     private fun key(): SecretKey {

@@ -51,6 +51,12 @@ class TutorialActivity : Activity() {
         }
     }
 
+    /** Light or dark as Settings, which it opens from. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)

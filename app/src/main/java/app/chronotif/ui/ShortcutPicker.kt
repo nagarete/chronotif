@@ -96,7 +96,7 @@ internal class ShortcutPicker(
             // apart, under a heading that says so (ADR 0051).
             val system = choices.filter { it.system }
             if (system.isNotEmpty()) {
-                addView(text(activity.getString(R.string.handle_system_actions), 14f, weight = 600, color = c.primary).apply {
+                addView(text(activity.getString(R.string.superpowers_title), 14f, weight = 600, color = c.primary).apply {
                     setPadding(dp(8), 0, dp(8), 0)
                 }, Ui.lp().apply { topMargin = dp(20) })
                 addView(text(activity.getString(if (swipeService) R.string.handle_system_actions_desc else R.string.handle_system_actions_off),
@@ -108,7 +108,7 @@ internal class ShortcutPicker(
         }
         search = EditText(activity).apply {
             background = null
-            hint = activity.getString(R.string.lock_shortcut_search_apps)
+            hint = activity.getString(R.string.app_levels_search)
             setHintTextColor(c.textSecondary)
             setTextColor(c.text)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -290,7 +290,7 @@ internal class ShortcutPicker(
      */
     private fun customActions(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(activity.getString(R.string.actions_heading), 14f, weight = 600, color = c.primary).apply {
+        addView(text(activity.getString(R.string.setup_actions), 14f, weight = 600, color = c.primary).apply {
             setPadding(dp(8), 0, dp(8), 0)
         }, Ui.lp().apply { topMargin = dp(20) })
         val holder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -377,7 +377,7 @@ internal class ShortcutPicker(
                 maxLines = 2
             }, Ui.lp().apply { topMargin = dp(8) })
             if (kind == HandleAction.QR_SCANNER && !lens) {
-                addView(text(activity.getString(R.string.qr_tile_needs_lens), 11f, color = c.textSecondary).apply {
+                addView(text(activity.getString(R.string.qr_needs_lens), 11f, color = c.textSecondary).apply {
                     gravity = Gravity.CENTER
                 }, Ui.lp().apply { topMargin = dp(2) })
             }
@@ -435,7 +435,7 @@ internal class ShortcutPicker(
             HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
             HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
             HandleAction.LOCK_SCREEN -> R.drawable.ic_lock
-            HandleAction.POWER_MENU -> R.drawable.ic_power
+            HandleAction.POWER_MENU -> R.drawable.ic_section_general
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.CUT -> R.drawable.ic_cut
             HandleAction.COPY -> R.drawable.ic_copy
