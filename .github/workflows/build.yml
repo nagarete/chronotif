@@ -1,19 +1,28 @@
 name: build
 
 on:
-  # Changes that only touch the website skip the Android build; website.yml checks them.
-  # releases.json is bundled into the APK, so it still runs this. Tag pushes ignore paths.
+  # Changes that only touch the website or text no build reads (docs, agent skills, issue forms)
+  # skip the Android build; website.yml checks the website. releases.json is bundled into the
+  # APK, so it still runs this. Tag pushes ignore paths.
   push:
     branches: [main]
     tags: ["v*", "nightly-*"]
     paths:
       - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!.claude/**"
+      - "!.github/ISSUE_TEMPLATE/**"
       - "!website/**"
       - "website/src/releases.json"
       - "!.github/workflows/website.yml"
   pull_request:
     paths:
       - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!.claude/**"
+      - "!.github/ISSUE_TEMPLATE/**"
       - "!website/**"
       - "website/src/releases.json"
       - "!.github/workflows/website.yml"
