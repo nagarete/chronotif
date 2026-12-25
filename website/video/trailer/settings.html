@@ -54,12 +54,10 @@
 <div id="full"></div>
 
 <script>
-const W = 412, H = 883, TOP = 28;
+const TOP = 28;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const out = (x) => 1 - Math.pow(1 - x, 3);
 const k = (t, t0, t1) => ease(clamp((t - t0) / (t1 - t0)));
-const ko = (t, t0, t1) => out(clamp((t - t0) / (t1 - t0)));
 const mix = (a, b, x) => a + (b - a) * x;
 const tapAt = (t, t0) => ({ o: k(t, t0 - 0.35, t0 - 0.15) * (1 - k(t, t0 + 0.25, t0 + 0.45)), press: k(t, t0 - 0.05, t0) * (1 - k(t, t0 + 0.12, t0 + 0.2)) });
 const finger = (x, y, o, press = 0) => (o > 0 ? `<div class="finger" style="left:${x}px;top:${y}px;opacity:${o};transform:scale(${1 - press * 0.15})"></div>` : "");
@@ -97,7 +95,6 @@ const G = {
   mic: "M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z",
 };
 const glyph = (g, c) => `<div class="ic" style="background:${c}"><svg viewBox="0 0 24 24"><path d="${G[g]}"/></svg></div>`;
-// The home screen; `chronotif` puts Chronotif's icon in the first row.
 function home(wallFilter = "none") {
   const apps = [["Chronotif", ICON], ["Murmur", glyph("chat", "#2EAD6B")], ["Daybook", glyph("calendar", "#4C6FE0")], ["Glimmer", glyph("photo", "#C2477A")],
     ["Hum Music", glyph("music", "#7E57C2")], ["Fernbank", glyph("bank", "#14806F")], ["Parcelly", glyph("parcel", "#E8813A")], ["Camera", glyph("camera", "#3C4043")]];
@@ -117,8 +114,7 @@ const SCENES = [
         <div style="position:absolute;left:0;top:0;bottom:0;width:254px;overflow:hidden;transform:translateX(${(open - 1) * 260}px);box-shadow:4px 0 16px rgba(0,0,0,.4)">
         <div class="fill" style="background:${DRAWER}"></div><img class="shot" src="shots/s-drawer.jpg" style="top:${TOP}px">
         <div style="position:absolute;left:0;right:0;top:${TOP}px;height:80px;background:${DRAWER};padding:18px 0 0 16px">
-          <div style="font:400 22px var(--sans);color:#e4e2e9">Chronotif</div><div style="font:400 12px var(--sans);color:#c6c5d0;margin-top:1px">Version 0.2.7</div></div>
-        ${picked ? "" : ""}</div>`;
+          <div style="font:400 22px var(--sans);color:#e4e2e9">Chronotif</div><div style="font:400 12px var(--sans);color:#c6c5d0;margin-top:1px">Version 0.2.7</div></div></div>`;
     }
     return h + tap(t, 3.2, 41, Y(30)) + tap(t, 5.1, 120, Y(358));
   }],
@@ -128,7 +124,7 @@ const SCENES = [
     let h = home();
     const sc = (x) => `transform:scale(${mix(0.2, 1, x)});transform-origin:42px 588px;opacity:${x};border-radius:${mix(40, 0, x)}px;overflow:hidden`;
     if (away < 1) h += `<div class="fill" style="${sc(1 - away)}">${screen("s-handle")}</div>`;
-    if (back > 0) h += `<div class="fill" style="${sc(back)}">${screen("s-reopened")}</div>`;
+    if (back > 0) h += `<div class="fill" style="${sc(back)}">${screen("s-handle")}</div>`;
     return h + tap(t, 10.9, 48, 588);
   }],
   [13.0, 18.8, "General, first", "Chronotif’s <b>on switch</b> at the top, then a checklist with a button for each step left.", (t) => {

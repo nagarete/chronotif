@@ -42,7 +42,8 @@
 <script>
 // A scene: [kicker, caption, segments]. A segment is [take, from, to, speed = 1]: seconds of the take,
 // played at speed. Speed 0 is a still: the moment `from`, held for `to` seconds (a -end take is
-// a screenshot of where a take ended). Optional masks: [take, [x, y, w, h, colour]...] in take pixels.
+// a screenshot of where a take ended). Optional masks: a list of [x, y, w, h, colour], in full-screen
+// pixels from before release-frames.sh crops the status bar.
 const PARTS = {
   1: { title: "the <b>panel</b> and <b>App levels</b>", scenes: [
     ["App levels", "Hold a card, then <b>App level</b>. A <b>Priority</b> app's cards stay on top, through every check.",
@@ -178,7 +179,6 @@ const maskHTML = (sc) => sc.masks.map(([x, y, w, h, c]) =>
   `<div class="mask" style="left:${x * SX}px;top:${(y - 120) * SX}px;width:${w * SX}px;height:${h * SX}px;background:${c};border-radius:${12}px"></div>`).join("");
 
 function setImg(img, src) {
-  if (!src) { img.removeAttribute("src"); return null; }
   if (img.getAttribute("src") === src) return null;
   img.src = src;
   return img.decode().catch(() => {});

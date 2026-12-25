@@ -184,10 +184,10 @@ const N = {
 };
 
 // Stock shade cards.
-const stockCard = (id, n, extra = "") => `<div class="abs sc" id="s_${id}">
+const stockCard = (id, n) => `<div class="abs sc" id="s_${id}">
   <div class="sic" style="background:${n.person ? n.person[1] : COLOR[n.app]}">${n.person ? `<span style="font:600 30px var(--sans)">${n.person[0]}</span>` : svg(n.app)}</div>
   <div style="min-width:0"><div class="sapp">${NAME[n.app]} · <span class="st" id="st_${id}">${n.time}</span></div>
-  <div class="stitle" id="stt_${id}">${n.title}</div><div class="sbody" id="sb_${id}">${n.stockBody ?? n.body}</div>${extra}</div>
+  <div class="stitle" id="stt_${id}">${n.title}</div><div class="sbody" id="sb_${id}">${n.stockBody ?? n.body}</div></div>
   <span class="scount" id="sn_${id}" style="${id === "parcel" ? "" : "display:none"}">3</span>
   <div class="q" id="q_${id}">?</div></div>`;
 $("sCards").innerHTML =
@@ -247,20 +247,6 @@ const set = (node, { x = 0, y = 0, s = 1, o = 1 }) => {
 };
 const pulse = (t, t0, t1) => k(t, t0, t0 + 0.3) * (1 - k(t, t1 - 0.3, t1));
 
-// Keyframed layouts: each state takes over from the one before over 0.8 s.
-function track(t, keys) {
-  let i = 0;
-  while (i + 1 < keys.length && t >= keys[i + 1][0]) i++;
-  const [t0, cur] = keys[i];
-  if (i === 0) return { ...cur };
-  const prev = keys[i - 1][1], p = k(t, t0, t0 + 0.8), r = {};
-  for (const key of new Set([...Object.keys(prev), ...Object.keys(cur)])) {
-    const a = prev[key] ?? cur[key], b = cur[key] ?? prev[key];
-    r[key] = typeof a === "number" ? mix(a, b, p) : p < 0.5 ? a : b;
-  }
-  return r;
-}
-
 // Stock shade: where Android puts things. Ongoing on top, Conversations, ranked alerts, Silent.
 const STOCK_BASE = { run: 330, hConv: 540, maya: 590, hike: 800, glim: 1010, day: 1190, parcel: 1370, hSilent: 1580, fern: 1630 };
 const STOCK = [[0, STOCK_BASE], [26.8, { ...STOCK_BASE, hike: 590, maya: 780 }]];
@@ -269,7 +255,7 @@ const STOCK = [[0, STOCK_BASE], [26.8, { ...STOCK_BASE, hike: 590, maya: 780 }]]
 const E = (y) => ({ y, s: 0.9, dim: 1 });
 const F = (y) => ({ y, s: 1, dim: 0 });
 const CHRONO = [
-  [0, { hNew: 200, line: 860, hEarlier: 910, newO: 1, lineO: 1, pNew: { ...F(200), o: 0 },
+  [0, { hNew: 200, line: 860, hEarlier: 910, newO: 1, lineO: 1, pNew: F(200),
         maya: F(250), day: F(470), fern: F(650), parcel: E(970), hike: E(1170), glim: E(1330) }],
   [19.6, { hNew: 200, line: 1040, hEarlier: 1090, newO: 1, lineO: 1, pNew: F(250),
            maya: F(430), day: F(650), fern: F(830), parcel: E(1150), hike: E(1350), glim: E(1510) }],
@@ -278,12 +264,14 @@ const CHRONO = [
   [26.8, { hNew: 200, line: 470, hEarlier: 520, newO: 1, lineO: 1, pNew: E(580),
            maya: E(740), day: E(940), fern: E(1100), parcel: E(1260), hike: F(250), glim: E(1460) }],
 ];
-function chronoAt(t) {
+
+// Keyframed layouts: each state takes over from the one before over 0.8 s.
+function track(t, keys) {
   let i = 0;
-  while (i + 1 < CHRONO.length && t >= CHRONO[i + 1][0]) i++;
-  const [t0, cur] = CHRONO[i], prev = (CHRONO[i - 1] ?? CHRONO[0])[1], p = i ? k(t, t0, t0 + 0.8) : 1;
+  while (i + 1 < keys.length && t >= keys[i + 1][0]) i++;
+  const [t0, cur] = keys[i], prev = (keys[i - 1] ?? keys[0])[1], p = i ? k(t, t0, t0 + 0.8) : 1;
   const m = (a, b) => typeof a === "number" ? mix(a, b, p)
-    : Object.fromEntries(Object.keys(b).map((key) => [key, mix(a[key] ?? 1, b[key], p)]));
+    : Object.fromEntries(Object.keys(b).map((key) => [key, mix(a[key], b[key], p)]));
   return Object.fromEntries(Object.keys(cur).map((key) => [key, m(prev[key], cur[key])]));
 }
 
@@ -316,7 +304,6 @@ function render(t) {
   const ring = (id, a, color) => ($("s_" + id).style.boxShadow = a > 0 ? `0 0 0 ${a * 8}px ${color}` : "none");
   ring("glim", pulse(t, 3.7, 7.0), "var(--warn)");
   ring("day", pulse(t, 4.4, 7.0), "var(--accent-soft)");
-  ring("fern", 0, "");
   ring("parcel", pulse(t, 20.2, 23.0), "var(--warn)");
   ring("hike", pulse(t, 27.1, 29.8), "rgba(235,235,245,.4)");
   const timesHot = (t > 5.4 && t < 7.1) || (t > 16.4 && t < 18.8);
@@ -334,7 +321,7 @@ function render(t) {
   $("sb_hike").textContent = hikeNew ? "Emma Wilson: Leaving at 7, bring snacks" : N.hike.body;
 
   // --- Chronotif panel ---
-  const C = chronoAt(t);
+  const C = track(t, CHRONO);
   set($("cHNew"), { y: C.hNew - 60, o: C.newO });
   $("cNewCount").textContent = t >= 26.8 ? 1 : t >= 19.6 ? 4 : 3;
   set($("cLine"), { y: C.line - 70, o: C.lineO });
@@ -342,7 +329,7 @@ function render(t) {
   set($("cHEarlier"), { y: C.hEarlier - 60 });
   for (const id of ["pNew", "maya", "day", "fern", "parcel", "hike", "glim"]) {
     const c = C[id];
-    set($("c_" + id), { y: c.y, s: c.s, o: c.o ?? 1 });
+    set($("c_" + id), { y: c.y, s: c.s });
     $("c_" + id).style.setProperty("--dim", c.dim * 1.25);
   }
   $("c_pNew").style.opacity = k(t, 19.6, 20.0);

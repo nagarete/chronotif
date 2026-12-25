@@ -90,7 +90,6 @@
 
   .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; z-index: 20;
             background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.8); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
-  .ripple { position: absolute; inset: 0; background: rgba(255,255,255,.18); border-radius: inherit; }
 </style>
 <body>
 <div id="bg"></div>
@@ -100,7 +99,7 @@
 <div id="full"></div>
 
 <script>
-const W = 412, H = 883;
+const H = 883;
 // --- glyphs (24x24) and the made-up apps ---
 const P = {
   chat: "M4,3h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2H9l-5,4v-4a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z",
@@ -108,7 +107,6 @@ const P = {
   calendar: "M7,2h2v2h6V2h2v2h2a2,2 0,0 1,2 2v14a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2h2V2zM5,9v11h14V9H5zM7,11h4v4H7v-4z",
   bank: "M12,2L21,7v2H3V7l9,-5zM5,10h2v7H5v-7zM9,10h2v7H9v-7zM13,10h2v7h-2v-7zM17,10h2v7h-2v-7zM3,18h18v3H3v-3z",
   music: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
-  send: "M2.01 21 23 12 2.01 3 2 10l15 2-15 2z",
   prev: "M6 6h2v12H6zm3.5 6 8.5 6V6z",
   next: "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z",
   pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
@@ -126,14 +124,11 @@ const icon = (a) => `<div class="ic" style="background:${a.c}">${svg(a.g)}</div>
 // --- timing helpers ---
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const out = (x) => 1 - Math.pow(1 - x, 3);
 const k = (t, t0, t1) => ease(clamp((t - t0) / (t1 - t0)));
-const ko = (t, t0, t1) => out(clamp((t - t0) / (t1 - t0)));
 const mix = (a, b, x) => a + (b - a) * x;
 // A tap: finger shows 0.35 s before, presses at t0, lifts 0.25 s after.
 const tapAt = (t, t0) => ({ o: k(t, t0 - 0.35, t0 - 0.15) * (1 - k(t, t0 + 0.25, t0 + 0.45)), press: k(t, t0 - 0.05, t0) * (1 - k(t, t0 + 0.12, t0 + 0.2)), rip: clamp(1 - Math.abs(t - t0 - 0.08) / 0.2) });
 const finger = (x, y, o, press = 0) => (o > 0 ? `<div class="finger" style="left:${x}px;top:${y}px;opacity:${o};transform:scale(${1 - press * 0.15})"></div>` : "");
-const ripple = (on) => (on > 0 ? `<div class="ripple" style="opacity:${on}"></div>` : "");
 const status = (o = 1) => `<div class="status" style="opacity:${o}"><span></span><span style="display:flex;gap:6px">▂▄▆ <span class="batt"></span></span></div>`;
 
 // --- the lock-screen view ---
@@ -171,25 +166,23 @@ const OPEN = (() => {
   return ys;
 })();
 const CLOCK_BOTTOM = 170;
-// p: how far the Pile has unfolded (0 resting, 1 open). opts.top: the Pile's top card (for a
-// different resting place, as with the player); opts.press: the top card held.
+// p: how far the Pile has unfolded (0 resting, 1 open). opts: glow (the fingerprint lit),
+// clockPress, datePress.
 function lockView(p, opts = {}) {
-  const n = opts.cards ?? NEW.length;
-  const all = [...NEW.slice(0, n), ...(opts.earlier === false ? [] : EARLIER)];
-  const pileY = opts.pileY ?? (n > 1 ? 679 : 735);
-  const ys = all.map((c, i) => mix(pileY, OPEN[i < n ? i : NEW.length + (i - n)] - (i < n ? 0 : (NEW.length - n) * 74), p));
+  const n = NEW.length, all = [...NEW, ...EARLIER];
+  const ys = all.map((c, i) => mix(679, OPEN[i], p));
   let h = "";
   // Slivers and the count, fading as it unfolds, under the cards that slide out over them.
-  if (n > 1 && p < 0.34) {
+  if (p < 0.34) {
     const base = ys[0] + 64, fadeP = p * 3;
     h += `<div class="sliver" style="left:${12 + 14}px;right:${12 + 14}px;top:${base}px;background:#3a3a3e;opacity:${1 - fadeP}"></div>`;
-    if (n > 2) h += `<div class="sliver" style="left:${12 + 30}px;right:${12 + 30}px;top:${base + 7}px;background:#323236;opacity:${1 - fadeP}"></div>`;
-    h += `<div class="count" style="top:${base + (n > 2 ? 14 : 7) + 10}px;opacity:${1 - fadeP}"><span>${n - 1} more</span></div>`;
+    h += `<div class="sliver" style="left:${12 + 30}px;right:${12 + 30}px;top:${base + 7}px;background:#323236;opacity:${1 - fadeP}"></div>`;
+    h += `<div class="count" style="top:${base + 24}px;opacity:${1 - fadeP}"><span>${n - 1} more</span></div>`;
   }
   // Folded cards first, so the top card covers them while they're still behind it.
   // Each comes into view as it slides clear of the card above it.
   for (let i = all.length - 1; i >= 1; i--) h += ncard(all[i], ys[i], p > 0 ? 1 : 0, "", clamp((ys[i] - ys[i - 1] - 30) / 34));
-  h += ncard(all[0], ys[0], opts.hideTop ? 0 : 1, opts.press ? `transform:scale(${1 - 0.03 * opts.press})` : "");
+  h += ncard(all[0], ys[0]);
   // Section labels come in with the list.
   if (p > 0) {
     h += `<div class="sec" style="top:${ys[0] - 22}px;opacity:${p}">New</div>`;
@@ -197,7 +190,7 @@ function lockView(p, opts = {}) {
   }
   // The clock stays until the list reaches it, then is pushed up and fades.
   const edge = p > 0 ? ys[0] - 24 : H;
-  return wall(opts.blurArt ?? 0) + (opts.extra ?? "") + h + clockLayer(edge, opts) + hint(opts.glow ?? 0) + status();
+  return wall() + h + clockLayer(edge, opts) + hint(opts.glow ?? 0) + status();
 }
 // The date and clock; edge: where the list's top is, which pushes them up once it reaches them.
 function clockLayer(edge, opts = {}) {
@@ -263,7 +256,7 @@ const calendarApp = (up) => {
 // Double-tap to sleep switch drawn over it so it can be flipped.
 function m3Switch(on) {
   const track = on ? "#b0c6ff" : "#2f3036", edge = on ? "#b0c6ff" : "#8f9099";
-  const d = mix(16, 24, on), x = mix(7, 50 - 3 - 24, on) + (on ? 0 : 0);
+  const d = mix(16, 24, on), x = mix(7, 50 - 3 - 24, on);
   return `<div style="position:absolute;left:324px;top:537px;width:56px;height:36px;background:#1f2025">
     <div id="dtsw" style="position:absolute;left:3px;top:3px;width:50px;height:30px;border-radius:15px;background:${track};box-shadow:inset 0 0 0 2px ${edge}">
       <div style="position:absolute;left:${x + (24 - d) / 2 * (1 - on)}px;top:${(30 - d) / 2}px;width:${d}px;height:${d}px;border-radius:50%;background:${on ? "#0f2c66" : "#8f9099"};display:grid;place-items:center">

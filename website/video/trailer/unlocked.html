@@ -63,18 +63,6 @@
   .hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font: 400 13px var(--sans); color: rgba(255,255,255,.7); }
   .hint svg { display: block; width: 26px; height: 26px; margin: 0 auto 4px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
-  /* media player (MediaPlayerView) */
-  .player { position: absolute; left: 12px; width: 388px; padding: 16px 16px 12px; border-radius: 22px; background: var(--card); }
-  .player .pt { font: 600 16px/1.3 var(--sans); color: #fff; }
-  .player .pa { margin-top: 4px; font: 400 14px/1.3 var(--sans); color: var(--text-2); }
-  .ctl { margin-top: 10px; display: flex; justify-content: center; align-items: center; }
-  .ctl div { display: grid; place-items: center; border-radius: 50%; }
-  .ctl svg { fill: #fff; }
-  .seek { margin-top: 4px; display: flex; align-items: center; font: 400 12px var(--sans); color: var(--text-2); }
-  .seek .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); position: relative; }
-  .seek .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #fff; }
-  .seek .bar b { position: absolute; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; }
-
   /* Preview (CardPreview) */
   .pcard { border-radius: 22px; background: #2c2c2e; overflow: hidden; }
   .phead { display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; padding: 12px 14px; align-items: center; }
@@ -94,17 +82,6 @@
   .kr div { width: 35px; height: 46px; border-radius: 7px; background: #3a3b40; display: grid; place-items: center; font: 400 20px var(--sans); color: #fff; }
   .kr div.w { width: 54px; background: #2b2c31; font-size: 14px; }
   .kr div.sp { width: 190px; }
-
-  /* Clock app */
-  .app { position: absolute; inset: 0; background: #111214; padding: 52px 20px 0; }
-  .app h1 { margin: 0 0 14px; font: 400 30px var(--sans); color: #fff; }
-  .alarm { margin-top: 10px; padding: 16px 18px; border-radius: 22px; background: #23252b; display: flex; align-items: center; justify-content: space-between; }
-  .alarm b { display: block; font: 400 40px/1 var(--sans); color: #fff; }
-  .alarm span { display: block; margin-top: 6px; font: 400 13px var(--sans); color: var(--text-2); }
-  .sw { width: 52px; height: 32px; border-radius: 16px; position: relative; flex: none; background: var(--accent); }
-  .sw::after { content: ""; position: absolute; left: 22px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: #0b305f; }
-  .sw.off { background: #44464f; }
-  .sw.off::after { left: 6px; background: #8e9099; }
 
   .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; z-index: 20;
             background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.8); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
@@ -163,25 +140,20 @@
 <div id="full"></div>
 
 <script>
-const W = 412, H = 883;
+const H = 883;
 // --- glyphs (24x24) and the made-up apps ---
 const P = {
   chat: "M4,3h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2H9l-5,4v-4a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z",
   parcel: "M12,2l9,4.5v11L12,22l-9,-4.5v-11L12,2zM12,4.2L6.2,7.1 12,10l5.8,-2.9L12,4.2zM5,8.7v7.6l6,3v-7.6l-6,-3zM19,8.7l-6,3v7.6l6,-3V8.7z",
   calendar: "M7,2h2v2h6V2h2v2h2a2,2 0,0 1,2 2v14a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2h2V2zM5,9v11h14V9H5zM7,11h4v4H7v-4z",
   bank: "M12,2L21,7v2H3V7l9,-5zM5,10h2v7H5v-7zM9,10h2v7H9v-7zM13,10h2v7h-2v-7zM17,10h2v7h-2v-7zM3,18h18v3H3v-3z",
-  music: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
   send: "M2.01 21 23 12 2.01 3 2 10l15 2-15 2z",
-  prev: "M6 6h2v12H6zm3.5 6 8.5 6V6z",
-  next: "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z",
-  pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
   back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
 };
 const svg = (g, s = "") => `<svg viewBox="0 0 24 24" ${s}><path d="${P[g]}"/></svg>`;
 const FINGERPRINT = `<svg viewBox="0 0 24 24"><path d="M6.5 6.2A7.5 7.5 0 0 1 19.5 11"/><path d="M4.6 9.2A7.6 7.6 0 0 0 4.5 13"/><path d="M8 18.6c-.9-1.6-1.4-3.3-1.4-5.1a5.4 5.4 0 0 1 10.8 0v.6"/><path d="M11 21c-1.2-2.2-1.9-4.6-1.9-7a2.9 2.9 0 0 1 5.8 0c0 1.8 1.2 2.8 2.6 2.8"/><path d="M12 13.6c0 3 1.3 5.4 3.4 7"/></svg>`;
 const APPS = [
   ["Murmur", "chat", "#2EAD6B"], ["Daybook", "calendar", "#4C6FE0"], ["Fernbank", "bank", "#14806F"], ["Parcelly", "parcel", "#E8813A"],
-  ["Hum Music", "music", "#7E57C2"],
 ].map(([name, g, c]) => ({ name, g, c }));
 const app = (n) => APPS.find((a) => a.name === n);
 const icon = (a) => `<div class="ic" style="background:${a.c}">${svg(a.g)}</div>`;
@@ -189,9 +161,7 @@ const icon = (a) => `<div class="ic" style="background:${a.c}">${svg(a.g)}</div>
 // --- timing helpers ---
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const out = (x) => 1 - Math.pow(1 - x, 3);
 const k = (t, t0, t1) => ease(clamp((t - t0) / (t1 - t0)));
-const ko = (t, t0, t1) => out(clamp((t - t0) / (t1 - t0)));
 const mix = (a, b, x) => a + (b - a) * x;
 // A tap: finger shows 0.35 s before, presses at t0, lifts 0.25 s after.
 const tapAt = (t, t0) => ({ o: k(t, t0 - 0.35, t0 - 0.15) * (1 - k(t, t0 + 0.25, t0 + 0.45)), press: k(t, t0 - 0.05, t0) * (1 - k(t, t0 + 0.12, t0 + 0.2)), rip: clamp(1 - Math.abs(t - t0 - 0.08) / 0.2) });
@@ -218,9 +188,7 @@ function ncard(c, y, o = 1, extra = "", inner = 1) {
     : icon(a);
   return `<div class="ncard ${c.dim ? "dim" : ""}" style="top:${y}px;opacity:${o};${extra}"><div style="opacity:${inner}">${ic}</div><div style="min-width:0;opacity:${inner}"><div class="t"><span>${c.title}</span><span>${c.time}</span></div><div class="b">${c.body}</div></div></div>`;
 }
-const wall = (blurArt = 0) => `<div class="wall"></div>` + (blurArt > 0
-  ? `<div class="fill" style="opacity:${blurArt};filter:blur(34px) saturate(1.3);transform:scale(1.35)">${ALBUM}</div>`
-  : "") + `<div class="fill" style="background:rgba(0,0,0,${0.3 + 0.12 * blurArt})"></div>`;
+const wall = () => `<div class="wall"></div><div class="fill" style="background:rgba(0,0,0,0.3)"></div>`;
 const hint = (glow = 0) => `<div class="hint" style="${glow ? `color:${glow > 0.5 ? "#fff" : ""}` : ""}">
   <div style="transform:scale(${1 + 0.25 * glow});${glow ? `filter:drop-shadow(0 0 ${10 * glow}px ${"#a8c7fa"})` : ""}">${FINGERPRINT}</div>Tap to unlock</div>`;
 
@@ -240,12 +208,13 @@ const EMEKA = { a: "Murmur", person: ["EO", "#E07A5F"], title: "Emeka Obi", body
 // --- the lock-screen view ---
 const CLOCK_BOTTOM = 170;
 // p: how far the list is open (0 resting as the Pile, 1 open). opts: newList, earlierList, press (the
-// top card held), running (show "1 running" below Earlier), runOpen (0..1, its card shown), extra.
+// top card held), running (show "1 running" below Earlier), runTap, runOpen (0..1, its card
+// shown), lineTap, glow.
 // With nothing New it rests as the clock and an "N earlier" line; p then opens Earlier.
 function lockView(p, opts = {}) {
   const nl = opts.newList ?? NEW, el = opts.earlierList ?? EARLIER, n = nl.length, all = [...nl, ...el];
   const open = [];
-  let y = n ? 68 : 44 + 24;
+  let y = 68;
   nl.forEach(() => { open.push(y); y += 74; });
   if (n && el.length) y += 38;
   el.forEach(() => { open.push(y); y += 74; });
@@ -278,7 +247,7 @@ function lockView(p, opts = {}) {
     if (ro > 0) h += `<div class="sec" style="top:${ry + 42}px;opacity:${ro}">Running</div>` +
       ncard({ a: "Stride", title: "Morning walk", body: "4,218 steps · 3.1 km · 38 min", time: "38m" }, ry + 64 + (1 - ro) * 16, ro);
   }
-  const edge = n ? (p > 0 ? ys[0] - 24 : H) : (p > 0 ? ys[0] - 24 : H);
+  const edge = p > 0 ? ys[0] - 24 : H;
   const push = Math.min(0, edge - CLOCK_BOTTOM);
   const clock = `<div class="fill" style="transform:translateY(${push}px);opacity:${clamp(1 + push / 90)}">
     <div class="ldate">Friday, 20 November</div><div class="lclock">9:41</div></div>`;
@@ -381,7 +350,7 @@ function lockSettings(st) {
       <div class="segs">${seg("off", "Off")}${seg("new", "When something is new")}${seg("any", "Whenever there are notifications")}</div></div>
     <div class="grp" style="top:256px;height:194px;border-radius:6px"><div style="margin-right:70px"><b>Hide sensitive content</b>
       <p>Always hide content on the lock screen. When off, Chronotif follows the system setting and each app’s privacy choice. Replies and buttons that don’t open an app work without unlocking, unless the app asks for it. Opening an app always requires unlocking. Hiding content also hides contacts and events in Search while locked.</p></div>
-      <div class="msw ${st.hide ? "on" : ""}" id="hide-sw" style="top:81px">${st.hide ? "<i></i>" : "<i></i>"}</div></div>
+      <div class="msw ${st.hide ? "on" : ""}" id="hide-sw" style="top:81px"><i></i></div></div>
     <div class="grp" style="top:452px;height:158px;border-radius:6px 6px 24px 24px"><div style="margin-right:70px"><b>Double-tap to sleep</b>
       <p>Double-tap empty space to turn the screen off, as on your phone’s own lock screen. It goes black at once, and the phone sleeps a few seconds later.</p></div>
       <div class="msw on" style="top:62px"><i></i></div></div></div>`;
