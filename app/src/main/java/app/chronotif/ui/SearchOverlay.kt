@@ -586,18 +586,18 @@ class SearchOverlay private constructor(
         }
     }
 
-    private fun showActionAnswer(title: String, text: String, ok: Boolean) {
-        actionAnswerTitle.text = title
-        actionAnswerText.text = text
-        actionAnswerText.setTextColor(if (ok) pal.text else 0xFFE5534B.toInt())
-        actionAnswer.visibility = VISIBLE
-    }
-
     /** Puts [text] in the field, ready for more to be typed after it. */
     fun type(text: String) {
         field.setText(text)
         field.setSelection(text.length)
         focusField()
+    }
+
+    private fun showActionAnswer(title: String, text: String, ok: Boolean) {
+        actionAnswerTitle.text = title
+        actionAnswerText.text = text
+        actionAnswerText.setTextColor(if (ok) pal.text else 0xFFE5534B.toInt())
+        actionAnswer.visibility = VISIBLE
     }
 
     /** A rounded card with an optional section title over its rows. */
@@ -1006,7 +1006,7 @@ class SearchOverlay private constructor(
                 PersonalData.call(host.context, c)
             })
         }
-        setOnClickListener { launch(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) } }
+        setOnClickListener { launchOrSay(Usage.Count.SEARCH_CONTACT, contactApp) { PersonalData.openContact(host.context, c) } }
     }
 
     private fun actionButton(icon: Int, label: String, action: () -> Unit): View = ImageView(context).apply {
@@ -1196,7 +1196,7 @@ class SearchOverlay private constructor(
             if (e.allDay) "UTC" else null,
         ).toString()
         return iconRow(R.drawable.ic_event, e.title, time) {
-            launch(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
+            launchOrSay(Usage.Count.SEARCH_CALENDAR, context.getString(R.string.tutorial_calendar)) { PersonalData.openEvent(host.context, e) }
         }
     }
 
@@ -1230,6 +1230,13 @@ class SearchOverlay private constructor(
      * result was opened, never which one.
      */
     private fun launch(kind: Usage.Count, what: CharSequence, action: () -> Unit) = launchIf(kind, what) { action(); true }
+
+    /** As [launchIf], saying so when the phone has no app for it. */
+    private fun launchOrSay(kind: Usage.Count, what: CharSequence, action: () -> Boolean) = launchIf(kind, what) {
+        action().also { opened ->
+            if (!opened) android.widget.Toast.makeText(context, R.string.search_no_app, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** As [launch], for an [action] that may find nothing to open; then nothing is counted and Search doesn't close for it. */
     private fun launchIf(kind: Usage.Count, what: CharSequence, action: () -> Boolean) {
@@ -1267,14 +1274,14 @@ class SearchOverlay private constructor(
 
     private fun openWeb(query: String) {
         val url = webUrl(query)
-        launch(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
+        launchOrSay(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
             runCatching {
                 host.context.startActivity(
                     android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                         .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-            }
+            }.isSuccess
         }
     }
 
