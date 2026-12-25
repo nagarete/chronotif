@@ -518,36 +518,23 @@ it on Wi-Fi after the update, and keep the old one until then.
 
 ```
 app/src/main/java/app/chronotif/
-  core/Attention.kt     pure attention model: NEW/EARLIER split, stacks, arrival tracking (unit-tested)
+  core/                 logic that needs no Android, unit-tested; core/Attention.kt is the
+                        attention model: Priority, New and Earlier, and stacks
+  ListenerService.kt    the notification listener; screen on, off and unlock events
   NotifStore.kt         in-memory mirror of active notifications
-  CardSource.kt         where the panel and lock-screen list get notifications, their last check,
-                        and send what the user does: the real ones, or made-up samples that never reach Android
-  ListenerService.kt    the notification listener; screen on/off/unlock events
-  EdgeHandle.kt         edge overlay
-  PanelTile.kt          Quick Settings tile
+  CardSource.kt         where the panel and lock-screen list get notifications and send what the
+                        user does: the real ones, or made-up samples that never reach Android
+  EdgeHandle.kt, StatusBarSwipe.kt, PanelTile.kt   the ways into the panel
   LockPolicy.kt         when the lock view appears and what it may reveal
-  FingerprintSensor.kt  where an under-display fingerprint sensor is, so the lock view keeps clear of it
-                        (core/FingerprintSpot.kt does the sums)
-  Content.kt            extracting text/messages/pictures from notifications; app labels & icons
-  Act.kt                open / dismiss / action / inline reply
-  Updater.kt            Updates from GitHub Releases: daily check, download, install (network code)
-  ExchangeRates.kt      ECB daily rates for Search's currency, and Wider rates from currency-api
-                        for what the ECB doesn't publish, Binance's live coin prices (ADR 0052),
-                        on by default (network code); core/RateFeed.kt decides when each downloads;
-                        res/xml/network_security_config.xml trusts the ECB's root on older Androids
-  Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
-                        core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
-  UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
-                        docs/usage-data.md lists every field, core/Usage.kt the counts)
-  core/Version.kt       version comparison and checksum parsing (unit-tested)
-  ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)
-  ui/CardView.kt        notification card and collapsed stack
-  ui/PanelView.kt       the panel's content and gestures
-  ui/Panel.kt           opens the panel as an overlay window, or falls back to PanelActivity
-  ui/PanelActivity.kt   the panel as an activity (fallback)
+  Prefs.kt              saved settings and the last check
+  ui/Panel.kt           opens the panel; ui/PanelView.kt is its content and gestures
   ui/LockActivity.kt    the lock-screen view
-  ui/SetupActivity.kt   one-time setup & settings
+  ui/NotifList.kt       draws the sections for both; ui/CardView.kt is one card or stack
+  ui/SearchOverlay.kt   Search
+  ui/FirstRunActivity.kt, ui/SetupActivity.kt   the first setup pages, and Settings
 ```
+
+The files that use the network are listed in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Contributing
 

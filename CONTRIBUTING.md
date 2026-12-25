@@ -16,7 +16,7 @@ translations and accessibility improvements are always welcome.
   best later is welcome. If you touch older code that falls short, fix it or point it out;
   don't copy it.
 - **Local-first and private.** No accounts, and nothing from the user's notifications,
-  contacts, calendar or Search ever leaves the device. There are five pieces of network code.
+  contacts, calendar or Search ever leaves the device. There are six pieces of network code.
   Three are download-only: the updater (`Updater.kt`), which reads public GitHub Releases once a day;
   Search's currency rates (`ExchangeRates.kt`), on by default for new installs, which download the
   European Central Bank's public daily rates when a currency is typed (ADR 0008, ADR 0015), and
@@ -30,10 +30,12 @@ translations and accessibility improvements are always welcome.
   `docs/usage-data.md` in the same commit, and must not reveal a notification's content or which
   app sent it. The fifth is Feedback (`Feedback.kt`): a message the user writes under
   *Settings → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately
-  to the maintainer. A PR that adds other network use won't be merged.
+  to the maintainer. The sixth is Custom actions (`CustomActions.kt`, ADR 0060): a Web request, or a
+  check of the public IP or the connection, sent only when the user runs an action they set up. A PR that
+  adds other network use won't be merged.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
-  response to system events. The one exception is the daily update job. Avoid
-  dependencies; the app currently has none.
+  response to system events. The only scheduled jobs are the daily update check, an update's
+  install and the dictionary's download. Avoid dependencies; the app currently has none.
 - **Keep explanations short.** Text in the app and in release notes is short and plain. It says
   what the thing does for the user in one sentence, or two if they need to act. How it works,
   edge cases and reasons go in the docs or an ADR.
