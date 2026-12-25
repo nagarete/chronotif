@@ -7,8 +7,6 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -38,7 +36,6 @@ object CustomActions {
     private val lane = Lane("chronotif-actions")
     /** Checks and requests, on a thread of their own so a slow server never holds up the library. */
     private val network = Lane("chronotif-action-requests")
-    private val main = Handler(Looper.getMainLooper())
     private const val FILE = "custom_actions"
     private const val KEY = "actions"
     private const val KEY_BACKUP = "actions_unreadable"
@@ -51,12 +48,10 @@ object CustomActions {
      * save made from the empty list it loaded as never writes over what's there (a backup is kept).
      */
     @Volatile private var unreadable = false
-    private val watchers = ArrayList<() -> Unit>()
 
     /** The library as last read, or empty before the first [load] finished. */
     val now: List<CustomAction> get() = cached.orEmpty()
 
-    /** Whether the library has been read this process. */
     val loaded: Boolean get() = cached != null
 
     /** The library, read from disk the first time, handed to [done] on the main thread. */
@@ -75,10 +70,6 @@ object CustomActions {
         JSONArray(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: "[]").length()
     }.getOrDefault(0)
 
-    /** Told on the main thread after each [save]. */
-    fun watch(w: () -> Unit) { watchers += w }
-    fun unwatch(w: () -> Unit) { watchers -= w }
-
     /**
      * Replaces the library, off the main thread; the Share targets follow it (ADR 0062). [done] hears
      * on the main thread whether it was written. It isn't when a header can't be sealed (the
@@ -95,10 +86,7 @@ object CustomActions {
                 ShareTargets.update(app, list)
             }
             ok
-        }) { ok ->
-            if (ok) watchers.toList().forEach { it() }
-            done(ok)
-        }
+        }, done)
     }
 
     /** Runs on [lane] before each read from disk; tests use it to hold the read back. */
@@ -355,8 +343,7 @@ object CustomActions {
     private fun place(context: Context, action: CustomAction): Ran {
         val q = Uri.encode(action.target.trim())
         val maps = "com.google.android.apps.maps"
-        val hasMaps = runCatching { context.packageManager.getPackageInfo(maps, 0) }.isSuccess
-        if (hasMaps && start(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q&mode=${action.travel.mode}")).setPackage(maps))) {
+        if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q&mode=${action.travel.mode}")).setPackage(maps))) {
             return Ran.Opened
         }
         return if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")))) Ran.Opened
@@ -501,16 +488,7 @@ object CustomActions {
             val stream = if (code >= 400) c.errorStream else c.inputStream
             // Read in pieces and stop at the deadline: disconnecting from another thread doesn't
             // end a blocked read on every HttpURLConnection, and a dripping server never blocks long.
-            val text = stream?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                while (out.size() < MAX_REPLY && !cut.get()) {
-                    val n = input.read(buf, 0, minOf(buf.size, MAX_REPLY - out.size()))
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                }
-                String(out.toByteArray(), Charsets.UTF_8)
-            }.orEmpty()
+            val text = stream?.use { input -> String(input.readNBytesCompat(MAX_REPLY) { cut.get() }, Charsets.UTF_8) }.orEmpty()
             if (cut.get()) Reply(0, "", "", timedOut = true) else Reply(code, c.responseMessage.orEmpty(), text)
         } catch (_: Exception) {
             if (cut.get()) Reply(0, "", "", timedOut = true) else null
@@ -525,10 +503,4 @@ object CustomActions {
     private const val MAX_REPLY = 64 * 1024
     /** A shared file larger than this isn't sent: it'd be read whole into memory first. */
     private const val MAX_UPLOAD = 25 * 1024 * 1024
-
-    /** An app's name for [pkg], for the editor's Broadcast row; null when it isn't installed. */
-    fun appName(context: Context, pkg: String): String? = runCatching {
-        val pm = context.packageManager
-        @Suppress("DEPRECATION") pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    }.getOrNull()
 }
