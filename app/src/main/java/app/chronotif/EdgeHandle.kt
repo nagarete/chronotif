@@ -32,6 +32,7 @@ import app.chronotif.core.Usage
 import app.chronotif.ui.Ui
 import app.chronotif.ui.dp
 import kotlin.math.abs
+import kotlin.properties.Delegates
 
 /**
  * An always-available handle on the screen edge, in the shape and style the user picks (a half
@@ -330,85 +331,30 @@ class EdgeHandle(service: Context) {
         /** Only drawn, for settings: no touches, no Back-gesture exclusion. */
         private val preview: Boolean = false,
     ) : View(context) {
-        var newCount = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var newCount by redrawing(0)
         /** How many notifications are Pending (ADR 0055); 0 unless [showsPending]. */
-        var pendingCount = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
-        var right = true
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var pendingCount by redrawing(0)
+        var right by redrawing(true)
         /** The usual colour, as RGB: see [Prefs.handleColour]. */
-        var idle = 0x9A9AA2
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var idle by redrawing(0x9A9AA2)
         /** The colour while anything is New, as RGB, or null to keep [idle]: see [Prefs.handleNewColour]. */
-        var lit: Int? = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var lit: Int? by redrawing(0)
         /** The colour while anything is Pending, as RGB, or null to keep [idle]: see [Prefs.handlePendingColour]. */
-        var pending: Int? = null
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
-        var shape = Prefs.SHAPE_HALF_SMALL
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
-        var look = Prefs.LOOK_FROSTED
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
+        var pending: Int? by redrawing(null)
+        var shape by redrawing(Prefs.SHAPE_HALF_SMALL, resize = true)
+        var look by redrawing(Prefs.LOOK_FROSTED, resize = true)
         /** How big the count is, in percent: see [Prefs.handleCountSize]. */
-        var countSize = HandleCount.DEFAULT_PERCENT
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
+        var countSize by redrawing(HandleCount.DEFAULT_PERCENT, resize = true)
         /** Which count shows, in either [look]: one of the COUNT_ constants, see [Prefs.handleCount]. */
-        var countMode = Prefs.COUNT_OFF
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
+        var countMode by redrawing(Prefs.COUNT_OFF)
+        /** A property that draws the handle again when it changes, with the count sized first for [resize]. */
+        private fun <T> redrawing(start: T, resize: Boolean = false) = Delegates.observable(start) { _, old, new ->
+            if (old != new) {
+                if (resize) sizeCount()
+                invalidate()
             }
+        }
+
         /** The opacity at rest, 0 to 1: see [Prefs.handleOpacity]. */
         var rest = 1f
             set(v) {
