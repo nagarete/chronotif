@@ -7,18 +7,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import app.chronotif.Act
 import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
@@ -68,9 +64,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val picture = ImageView(context)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
     private val actions = LinearLayout(context)
-    private val reply = LinearLayout(context)
-    private val replyInput = EditText(context)
-    private val replySend = ImageView(context)
+    private val reply = ReplyField(context, pal, pal.chip, heightDp = 36, textSp = 15f, padXDp = 14, padYDp = 8, iconPadDp = 7, lines = 4) { sendReply() }
 
     var entry: Entry? = null
         private set
@@ -156,34 +150,6 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         Ui.clipRounded(picture, dp(12).toFloat())
         actions.orientation = HORIZONTAL
 
-        replyInput.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(pal.text)
-            setHintTextColor(pal.textSecondary)
-            background = Ui.rounded(pal.chip, dp(18).toFloat())
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            maxLines = 4
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, id, _ ->
-                if (id == EditorInfo.IME_ACTION_SEND) sendReply()
-                id == EditorInfo.IME_ACTION_SEND
-            }
-        }
-        replySend.apply {
-            setImageResource(R.drawable.ic_send)
-            imageTintList = ColorStateList.valueOf(pal.onAccent)
-            background = Ui.rounded(pal.accent, dp(18).toFloat())
-            setPadding(dp(7), dp(7), dp(7), dp(7))
-            contentDescription = context.getString(R.string.send)
-            setOnClickListener { sendReply() }
-        }
-        reply.orientation = HORIZONTAL
-        reply.gravity = Gravity.BOTTOM
-        reply.addView(replyInput, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        reply.addView(replySend, Ui.lp(dp(36), dp(36)).apply { marginStart = dp(8) })
-
         more.orientation = VERTICAL
         more.addView(lines)
         more.addView(picture, Ui.lp().apply { topMargin = dp(8) })
@@ -210,7 +176,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         setOnTouchListener(swipe)
         // The chevron, chips and send button are drawn under 48 dp, more so at a small Card size.
         touchDelegate = MinTouch(this) {
-            listOf(chevron, copyCode, replySend) + (0 until actions.childCount).map { actions.getChildAt(it) }
+            listOf(chevron, copyCode, reply.send) + (0 until actions.childCount).map { actions.getChildAt(it) }
         }
     }
 
@@ -356,15 +322,8 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         val replying = this.replyIndex >= 0 && this.replyIndex < acts.size
         reply.visibility = if (replying) VISIBLE else GONE
         if (replying) {
-            replyInput.hint = Act.replyInput(acts[this.replyIndex])?.label ?: context.getString(R.string.reply_hint)
-            if (!wasReplying || keyChanged) {
-                replyInput.setText("")
-                replyInput.requestFocus()
-                replyInput.post {
-                    context.getSystemService(InputMethodManager::class.java)
-                        .showSoftInput(replyInput, InputMethodManager.SHOW_IMPLICIT)
-                }
-            }
+            reply.hint(acts[this.replyIndex])
+            if (!wasReplying || keyChanged) reply.start()
         }
         more.visibility =
             if (lines.visibility == VISIBLE || picture.visibility == VISIBLE || progress.visibility == VISIBLE ||
@@ -417,7 +376,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
 
     private fun sendReply() {
         val e = entry ?: return
-        val text = replyInput.text?.toString()?.trim().orEmpty()
+        val text = reply.text
         if (text.isEmpty() || replyIndex < 0) return
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
         cb.onSendReply(e, id, replyIndex, text)
@@ -438,7 +397,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     }
 }
 
-/** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
+/** A collapsed stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
 class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
     val card = CardView(context, cb)
