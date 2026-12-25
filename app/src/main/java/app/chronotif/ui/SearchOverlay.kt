@@ -551,10 +551,7 @@ class SearchOverlay private constructor(
     private fun runAction(hit: ActionMatch.Hit) {
         val a = hit.action
         if (a.takesText && hit.input.isBlank() && a.keyword.isNotBlank()) {
-            val typed = a.keyword + " "
-            field.setText(typed)
-            field.setSelection(typed.length)
-            focusField()
+            type(a.keyword + " ")
             return
         }
         // With no keyword there's no way to type its text here, and an empty {text} isn't sent.
@@ -587,6 +584,13 @@ class SearchOverlay private constructor(
         actionAnswerText.text = text
         actionAnswerText.setTextColor(if (ok) pal.text else 0xFFE5534B.toInt())
         actionAnswer.visibility = VISIBLE
+    }
+
+    /** Puts [text] in the field, ready for more to be typed after it. */
+    fun type(text: String) {
+        field.setText(text)
+        field.setSelection(text.length)
+        focusField()
     }
 
     /** A rounded card with an optional section title over its rows. */

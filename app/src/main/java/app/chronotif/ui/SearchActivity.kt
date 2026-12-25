@@ -38,6 +38,7 @@ class SearchActivity : Activity(), NotifList.Host {
     override val keepsSearchAfterUnlock get() = true
 
     private var unlocking = false
+    private var search: SearchOverlay? = null
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finish()
@@ -51,11 +52,19 @@ class SearchActivity : Activity(), NotifList.Host {
         app.chronotif.AppShortcuts.reportUsed(this, app.chronotif.AppShortcuts.SEARCH)
         val root = FrameLayout(this)
         setContentView(root)
-        val query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
-        root.post { SearchOverlay.show(root, this, query) { finishQuietly() } }
+        root.post { search = SearchOverlay.show(root, this, query()) { finishQuietly() } }
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0)
         app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.SEARCH_ELSEWHERE)
+    }
+
+    private fun query() = intent.getStringExtra(EXTRA_QUERY).orEmpty()
+
+    // Opened again while it's up, as by a Custom action's gesture: its keyword goes in the field.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (query().isNotEmpty()) search?.type(query())
     }
 
     // Opened over the tutorial screen (holding the edge handle), Search keeps a Tutorial run going.
