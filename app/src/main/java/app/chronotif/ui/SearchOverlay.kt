@@ -869,14 +869,6 @@ class SearchOverlay private constructor(
         if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.search_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun copyPrivately(text: String) {
-        val clip = android.content.ClipData.newPlainText(text, text)
-        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply {
-            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
-    }
-
     private fun settingsRow(p: SettingsPages.Page): View = iconRow(R.drawable.ic_settings, context.getString(p.label), lines = 1) {
         launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) }
     }
@@ -1074,7 +1066,7 @@ class SearchOverlay private constructor(
         return resultRow(appIcon(browser), label, lines = 2) {
             launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
                 // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
-                if (!tab.carriesQuery) copyPrivately(q)
+                if (!tab.carriesQuery) CopyCode.copySensitive(context, q, q)
                 tab.open(host.context, webUrl(query))
             }
         }
