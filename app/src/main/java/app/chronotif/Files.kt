@@ -14,14 +14,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.LruCache
 import android.util.Size
 import java.text.Normalizer
-import java.util.concurrent.Executors
 
 class FoundFile(
     val uri: Uri,
@@ -45,8 +42,7 @@ class FoundFile(
  * that; one that doesn't (the Play build) finds what Android's media permissions allow.
  */
 object Files {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-files")
     /** By file and when it changed, so an edited picture shows as it is now. */
     private val thumbnails = LruCache<Pair<Uri, Long>, Drawable>(32)
 
@@ -174,13 +170,11 @@ object Files {
         val k = f.uri to f.modified
         thumbnails.get(k)?.let { return done(it) }
         val app = context.applicationContext
-        io.execute {
-            val bitmap = runCatching { app.contentResolver.loadThumbnail(f.uri, Size(px, px), null) }.getOrNull() ?: return@execute
+        lane.run({ runCatching { app.contentResolver.loadThumbnail(f.uri, Size(px, px), null) }.getOrNull() }) { bitmap ->
+            if (bitmap == null) return@run
             val d = BitmapDrawable(app.resources, bitmap)
-            main.post {
-                thumbnails.put(k, d)
-                done(d)
-            }
+            thumbnails.put(k, d)
+            done(d)
         }
     }
 

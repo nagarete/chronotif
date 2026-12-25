@@ -8,8 +8,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
 import android.text.Editable
 import android.text.TextWatcher
@@ -29,12 +27,12 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.CardSource
+import app.chronotif.Lane
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SeenChannels
 import app.chronotif.core.AppMatch
 import app.chronotif.core.Level
-import java.util.concurrent.Executors
 
 /**
  * Settings → Panel → App levels (ADR 0031), the Panel's Tab that lists apps: the Priority time
@@ -106,7 +104,7 @@ class AppLevelsView(
         val ctx = host.applicationContext
         // Copied here: both change on the main thread whenever a notification posts.
         val known = SeenChannels.apps.toList() + Prefs.appLevels.keys
-        io.execute {
+        lane.run({
             val la = ctx.getSystemService(android.content.pm.LauncherApps::class.java)
             val me = Process.myUserHandle()
             val byId = LinkedHashMap<String, App>()
@@ -133,13 +131,12 @@ class AppLevelsView(
                 }
                 byId[id] = App(id, info.loadLabel(ctx.packageManager).toString(), pkg, user, user != me)
             }
-            val all = byId.values.sortedBy { AppMatch.fold(it.label) }
-            main.post {
-                gone.forEach(SeenChannels::forget)
-                if (host.isDestroyed) return@post
-                apps = all
-                filter()
-            }
+            byId.values.sortedBy { AppMatch.fold(it.label) } to gone
+        }) { (all, gone) ->
+            gone.forEach(SeenChannels::forget)
+            if (host.isDestroyed) return@run
+            apps = all
+            filter()
         }
     }
 
@@ -434,17 +431,17 @@ class AppLevelsView(
     private fun iconOf(a: App, done: (Drawable) -> Unit) {
         icons.get(a.appId)?.let { return done(it) }
         val ctx = host.applicationContext
-        io.execute {
+        lane.run({
             val pm = ctx.packageManager
-            val d = runCatching {
+            runCatching {
                 val la = ctx.getSystemService(android.content.pm.LauncherApps::class.java)
                 val plain = la.getApplicationInfo(a.pkg, 0, a.user).loadIcon(pm)
                 if (a.work) pm.getUserBadgedIcon(plain, a.user) else plain
-            }.getOrNull() ?: return@execute
-            main.post {
-                icons.put(a.appId, d)
-                done(d)
-            }
+            }.getOrNull()
+        }) { d ->
+            if (d == null) return@run
+            icons.put(a.appId, d)
+            done(d)
         }
     }
 
@@ -474,8 +471,7 @@ class AppLevelsView(
     companion object {
         /** UIDs per Android user; an appId keeps only the user's number. */
         private const val PER_USER_RANGE = 100000
-        private val io = Executors.newSingleThreadExecutor()
-        private val main = Handler(Looper.getMainLooper())
+        private val lane = Lane("chronotif-app-levels")
         private val icons = LruCache<String, Drawable>(96)
 
         /** [pkg] was installed or updated: its icons are read again. */

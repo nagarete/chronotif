@@ -11,14 +11,11 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.util.LruCache
 import app.chronotif.core.PersonalMatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class Contact(
@@ -49,8 +46,7 @@ class CalendarEvent(val id: Long, val title: String, val begin: Long, val end: L
  * Search gets an empty list.
  */
 object PersonalData {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-personal")
     private val photos = LruCache<Uri, Drawable>(32)
 
     fun contactsOn(context: Context) = Prefs.searchContacts && granted(context, Manifest.permission.READ_CONTACTS)
@@ -65,13 +61,10 @@ object PersonalData {
     fun contacts(context: Context, done: (List<Contact>) -> Unit) {
         if (!contactsOn(context)) return done(emptyList())
         val app = context.applicationContext
-        io.execute {
-            val list = runCatching { readContacts(app) }.getOrDefault(emptyList())
-            main.post {
-                // A changed photo keeps its address, so photos are read again with the contacts.
-                photos.evictAll()
-                done(list)
-            }
+        lane.run({ runCatching { readContacts(app) }.getOrDefault(emptyList()) }) {
+            // A changed photo keeps its address, so photos are read again with the contacts.
+            photos.evictAll()
+            done(it)
         }
     }
 
@@ -164,14 +157,11 @@ object PersonalData {
         val uri = contact.photo ?: return
         photos.get(uri)?.let { return done(it) }
         val app = context.applicationContext
-        io.execute {
-            val bitmap = runCatching { app.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream) }.getOrNull()
-                ?: return@execute
+        lane.run({ runCatching { app.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream) }.getOrNull() }) { bitmap ->
+            if (bitmap == null) return@run
             val d = BitmapDrawable(app.resources, bitmap)
-            main.post {
-                photos.put(uri, d)
-                done(d)
-            }
+            photos.put(uri, d)
+            done(d)
         }
     }
 
@@ -179,10 +169,7 @@ object PersonalData {
     fun events(context: Context, done: (List<CalendarEvent>) -> Unit) {
         if (!calendarOn(context)) return done(emptyList())
         val app = context.applicationContext
-        io.execute {
-            val list = runCatching { readEvents(app) }.getOrDefault(emptyList())
-            main.post { done(list) }
-        }
+        lane.run({ runCatching { readEvents(app) }.getOrDefault(emptyList()) }, done)
     }
 
     private fun readEvents(context: Context): List<CalendarEvent> {
