@@ -114,9 +114,11 @@ object Files {
         val files: List<FoundFile>,
         private val whole: Boolean,
         internal val generation: Long?,
+        /** False when Chronotif matched letters outside A to Z itself: good to show until the index answers. */
+        private val certain: Boolean = true,
     ) {
         /** These are all the files the index would give, up to [MAX]. */
-        internal val exact get() = whole || files.size >= MAX
+        internal val exact get() = certain && (whole || files.size >= MAX)
 
         /**
          * The files here that [query] finds too, or null when it could find others among newer
@@ -127,8 +129,11 @@ object Files {
             if (asked.isEmpty() || !words.all { old -> asked.any { old in it } }) return null
             val new = asked - words.toSet()
             // How SQLite's LIKE treats case outside ASCII depends on how the phone's was built.
-            if (new.any { w -> w.any { it.code > 127 } }) return null
-            return Answer(asked, files.filter { f -> new.all { it in f.searched } }, whole, generation)
+            val (other, ascii) = new.partition { w -> w.any { it.code > 127 } }
+            val left = files.filter { f ->
+                ascii.all { it in f.searched } && (other.isEmpty() || f.searched.lowercase().let { s -> other.all { it in s } })
+            }
+            return Answer(asked, left, whole, generation, certain && other.isEmpty())
         }
     }
 

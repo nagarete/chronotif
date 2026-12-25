@@ -21,6 +21,9 @@ import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
@@ -197,6 +200,80 @@ class FileSearchTest {
         search.dispatchWindowVisibilityChanged(View.VISIBLE)
         until("the results") { restShown("inv") }
         assertEquals(listOf("invoice.pdf"), shownFiles())
+    }
+
+    @Test fun filesStillHeldBackWhenTheWindowHidesShowOnTheReturn() {
+        Index.names = listOf("invoice.pdf")
+        type("inv")
+        until("the rest", 10) { restShown("inv") }
+        frames()
+        val at = IntArray(2).also(scroll::getLocationInWindow)
+        MotionEvent.obtain(0, SystemClock.uptimeMillis(), MotionEvent.ACTION_DOWN, at[0] + 5f, at[1] + 5f, 0)
+            .let { search.dispatchTouchEvent(it); it.recycle() }
+        Index.open = true
+        until("the answer") { answered() }
+        search.dispatchWindowVisibilityChanged(View.GONE)
+        assertEquals(emptyList<String>(), shownFiles())
+        search.dispatchWindowVisibilityChanged(View.VISIBLE)
+        until("the files", 10) { shownFiles() == listOf("invoice.pdf") }
+    }
+
+    @Test fun theCardStaysInOtherAlphabetsWhileTheIndexIsAsked() {
+        Index.names = listOf("Отчет.pdf", "отчаяние.pdf")
+        Index.open = true
+        type("отч")
+        until("the first files") { shownFiles().size == 1 }
+        Index.open = false
+        // The index here compares case as SQLite does without ICU, so only one matched.
+        Index.names = listOf("отчаяние.pdf", "отчаянный.pdf")
+        type("отча")
+        until("the rest without the index's answer", 10) { restShown("отча") }
+        assertEquals("What's known stays", listOf("отчаяние.pdf"), shownFiles())
+        Index.open = true
+        until("the index's own answer", 16) { shownFiles() == listOf("отчаяние.pdf", "отчаянный.pdf") }
+        assertEquals("It was still asked", "отча", Index.asked.last())
+    }
+
+    private fun row(text: String) = generateSequence(views(scroll).filterIsInstance<TextView>().first { it.text.toString() == text } as View) { it.parent as? View }
+        .first { it.hasOnClickListeners() }
+
+    /** Lets a file join late after [take] got the row of one that was there already. */
+    private fun joinLateAfter(take: (View) -> Unit) {
+        Index.names = List(20) { if (it < 2) "plan b $it.pdf" else "plan c $it.pdf" }
+        Index.open = true
+        type("plan")
+        until("the first files") { shownFiles().size == Files.SHOWN }
+        Index.open = false
+        Index.names += "plan b old.pdf"
+        type("plan b")
+        until("the rest without the index's answer", 10) { restShown("plan b") }
+        frames()
+        take(row("plan b 1.pdf"))
+        Index.open = true
+        until("the late file", 16) { "plan b old.pdf" in shownFiles() }
+        frames()
+    }
+
+    @Test fun lateFilesLeaveKeyboardFocusOnItsRow() {
+        joinLateAfter {
+            it.requestFocus()
+            assertTrue(it.isFocused)
+        }
+        assertTrue(row("plan b 1.pdf").isFocused)
+    }
+
+    @Test fun lateFilesLeaveTalkBackOnItsRow() {
+        val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        accessibility.setEnabled(true)
+        accessibility.setTouchExplorationEnabled(true)
+        joinLateAfter {
+            it.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            assertTrue(it.isAccessibilityFocused)
+        }
+        // Android takes the focus itself off a window that isn't visible, as Robolectric's isn't, so
+        // the events tell: once on the row, and again on the one that replaced it.
+        val focused = accessibility.sentAccessibilityEvents.filter { it.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED }
+        assertEquals(List(2) { true }, focused.map { "plan b 1.pdf" in it.text.map(CharSequence::toString) })
     }
 
     @Test fun hiddenContentAsksTheIndexNothing() {

@@ -17,6 +17,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -505,8 +506,15 @@ class SearchOverlay private constructor(
         val oldLoads = thumbnailLoads
         thumbnailLoads = ArrayList()
         val below = results.getChildAt(filesAt + if (filesCard == null) 0 else 1)
+        val rows = (filesCard as? ViewGroup)?.let { card -> (0 until card.childCount).map(card::getChildAt) }.orEmpty()
+        val focused = rows.firstOrNull { it.isFocused }?.tag
+        val spoken = rows.firstOrNull { it.isAccessibilityFocused }?.tag
         filesCard?.let(results::removeView)
         addFilesCard()
+        // The keyboard's and TalkBack's focus go to the new row of the file they were on.
+        if (focused != null) filesCard?.findViewWithTag<View>(focused)?.requestFocus()
+        if (spoken != null) filesCard?.findViewWithTag<View>(spoken)
+            ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
         // After the new rows ask, so a file that's still there keeps the load it already had.
         oldLoads.forEach { it() }
         val top = below.top
@@ -523,7 +531,7 @@ class SearchOverlay private constructor(
         filesCard = if (files.isEmpty()) null else {
             val visible = if (allFiles) files else files.take(Files.SHOWN)
             val rows = visible.map(::fileRow) +
-                listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true } else null)
+                listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true }.apply { tag = "more" } else null)
             card(R.string.search_files, rows).also { results.addView(it, filesAt, cardLp()) }
         }
     }
@@ -1229,6 +1237,7 @@ class SearchOverlay private constructor(
      * a song's artist and album, or the folder, and when it last changed.
      */
     private fun fileRow(f: FoundFile): View = LinearLayout(context).apply {
+        tag = f.uri
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = Ui.pressable(0, 0f, pal.ripple)
@@ -1542,6 +1551,8 @@ class SearchOverlay private constructor(
         waiting = null
         waitingSince = 0
         removeCallbacks(stopWaiting)
+        // Files that were still waiting to join would be dropped with their answer.
+        if (fileSearch?.answer?.files.let { it != null && it != files }) stale = true
         if (stopFiles()) stale = true
         // Thumbnails still on their way would keep this view alive.
         if (stopThumbnails()) stale = true
