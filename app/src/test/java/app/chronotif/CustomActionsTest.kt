@@ -184,6 +184,36 @@ class CustomActionsTest {
         }
     }
 
+    @Test fun `a second run on other text is sent too, and a double tap sends one request both hear`() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val answer = java.util.concurrent.CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            sent += ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            answer.await()
+            ex.sendResponseHeaders(200, 2)
+            ex.responseBody.use { it.write("ok".toByteArray()) }
+        }
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+        server.start()
+        try {
+            val save = CustomAction("6", "Save link", CustomAction.Kind.REQUEST,
+                target = "http://127.0.0.1:${server.address.port}/", method = "POST", body = "{text}")
+            val heard = ArrayList<String>()
+            fun run(link: String) = CustomActions.run(context, save, link) { heard += "$link ${(it as CustomActions.Ran.Answer).ok}" }
+            run("https://a.example")
+            run("https://a.example")
+            run("https://b.example")
+            answer.countDown()
+            idleFor { heard.size == 3 }
+            assertEquals(listOf("https://a.example", "https://b.example"), sent.toList())
+            assertEquals(listOf("https://a.example true", "https://a.example true", "https://b.example true"), heard)
+        } finally {
+            answer.countDown()
+            server.stop(0)
+        }
+    }
+
     @Test fun `a server that isn't there is no reply`() {
         assertEquals(null, CustomActions.fetch("http://127.0.0.1:1/x", "GET", emptyList(), null, null))
     }

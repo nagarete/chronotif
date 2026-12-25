@@ -245,24 +245,30 @@ object CustomActions {
             CustomAction.Kind.LINK -> done(view(context, Template.address(Template.fill(action.target, input, Template.Mode.ADDRESS)), action))
             CustomAction.Kind.PLACE -> done(place(context, action))
             CustomAction.Kind.BROADCAST -> done(broadcast(context, action, input))
-            CustomAction.Kind.NETWORK -> overNetwork(app, action, done) { check(app, action) }
-            CustomAction.Kind.REQUEST -> overNetwork(app, action, done) { request(app, action, input, file) }
+            CustomAction.Kind.NETWORK -> overNetwork(app, Job(action, "", null), done) { check(app, action) }
+            CustomAction.Kind.REQUEST -> overNetwork(app, Job(action, input, file), done) { request(app, action, input, file) }
         }
     }
 
-    /** Actions with a check or a request under way; read and written on the main thread. */
-    private val inFlight = HashSet<String>()
+    /** One run: the same action on the same text or file is the same run. */
+    private data class Job(val action: CustomAction, val input: String, val file: Uri?)
+
+    /** The checks and requests under way, and who waits for each; read and written on the main thread. */
+    private val inFlight = HashMap<Job, MutableList<(Ran) -> Unit>>()
 
     /**
-     * Runs [work] on [network]. A second tap while the same action is still under way is dropped,
-     * so a double tap never sends a request twice. Anything [work] throws comes back as a failure
+     * Runs [work] on [network]. A second tap while the same [job] is still under way sends nothing
+     * and hears the first one's answer, so a double tap never sends a request twice. Anything [work] throws comes back as a failure
      * rather than ending the app, since the lane itself catches nothing.
      */
-    private fun overNetwork(context: Context, action: CustomAction, done: (Ran) -> Unit, work: () -> Ran) {
-        if (!inFlight.add(action.id)) return
-        network.run({ runCatching(work).getOrElse { failed(context, action, R.string.action_request_failed) } }) { ran ->
-            inFlight.remove(action.id)
-            done(ran)
+    private fun overNetwork(context: Context, job: Job, done: (Ran) -> Unit, work: () -> Ran) {
+        inFlight[job]?.let {
+            it += done
+            return
+        }
+        inFlight[job] = arrayListOf(done)
+        network.run({ runCatching(work).getOrElse { failed(context, job.action, R.string.action_request_failed) } }) { ran ->
+            inFlight.remove(job)?.forEach { it(ran) }
         }
     }
 
