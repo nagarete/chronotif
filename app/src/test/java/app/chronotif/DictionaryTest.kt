@@ -51,6 +51,12 @@ class DictionaryTest {
         assertEquals("ice cream", Dictionary.lookup(context, "ice creams")!!.word)
     }
 
+    @Test fun anAbbreviationIsFoundWithoutItsLastDot() {
+        val found = Dictionary.lookup(context, "p.m")!!
+        assertEquals("p.m.", found.word)
+        assertFalse("The same word, not a form of it", found.inflected)
+    }
+
     @Test fun anUnknownWordHasNothing() {
         assertNull(Dictionary.lookup(context, "chronotif"))
     }
