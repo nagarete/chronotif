@@ -2,14 +2,11 @@
 
 package app.chronotif
 
-import android.annotation.SuppressLint
-import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.quicksettings.Tile
@@ -75,15 +72,8 @@ class SuperpowersTile : TileService() {
         if (!tryOpen(page)) tryOpen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
-    @SuppressLint("StartActivityAndCollapseDeprecated")
-    @Suppress("DEPRECATION")
     private fun tryOpen(intent: Intent): Boolean = try {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-        } else {
-            startActivityAndCollapse(intent)
-        }
+        openActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
         false

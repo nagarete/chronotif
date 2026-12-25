@@ -37,6 +37,7 @@ import android.view.inputmethod.EditorInfo
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
+import app.chronotif.ui.Motion
 import app.chronotif.ui.Panel
 import kotlin.math.abs
 
@@ -472,6 +473,7 @@ class StatusBarSwipe : AccessibilityService() {
         val pulling get() = pull != null || starting
 
         private companion object {
+            /** A little over the Panel's own slide, at Quick. */
             const val SETTLE_MS = 300L
         }
 
@@ -542,7 +544,7 @@ class StatusBarSwipe : AccessibilityService() {
                 UsageData.panelOpened(Usage.PanelFrom.STATUS_BAR)
             }
             // Once the panel has settled: stepping aside lays windows out, which would stutter it.
-            postDelayed(onPullEnd, SETTLE_MS)
+            postDelayed(onPullEnd, Motion.ms(SETTLE_MS))
         }
     }
 }

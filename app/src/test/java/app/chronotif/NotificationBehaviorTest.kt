@@ -3207,6 +3207,39 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aReplyThatCouldntBeSentStaysInItsBoxAndSaysSo() {
+        val n = replyable(listOf("one" to 1100L))
+        post(n, 1100)
+        val send = context.getString(R.string.send)
+        val notSent = context.getString(R.string.reply_not_sent)
+        fun sendOnMyWay(root: View) {
+            val field = views(root).filterIsInstance<android.widget.EditText>().single { it.isShownInTree() }
+            field.setText("On my way")
+            views(root).single { it.contentDescription == send && it.isShownInTree() }.performClick()
+            assertEquals("On my way", field.text.toString())
+            assertTrue("The box stays", field.isShownInTree())
+            assertTrue("It says so", notSent in shownTexts(root))
+        }
+        withPanelList { list, container ->
+            (container.context as Activity).setContentView(container)
+            list.focus(NotifStore.visible().single().key, 0)
+            list.render()
+            assertFalse(notSent in shownTexts(container))
+            // As when the app withdraws the button while the reply is being typed.
+            n.actions[0].actionIntent.cancel()
+            sendOnMyWay(container)
+        }
+        withPanelList { list, container ->
+            (container.context as Activity).setContentView(container)
+            list.render()
+            cardsIn(container).single().performLongClick()
+            val preview = views(container.rootView).filterIsInstance<app.chronotif.ui.CardPreview>().single()
+            views(preview).first { it is TextView && it.text.toString() == "Reply" && it.isShownInTree() }.performClick()
+            sendOnMyWay(preview)
+        }
+    }
+
+    @Test
     fun aReplyHandoffFindsTheNewestMessageStillShown() {
         val e = post(replyable(listOf("older" to 1100L, "newer" to 1200L)), 1200)
         NotifStore.hideMessage(e.key, Content.of(context, e, false).messages.last().id)

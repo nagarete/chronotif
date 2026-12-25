@@ -20,7 +20,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.LruCache
 import android.util.Size
-import app.chronotif.core.AppMatch
+import java.text.Normalizer
 import java.util.concurrent.Executors
 
 class FoundFile(
@@ -103,18 +103,18 @@ object Files {
      */
     fun search(ctx: Context, query: String): List<FoundFile> {
         if (!on(ctx)) return emptyList()
-        val words = AppMatch.fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = query.split(Regex("\\s+")).filter { it.isNotEmpty() }.map(::spellings)
         if (words.isEmpty()) return emptyList()
         val oneWord = "(${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.TITLE} LIKE ? ESCAPE '\\'" +
             " OR ${MediaStore.MediaColumns.ARTIST} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.ALBUM} LIKE ? ESCAPE '\\')"
         // Folders have no MIME type; hidden files and folders (".thumbnails") aren't what anyone looks for.
-        val selection = (words.map { oneWord } + listOf(
+        val selection = (words.map { w -> w.joinToString(" OR ", "(", ")") { oneWord } } + listOf(
             "${MediaStore.MediaColumns.MIME_TYPE} IS NOT NULL",
             "${MediaStore.MediaColumns.DISPLAY_NAME} NOT LIKE '.%'",
             "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE '.%'",
             "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE '%/.%'",
         )).joinToString(" AND ")
-        val args = words.flatMap { w -> List(4) { "%" + like(w) + "%" } }.toTypedArray()
+        val args = words.flatten().flatMap { w -> List(4) { "%" + like(w) + "%" } }.toTypedArray()
         val extras = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
@@ -157,6 +157,13 @@ object Files {
         FoundFile.Kind.AUDIO -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         FoundFile.Kind.DOCUMENT -> MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
     }
+
+    /**
+     * [word] with its accents (or Korean syllables) as single characters, as most apps save a name,
+     * and split up, as a Mac does: they look the same, but the index only compares characters.
+     */
+    private fun spellings(word: String): Set<String> =
+        setOf(Normalizer.normalize(word, Normalizer.Form.NFC), Normalizer.normalize(word, Normalizer.Form.NFD))
 
     private fun like(w: String) = w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 

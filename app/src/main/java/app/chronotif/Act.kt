@@ -12,15 +12,18 @@ import android.os.Build
 import android.os.Bundle
 
 /**
- * Performs notification interactions on behalf of the user. A made-up notification ([Entry.isSample])
- * is never acted on: its source handles what the user does with it, and this is the backstop.
+ * Performs notification interactions on behalf of the user. Opening, clearing and snoozing skip a
+ * made-up notification ([Entry.isSample]); [CardSource.Real] guards its buttons and replies.
  */
 object Act {
+
+    /** What a tap sends, as in the system shade: a call or an alarm may have only its full-screen page. */
+    fun tapIntent(n: Notification): PendingIntent? = n.contentIntent ?: n.fullScreenIntent
 
     /** Opens the notification. Returns true if there was something to open. */
     fun open(context: Context, e: Entry): Boolean {
         if (e.isSample) return false
-        val pi = e.n.contentIntent ?: return false
+        val pi = tapIntent(e.n) ?: return false
         val sent = send(context, pi)
         if (sent && e.n.flags and Notification.FLAG_AUTO_CANCEL != 0) dismiss(e)
         return sent

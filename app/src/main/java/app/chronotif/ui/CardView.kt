@@ -33,12 +33,20 @@ interface CardCallbacks {
     fun onTap(e: Entry, c: Content)
     fun onToggleExpand(e: Entry, id: String)
     fun onAction(e: Entry, id: String, index: Int)
-    fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence)
+    /** False when the reply couldn't be sent: the card then keeps its box and the text in it. */
+    fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence): Boolean
     fun onDismiss(e: Entry)
     /** Opens [items] full screen at [start], over the window that holds [anchor]. */
     fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int)
     /** Holds the card showing [c] (sent at [at]) up on its own, over the window that holds [anchor]. */
     fun onPreview(anchor: View, e: Entry, c: Content, at: Long)
+}
+
+/** The line under a reply box, in a card and in the Preview, that says the reply didn't go; hidden until then. */
+internal fun replyFailedLine(context: Context) = Ui.text(context, 13f, 0xFFE5534B.toInt()).apply {
+    setText(R.string.reply_not_sent)
+    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    visibility = View.GONE
 }
 
 /** One notification, iOS-style: app icon or avatar, title + time, body, optional large icon; expands in place. */
@@ -71,6 +79,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val reply = LinearLayout(context)
     private val replyInput = EditText(context)
     private val replySend = ImageView(context)
+    private val replyFailed = replyFailedLine(context)
 
     var entry: Entry? = null
         private set
@@ -187,6 +196,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         more.addView(progress, Ui.lp().apply { topMargin = dp(8) })
         more.addView(actions, Ui.lp().apply { topMargin = dp(10) })
         more.addView(reply, Ui.lp().apply { topMargin = dp(10) })
+        more.addView(replyFailed, Ui.lp().apply { topMargin = dp(6) })
         addView(more, Ui.lp().apply { marginStart = dp(48) })
 
         setOnClickListener {
@@ -350,6 +360,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         this.replyIndex = if (expanded) replyIndex else -1
         val replying = this.replyIndex >= 0 && this.replyIndex < acts.size
         reply.visibility = if (replying) VISIBLE else GONE
+        if (!replying || !wasReplying || keyChanged) replyFailed.visibility = GONE
         if (replying) {
             replyInput.hint = Act.replyInput(acts[this.replyIndex])?.label ?: context.getString(R.string.reply_hint)
             if (!wasReplying || keyChanged) {
@@ -415,7 +426,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         val text = replyInput.text?.toString()?.trim().orEmpty()
         if (text.isEmpty() || replyIndex < 0) return
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
-        cb.onSendReply(e, id, replyIndex, text)
+        replyFailed.visibility = if (cb.onSendReply(e, id, replyIndex, text)) GONE else VISIBLE
     }
 
     /** A collapsed stack's count on its icon or Avatar: a Conversation stack's messages, an App stack's cards. 0 hides it. */
