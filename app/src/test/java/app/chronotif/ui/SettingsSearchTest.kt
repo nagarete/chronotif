@@ -357,6 +357,14 @@ class SettingsSearchTest {
         assertTrue(bar().isFocused)
     }
 
+    @Test @Config(qualifiers = "w411dp-h891dp") fun `a set-aside option is greyed, not the note that says why`() {
+        Prefs.handleShape = Prefs.SHAPE_LINE
+        val row = all(openSection(R.string.handle_enabled)).first { it.tag == R.string.handle_fill } as ViewGroup
+        val note = all(row).first { it is TextView && it.text == context.getString(R.string.handle_line_plain) }
+        assertEquals(1f, note.alpha)
+        assertTrue("the options", (0 until row.childCount).any { row.getChildAt(it).alpha < 1f })
+    }
+
     @Test fun `badge finds Count, and pending finds the Pending colour`() {
         val o = open()
         o.field.setText("badge")

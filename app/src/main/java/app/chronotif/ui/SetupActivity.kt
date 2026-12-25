@@ -1289,7 +1289,8 @@ class SetupActivity : Activity() {
             if (v is ViewGroup) for (i in 0 until v.childCount) off(v.getChildAt(i))
         }
         off(row)
-        val content = (row as ViewGroup).getChildAt(row.childCount - 1)
+        // A note under the options is a line of text, the last child or not there at all.
+        val content = (row as ViewGroup).let { r -> (r.childCount - 1 downTo 0).map(r::getChildAt).first { it !is TextView } }
         content.alpha = 0.38f
     }
 
