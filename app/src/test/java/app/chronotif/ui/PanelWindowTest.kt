@@ -15,6 +15,7 @@ import app.chronotif.core.Appearance
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -112,6 +113,18 @@ class PanelWindowTest {
         assertEquals(View.VISIBLE, first.visibility)
         assertEquals(0, params().flags and hidden)
         assertEquals(Backdrop.radius(context), WindowBlur.radius(first))
+    }
+
+    @Test fun aPanelOpenWhileItsLookChangesIsBuiltAgainForTheNextOpen() {
+        Panel.open(context)
+        val first = panel()
+        // What a change of theme, font size or language does.
+        Panel.drop()
+        assertFalse("It stays up", first.isClosing)
+        first.close()
+        looper.idleFor(Duration.ofSeconds(1))
+        Panel.open(context)
+        assertNotSame(first, panel())
     }
 
     @Test fun losingFocusClosesIt() {

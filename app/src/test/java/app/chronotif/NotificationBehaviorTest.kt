@@ -2637,13 +2637,14 @@ class NotificationBehaviorTest {
     fun onTheLockScreenTheClockOpensAlarmsAndTheDateTheCalendarAfterTheUnlock() {
         plain("Lunch?", 4000, 1, "example.chat")
         withLockView { activity ->
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
             val clock = views(activity.window.decorView).filterIsInstance<TextClock>().maxBy { it.textSize }
             assertTrue(clock.performClick())
             assertNull("Nothing opens before the unlock", shadowOf(activity).nextStartedActivity)
             unlockSucceeds()
             assertEquals(android.provider.AlarmClock.ACTION_SHOW_ALARMS, shadowOf(activity).nextStartedActivity.action)
             assertTrue(activity.isFinishing)
-            assertEquals("The unlock checks New", 0, NotifStore.newCount())
+            assertEquals("The unlock checks what was up for a moment", 0, NotifStore.newCount())
         }
         ShadowKeyguardManager.reset()
         plain("Meeting", 5000, 2, "example.calendar")
@@ -2654,6 +2655,37 @@ class NotificationBehaviorTest {
             val opened = shadowOf(activity).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, opened.action)
             assertTrue(opened.data.toString(), opened.data.toString().startsWith("content://com.android.calendar/time/"))
+        }
+    }
+
+    @Test
+    fun aCardThatArrivesBehindTheUnlockPromptStaysNew() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            activity.guarded {}
+            plain("Running late", 9000, 2, "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            unlockSucceeds()
+            assertEquals("Only the card seen before the prompt is checked", 1, NotifStore.newCount())
+        }
+    }
+
+    @Test
+    fun aCardThatArrivedBehindACancelledUnlockPromptCountsOnceShown() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            activity.guarded {}
+            plain("Running late", 9000, 2, "example.mail")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            ReflectionHelpers.getStaticField<KeyguardManager.KeyguardDismissCallback>(
+                ShadowKeyguardManager::class.java, "callback").onDismissCancelled()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            ShadowKeyguardManager.reset()
+            shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+            activity.guarded {}
+            unlockSucceeds()
+            assertEquals(0, NotifStore.newCount())
         }
     }
 
@@ -3036,12 +3068,13 @@ class NotificationBehaviorTest {
                 override val context: Context = activity
                 override fun launched() {}
                 override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, mediaDismiss = { ctx, e ->
-                MediaDismiss.dismiss(ctx, e, gateway)
+            }, container, onLock = false, source = object : CardSource by CardSource.Real {
+                override fun dismissMedia(context: Context, e: Entry) = MediaDismiss.dismiss(context, e, gateway)
             })
             list.render()
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
             ReflectionHelpers.setField(card.swipe, "dismissing", true)
+            ReflectionHelpers.setField(card.swipe, "swept", true)
             card.translationX = 300f
             card.alpha = 0f
             list.onDismiss(entry)
@@ -4417,6 +4450,9 @@ class NotificationBehaviorTest {
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()
             assertNotNull(finished)
+            // Android sends this after every unlock.
+            context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+            shadowOf(Looper.getMainLooper()).idle()
             assertFalse("Still up for the share sheet to start from", activity.isFinishing)
             finished!!(true)
             assertTrue(activity.isFinishing)
@@ -4542,6 +4578,295 @@ class NotificationBehaviorTest {
             assertTrue(Prefs.definitions)
             assertEquals("Search reopens unlocked with the same question",
                 "app.chronotif.ui.SearchActivity", shadowOf(activity).nextStartedActivity?.component?.className)
+        }
+    }
+
+    // --- Back as a key ---
+
+    private fun Activity.pressBack() {
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+    }
+
+    private fun Activity.overlays() = views(window.decorView).filterIsInstance<app.chronotif.ui.Overlay>()
+
+    private fun LockActivity.holdACard() {
+        views(window.decorView).filterIsInstance<app.chronotif.ui.CardView>().first { it.isShownInTree() }.performLongClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals("The Preview is open", 1, overlays().size)
+    }
+
+    @Test
+    @Config(sdk = [30, 34], application = Application::class)
+    fun backAsAKeyClosesWhatsNewBeforeThePanelActivity() {
+        post(notification("hi"), time = 1000)
+        pretendUpdated()
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            idleUntil { gotIt(activity.window.decorView) != null }
+            assertNotNull(gotIt(activity.window.decorView))
+            activity.pressBack()
+            assertNull("The sheet closed", gotIt(activity.window.decorView))
+            assertFalse("The Panel stayed", activity.isFinishing)
+            activity.pressBack()
+            assertTrue(activity.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    @Config(sdk = [30, 32, 34], application = Application::class)
+    fun backAsAKeyClosesThePreviewBeforeTheLockScreenView() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            activity.holdACard()
+            activity.pressBack()
+            assertTrue("The Preview closed", activity.overlays().isEmpty())
+            assertFalse("The view stayed", activity.isFinishing)
+            activity.pressBack()
+            assertTrue(activity.isFinishing)
+        }
+    }
+
+    /** Android 16's way in: one layer per Back, never two. */
+    @Test
+    fun backAsACallbackClosesWhatsNewThenThePanelActivity() = withPredictiveBack {
+        post(notification("hi"), time = 1000)
+        pretendUpdated()
+        val controller = Robolectric.buildActivity(app.chronotif.ui.PanelActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            idleUntil { gotIt(activity.window.decorView) != null }
+            assertNotNull(gotIt(activity.window.decorView))
+            fun back() {
+                val dispatcher = ReflectionHelpers.callInstanceMethod<Any>(
+                    ReflectionHelpers.callInstanceMethod<Any>(activity.window.decorView, "getViewRootImpl"),
+                    "getOnBackInvokedDispatcher")
+                ReflectionHelpers.callInstanceMethod<android.window.OnBackInvokedCallback>(dispatcher, "getTopCallback").onBackInvoked()
+            }
+            back()
+            back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertNull("The sheet closed", gotIt(activity.window.decorView))
+            assertFalse("A second Back while it fades doesn't take the Panel too", activity.isFinishing)
+            back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertTrue(activity.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    // --- Hidden content's Preview ---
+
+    @Test
+    fun aHiddenCardsPreviewStaysWhenAnotherAppPostsAndDoesNotNameItsChannel() {
+        Prefs.lockHideContent = true
+        val e = plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            assertFalse(seen(activity.window.decorView).contains("Lunch?"))
+            activity.holdACard()
+            plain("Download 41%", 5000, 9, "example.browser")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            val preview = activity.overlays().single() as View
+            button(preview, R.string.app_level).performClick()
+            val shown = texts(preview)
+            assertTrue("$shown", shown.any { it.startsWith("This channel") })
+            assertFalse("$shown", shown.any { SeenChannels.name(e) in it })
+        }
+    }
+
+    // --- Chevrons and icon buttons ---
+
+    private fun chevron(card: View) = views(card).filterIsInstance<android.widget.ImageView>()
+        .single { it.contentDescription == context.getString(R.string.expand) }
+
+    @Test
+    fun theChevronOnACollapsedStackOpensIt() {
+        chat("one", "two", from = 1000)
+        withPanelList { list, container ->
+            list.render()
+            assertFalse("one" in shownTexts(container))
+            chevron(views(container).filterIsInstance<app.chronotif.ui.StackView>().single()).performClick()
+            assertTrue("one" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun talkBackNamesAnIconOnlyButtonAndWhatTheChevronDoes() {
+        val pending = android.app.PendingIntent.getBroadcast(context, 0, Intent("example.go"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        post(Notification.Builder(context, "updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Parcel")
+            .addAction(Notification.Action.Builder(null, " ", pending).build()).build(), pkg = "example.shop")
+        withPanelList { list, container ->
+            list.render()
+            chevron(container).performClick()
+            val said = views(container).filterIsInstance<android.widget.ImageView>().mapNotNull { it.contentDescription }
+            assertTrue("$said", context.getString(R.string.open_in_app) in said)
+            assertTrue("$said", context.getString(R.string.show_less) in said)
+            assertFalse("$said", context.getString(R.string.expand) in said)
+        }
+    }
+
+    // --- Swipes cut short ---
+
+    @Test
+    fun aSwipedStackClearsThoughTheListIsDrawnWhileItSlides() {
+        val e = chat("one", "two", from = 1000)
+        withClearingPanelList { list, container, dismissed ->
+            list.render()
+            val card = views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card
+            measure(card, 1000)
+            // Real frames, or the slide would be over at once.
+            org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+            try {
+                fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+                touch(MotionEvent.ACTION_DOWN, 100f)
+                touch(MotionEvent.ACTION_MOVE, 700f)
+                touch(MotionEvent.ACTION_UP, 700f)
+                repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+                assertTrue("Still sliding", card.swipe.dismissing && !card.swipe.swept)
+                plain("Download 41%", 5000, 9, "example.browser")
+                list.render()
+                repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+            } finally {
+                org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+            }
+            assertEquals(listOf(e.key), dismissed)
+        }
+    }
+
+    @Test
+    fun aDragThatStopsBeingAllowedSpringsBackAndIsNoTap() {
+        val v = View(context).apply { layout(0, 0, 1000, 100) }
+        var allowed = true
+        var ran = false
+        val swipe = app.chronotif.ui.SwipeDismiss({ allowed }) { app.chronotif.ui.SwipeDismiss.Plan(band = null) { ran = true } }
+        fun touch(action: Int, x: Float) = swipe.onTouch(v, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+        touch(MotionEvent.ACTION_DOWN, 100f)
+        touch(MotionEvent.ACTION_MOVE, 700f)
+        assertEquals(600f, v.translationX)
+        allowed = false
+        assertTrue(touch(MotionEvent.ACTION_MOVE, 710f))
+        assertTrue("The end of the drag isn't a tap", touch(MotionEvent.ACTION_UP, 710f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals(0f, v.translationX)
+        assertEquals(1f, v.alpha)
+        assertFalse(ran)
+    }
+
+    @Test
+    fun aCardDraggedByTheFlingThatClosesThePanelGoesBackInPlace() {
+        plain("Parcel", 1000, 1, "example.shop")
+        withPanelView { panel ->
+            panel.shown()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            val card = views(panel).filterIsInstance<app.chronotif.ui.CardView>().single()
+            val at = IntArray(2).also { card.getLocationInWindow(it) }
+            val x = at[0] + 60f
+            val y = at[1] + card.height / 2f
+            val start = SystemClock.uptimeMillis()
+            fun touch(action: Int, dx: Float, dy: Float, after: Long) =
+                panel.dispatchTouchEvent(MotionEvent.obtain(start, start + after, action, x + dx, y + dy, 0))
+            touch(MotionEvent.ACTION_DOWN, 0f, 0f, 0)
+            touch(MotionEvent.ACTION_MOVE, 80f, 0f, 20)
+            assertTrue("The card follows the finger", card.translationX > 0f)
+            for (i in 1..5) touch(MotionEvent.ACTION_MOVE, 80f, -60f * i, 20L + 8 * i)
+            touch(MotionEvent.ACTION_UP, 80f, -300f, 61)
+            assertTrue(panel.isClosing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertEquals(0f, card.translationX)
+            assertEquals(1f, card.alpha)
+            panel.dismissed()
+        }
+    }
+
+    // --- The Pile ---
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aFoldedCardThatTurnsIntoACallShows() {
+        val last = thirteenNew().last()
+        withLockView { activity ->
+            assertFalse(last in seen(activity.window.decorView))
+            post(Notification.Builder(context, "calls").setSmallIcon(android.R.drawable.ic_menu_call).setContentTitle(last)
+                .setCategory(Notification.CATEGORY_CALL).setOngoing(true).build(), 6000, 13, "example.app12")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(last in seen(activity.window.decorView))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-ldrtl-w411dp-h891dp")
+    fun inARightToLeftLanguageTheSliversAndArtworkStayCentred() {
+        thirteenNew()
+        fun centred(v: View, activity: LockActivity) {
+            val at = IntArray(2).also { v.getLocationInWindow(it) }
+            val width = v.width * v.scaleX
+            assertEquals(activity.window.decorView.width / 2f, at[0] + width / 2f, 2f)
+        }
+        withLockView { activity ->
+            assertEquals(View.LAYOUT_DIRECTION_RTL, activity.window.decorView.layoutDirection)
+            centred(ReflectionHelpers.getField(ReflectionHelpers.getField(activity, "pile"), "sliver1"), activity)
+        }
+        NotifStore.connect(emptyArray(), ranking)
+        song("Garden", playing = false)
+        withLockView { activity -> centred(activity.bigArtwork()!!, activity) }
+    }
+
+    @Test
+    fun closingAPriorityAppStackOnTheLockScreenClosesTheReplyInIt() {
+        Prefs.priorityLimitHours = 0
+        CardSource.Real.setAppLevel(appId("example.chat"), app.chronotif.core.Level.PRIORITY)
+        post(replyable(listOf("first chat" to 1100L)), 1100, id = 1)
+        val e = post(replyable(listOf("second chat" to 1200L)), 1200, id = 2)
+        withLockList { list, container ->
+            list.render()
+            assertTrue(list.openPileCard(list.pile.single()))
+            list.onAction(e, "${e.key}#${Content.of(context, e, false).messages.single().id}", 0)
+            assertTrue(replyBoxShown(container))
+            list.closePileCards(list.pile)
+            assertFalse(list.pile.single().opened)
+            assertFalse(replyBoxShown(container))
+            assertFalse("The stack folded", "first chat" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun theSetupsSwitcherSwitchesBackAfterACancelledCustomise() {
+        val first = LockSetups.current
+        val second = LockSetups.add(context)!!.id
+        LockSetups.use(first)
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val switcher = app.chronotif.ui.LockSetupSwitcher.show(controller.get().window.decorView,
+                object : app.chronotif.ui.LockSetupSwitcher.Actions {
+                    override fun use(id: Int) = LockSetups.use(id)
+                    override fun add() {}
+                    // The unlock that opens Settings is cancelled: the setup stays in use, and so does the switcher.
+                    override fun customise(id: Int) = LockSetups.use(id)
+                })!!
+            fun page(name: String) = views(switcher).first { it !is TextView && it.contentDescription?.toString()?.startsWith(name) == true }
+            fun tap(v: View) {
+                v.performClick()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            }
+            tap(page("Setup 2"))
+            tap(button(switcher, R.string.lock_setups_customise))
+            assertEquals(second, LockSetups.current)
+            assertEquals("Setup 2 · In use", page("Setup 2").contentDescription)
+            assertEquals("Setup 1", page("Setup 1").contentDescription)
+            tap(page("Setup 1"))
+            tap(page("Setup 1"))
+            assertEquals(first, LockSetups.current)
+        } finally {
+            controller.pause().stop().destroy()
         }
     }
 

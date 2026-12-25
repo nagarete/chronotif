@@ -20,7 +20,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -32,7 +31,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextClock
 import android.window.OnBackInvokedDispatcher
-import app.chronotif.BuildConfig
 import app.chronotif.CardSource
 import app.chronotif.Entry
 import app.chronotif.FingerprintSensor
@@ -77,6 +75,8 @@ class LockActivity : Activity(), NotifList.Host {
         dwell()
     }
     private var unlocking = false
+    /** Between [onResume] and [onPause]. */
+    private var onScreen = false
     /** Unlocked, and staying up until an action that finishes later hands off (see [guardedUntil]). */
     private var handingOff = false
     private val shortcuts by lazy { LockShortcuts(this, practice) { then -> unlock(then) } }
@@ -92,9 +92,9 @@ class LockActivity : Activity(), NotifList.Host {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // Screen off: start fresh next time. Unlocked by biometrics: step aside —
-            // unless we asked for the unlock ourselves and still have something to run.
+            // unless we asked for the unlock ourselves and still have something to run or hand off.
             main.removeCallbacks(held)
-            if (intent.action == Intent.ACTION_SCREEN_OFF || !unlocking) finish()
+            if (intent.action == Intent.ACTION_SCREEN_OFF || !(unlocking || handingOff)) finish()
         }
     }
 
@@ -277,6 +277,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         if (!practice && !unlocking && !handingOff && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             finish()
             return
@@ -290,16 +291,18 @@ class LockActivity : Activity(), NotifList.Host {
     /**
      * What's on screen now counts as seen once it has stayed a moment, committed only if the user
      * goes on to unlock. Each render starts its own wait, so a card that arrives later counts too,
-     * whichever way the phone is unlocked.
+     * whichever way the phone is unlocked. One that arrives behind the unlock prompt hasn't been
+     * seen: its wait starts only if the prompt is cancelled.
      */
     private fun dwell() {
-        if (practice) return
+        if (practice || unlocking || !onScreen) return
         val upTo = list.shownUpTo
         main.postDelayed({ LockSession.seen(upTo) }, SEEN_TOKEN, SEEN_AFTER_MS)
     }
 
     override fun onPause() {
         super.onPause()
+        onScreen = false
         list.source.removeListener(render)
         main.removeCallbacksAndMessages(SEEN_TOKEN)
         // Unlocked (any method) while we were up: what was shown has now been seen.
@@ -465,18 +468,7 @@ class LockActivity : Activity(), NotifList.Host {
         val res = android.content.res.Resources.getSystem()
         val id = res.getIdentifier("config_lockScreenDisplayTimeout", "integer", "android")
         val ms = (if (id != 0) res.getInteger(id).toLong() else 0L).takeIf { it > 0 } ?: KEYGUARD_TIMEOUT_MS
-        userActivityTimeout(ms)
-    }
-
-    /** How long after the last touch the display sleeps while this window shows. Android won't go below its own minimum. */
-    private fun userActivityTimeout(ms: Long) {
-        try {
-            val attrs = window.attributes
-            WindowManager.LayoutParams::class.java.getField("userActivityTimeout").setLong(attrs, ms)
-            window.attributes = attrs
-        } catch (e: ReflectiveOperationException) {
-            if (BuildConfig.DEBUG) android.util.Log.w("Chronotif", "screen timeout unavailable", e)
-        }
+        window.userActivityTimeout(ms)
     }
 
     /**
@@ -503,7 +495,6 @@ class LockActivity : Activity(), NotifList.Host {
         km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 unlocking = false
-                LockSession.seen(list.shownUpTo)
                 LockSession.unlocked()
                 then?.invoke()
                 if (!stay) finish()
@@ -511,10 +502,12 @@ class LockActivity : Activity(), NotifList.Host {
 
             override fun onDismissCancelled() {
                 unlocking = false
+                dwell()
             }
 
             override fun onDismissError() {
                 unlocking = false
+                dwell()
             }
         })
     }
@@ -536,7 +529,7 @@ class LockActivity : Activity(), NotifList.Host {
         super.dispatchTouchEvent(it)
         it.recycle()
     }
-    private var tracker: VelocityTracker? = null
+    private val fling = FlingTracker()
 
     /** Pulling down at the top of the list opens Search; opening an app from it unlocks first. */
     private val pull by lazy {
@@ -580,13 +573,9 @@ class LockActivity : Activity(), NotifList.Host {
      */
     private fun emptyAt(ev: MotionEvent): Boolean {
         if (onHint || onCard != null || onCount) return false
-        val x = ev.rawX.toInt()
-        val y = ev.rawY.toInt()
-        val r = android.graphics.Rect()
-        fun on(v: View) = v.isShown && v.getGlobalVisibleRect(r) && r.contains(x, y)
         if (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }) return false
         val gap = list.spacer
-        return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && on(row) } }
+        return (0 until listBox.childCount).none { listBox.getChildAt(it).let { row -> row !== gap && onView(row, ev) } }
     }
 
     private fun onView(v: View, ev: MotionEvent): Boolean {
@@ -644,7 +633,7 @@ class LockActivity : Activity(), NotifList.Host {
             hide(WindowInsets.Type.systemBars())
         }
         window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF }
-        userActivityTimeout(1L)
+        window.userActivityTimeout(1L)
     }
 
     /** Brings the view back from [sleep], as double tap to wake would. */
@@ -688,8 +677,7 @@ class LockActivity : Activity(), NotifList.Host {
         // A Preview or the image viewer scrolls and swipes on its own; swiping up there isn't "unlock".
         val decor = window.decorView as android.view.ViewGroup
         if ((0 until decor.childCount).any { decor.getChildAt(it) is Overlay }) {
-            tracker?.recycle()
-            tracker = null
+            fling.drop()
             return super.dispatchTouchEvent(ev)
         }
         val pulling = pull.onTouch(ev) { cancelChildren(ev) }
@@ -706,8 +694,7 @@ class LockActivity : Activity(), NotifList.Host {
                 // Copy code works on a resting card, without opening it first (ADR 0096).
                 onCard = pile.cardAt(ev)?.takeIf { !pile.hitsCopyCode(it, ev) }
                 onCount = onCard == null && pile.hitsCount(ev)
-                val r = android.graphics.Rect()
-                onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
+                onHint = onView(hint, ev)
                 downX = ev.rawX
                 downEmpty = emptyAt(ev)
                 // A new touch settles a tap still waiting: a second tap close by sleeps, anything else drops it.
@@ -721,13 +708,12 @@ class LockActivity : Activity(), NotifList.Host {
                 if (!onShortcut && (downEmpty || (clockBox.alpha > 0f && clockFace.any { onView(it, ev) }))) {
                     main.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
                 }
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                fling.start(ev)
             }
             // A second finger is no longer a hold.
             MotionEvent.ACTION_POINTER_DOWN -> main.removeCallbacks(held)
             MotionEvent.ACTION_MOVE -> {
-                tracker?.addMovement(ev)
+                fling.add(ev)
                 if (abs(ev.rawY - downY) > slop || abs(ev.rawX - downX) > slop) {
                     moved = true
                     main.removeCallbacks(held)
@@ -735,12 +721,7 @@ class LockActivity : Activity(), NotifList.Host {
             }
             MotionEvent.ACTION_UP -> {
                 main.removeCallbacks(held)
-                val t = tracker
-                t?.addMovement(ev)
-                t?.computeCurrentVelocity(1000)
-                val vy = t?.yVelocity ?: 0f
-                t?.recycle()
-                tracker = null
+                fling.end(ev)
                 // A plain tap on a resting card opens that card in place, and one on the count
                 // unfolds the Pile. Once the card is open, taps reach it as in the open list.
                 // Holding the card still opens its Preview.
@@ -753,7 +734,7 @@ class LockActivity : Activity(), NotifList.Host {
                     return true
                 }
                 // Swiping up from Tap to unlock unlocks; swiping up on the list scrolls it.
-                if (onHint && downY - ev.rawY > dp(60) && vy < -dp(300)) {
+                if (onHint && downY - ev.rawY > dp(60) && fling.y < -dp(300)) {
                     unlock(null)
                     return true
                 }

@@ -7,16 +7,12 @@ import android.app.Notification
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Build
-import android.text.InputType
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -113,8 +109,8 @@ class CardPreview private constructor(
 
     private val pal = Palette(context)
     private val buttons = LinearLayout(context)
-    private val reply = LinearLayout(context)
-    private val replyInput = EditText(context)
+    private val reply = ReplyField(context, pal, pal.card or 0xFF000000.toInt(), heightDp = 44, textSp = 16f, padXDp = 16, padYDp = 11,
+        iconPadDp = 11, lines = 5) { send() }
     private val replyFailed = replyFailedLine(context)
     private var replyIndex = -1
     private var closing = false
@@ -174,7 +170,7 @@ class CardPreview private constructor(
         buttons.orientation = LinearLayout.VERTICAL
         showButtons()
         showCopyCode()
-        buildReply()
+        reply.visibility = GONE
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -363,17 +359,25 @@ class CardPreview private constructor(
         }, Ui.lp(LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         fun until() = Snooze.at(java.time.LocalTime.of(picker.hour, picker.minute), System.currentTimeMillis(), zone)
-        addButton("") {
-            actions.snooze(until())
-            close()
-        }
-        val confirm = buttons.getChildAt(buttons.childCount - 1) as android.widget.TextView
+        lateinit var confirm: android.widget.TextView
+        /** The time the button says. */
+        var at = 0L
         fun label() {
-            val at = until()
+            at = until()
             val time = Clocks.timeFormat(context).format(java.util.Date(at))
             val today = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == java.time.LocalDate.now(zone)
             confirm.text = context.getString(if (today) R.string.snooze_until else R.string.snooze_until_tomorrow, time)
         }
+        addButton("") {
+            // The picked minute can pass while the picker is open: say tomorrow before doing it.
+            if (at <= System.currentTimeMillis()) {
+                label()
+            } else {
+                actions.snooze(at)
+                close()
+            }
+        }
+        confirm = buttons.getChildAt(buttons.childCount - 1) as android.widget.TextView
         label()
         picker.setOnTimeChangedListener { _, _, _ -> label() }
     }
@@ -389,50 +393,16 @@ class CardPreview private constructor(
         }, at, Ui.lp(LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(8) })
     }
 
-    private fun buildReply() {
-        replyInput.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(pal.text)
-            setHintTextColor(pal.textSecondary)
-            background = Ui.rounded(pal.card or 0xFF000000.toInt(), dp(22).toFloat())
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            maxLines = 5
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, id, _ ->
-                if (id == EditorInfo.IME_ACTION_SEND) send()
-                id == EditorInfo.IME_ACTION_SEND
-            }
-        }
-        val sendButton = ImageView(context).apply {
-            setImageResource(R.drawable.ic_send)
-            imageTintList = ColorStateList.valueOf(pal.onAccent)
-            background = Ui.rounded(pal.accent, dp(22).toFloat())
-            setPadding(dp(11), dp(11), dp(11), dp(11))
-            contentDescription = context.getString(R.string.send)
-            setOnClickListener { send() }
-        }
-        reply.orientation = LinearLayout.HORIZONTAL
-        reply.gravity = Gravity.BOTTOM
-        reply.addView(replyInput, LinearLayout.LayoutParams(0, -2, 1f))
-        reply.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
-        reply.visibility = GONE
-    }
-
     private fun startReply(index: Int, a: Notification.Action) {
         replyIndex = index
         buttons.visibility = GONE
         reply.visibility = VISIBLE
-        replyInput.hint = Act.replyInput(a)?.label ?: context.getString(R.string.reply_hint)
-        replyInput.requestFocus()
-        replyInput.post {
-            context.getSystemService(InputMethodManager::class.java).showSoftInput(replyInput, InputMethodManager.SHOW_IMPLICIT)
-        }
+        reply.hint(a)
+        reply.start()
     }
 
     private fun send() {
-        val text = replyInput.text?.toString()?.trim().orEmpty()
+        val text = reply.text
         if (text.isEmpty() || replyIndex < 0) return
         if (actions.sendReply(replyIndex, text)) close() else replyFailed.visibility = VISIBLE
     }

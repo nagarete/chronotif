@@ -2,11 +2,13 @@
 
 package app.chronotif.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
 import app.chronotif.Tutorial
@@ -43,10 +45,19 @@ class PanelActivity : Activity(), NotifList.Host {
         handleFocus(intent)
 
         if (Build.VERSION.SDK_INT >= 33) {
-            // Older versions fall back to the default back behaviour (finish).
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { panel.close() }
         }
         panel.animateIn()
+    }
+
+    // Back arrives as a key before Android 13, and wherever Android doesn't send it to callbacks.
+    @SuppressLint("GestureBackNavigation")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !Overlay.dismissTop(panel)) panel.close()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
