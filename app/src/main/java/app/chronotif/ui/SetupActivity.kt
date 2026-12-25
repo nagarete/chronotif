@@ -1497,7 +1497,9 @@ class SetupActivity : Activity() {
     /** The Edge handle page on its Gestures Tab, where the System actions are picked. */
     private fun openHandleGestures() {
         Prefs.setSettingsTab(Section.HANDLE.name, resources.getResourceEntryName(R.string.handle_gestures))
-        if (current == Section.HANDLE) show(Section.HANDLE) else select(Section.HANDLE)
+        if (current == Section.HANDLE) show(Section.HANDLE)
+        // Also takes the page's place back from the section list.
+        select(Section.HANDLE)
     }
 
     /**
