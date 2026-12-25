@@ -173,10 +173,7 @@ object NotifStore {
     }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
-    fun newCount(): Int {
-        val lastCheck = Prefs.lastCheck
-        return visible().count { showsNew(it, lastCheck) }
-    }
+    fun newCount(): Int = handleCounts(withPending = false).new
 
     /** The edge handle's New and Pending counts, from one pass over what shows. */
     class HandleCounts(val new: Int, val pending: Int)

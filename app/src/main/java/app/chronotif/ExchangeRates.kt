@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
 /**
  * Search's exchange rates (ADR 0008, ADR 0052): the European Central Bank's public daily reference
  * rates, and Wider rates (fawazahmed0's currency-api, public domain) for the currencies the ECB
- * doesn't publish. Nothing is downloaded until *Currency rates* is turned on, and then only when a
+ * doesn't publish. Nothing is downloaded while *Currency rates* is off, and with it on only when a
  * currency question meets saved rates of the source it needs that are older than that source's
  * latest. Each request carries nothing typed; it's the same file for everyone.
  */

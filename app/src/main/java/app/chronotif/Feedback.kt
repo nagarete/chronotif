@@ -5,16 +5,10 @@ package app.chronotif
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import app.chronotif.core.FeedbackMessage
 import app.chronotif.core.Usage
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executor
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 
 /**
  * Feedback (GLOSSARY): a message the user writes in Settings and sends on purpose. It goes to
@@ -51,15 +45,10 @@ object Feedback {
     }
 
     /** Reading system properties and sending: off the main thread, one at a time. The thread ends when idle. */
-    internal var worker: Executor = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
-        Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            r.run()
-        }, "feedback")
-    }
+    internal var worker: Executor = JsonPost.worker("feedback")
 
     /** Posts a body and returns the HTTP status. Tests replace it. */
-    internal var transport: (String) -> Int = ::post
+    internal var transport: (String) -> Int = { JsonPost.send(ENDPOINT, it, readTimeoutMs = 20_000) }
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -103,24 +92,6 @@ object Feedback {
                 Result.OFFLINE
             }
             main.post { done(result) }
-        }
-    }
-
-    private fun post(body: String): Int {
-        val bytes = body.toByteArray()
-        val c = URL(ENDPOINT).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 20_000
-        c.requestMethod = "POST"
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
-        c.setFixedLengthStreamingMode(bytes.size)
-        return try {
-            c.outputStream.use { it.write(bytes) }
-            c.responseCode
-        } finally {
-            c.disconnect()
         }
     }
 }

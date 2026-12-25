@@ -1104,14 +1104,15 @@ object Prefs {
     val usageBatch: String? get() = state.getString("usage_batch", null)
 
     /**
-     * Keeps [batch] and takes what went into it out of what's waiting, in one write that's on disk
+     * Keeps [batch] and takes what went into it, every waiting crash and setup step among it, out of
+     * what's waiting, in one write that's on disk
      * before the batch is sent: a lost answer then resends this batch, never a second one.
      */
     @android.annotation.SuppressLint("ApplySharedPref")
-    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String, crashes: String, steps: String) {
+    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String) {
         state.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
-            .putString("usage_speeds", speeds).putString("usage_crashes", crashes).putBoolean("usage_on_pending", false)
-            .putString("usage_steps", steps)
+            .putString("usage_speeds", speeds).putString("usage_crashes", "").putBoolean("usage_on_pending", false)
+            .putString("usage_steps", "")
             .commit()
     }
 

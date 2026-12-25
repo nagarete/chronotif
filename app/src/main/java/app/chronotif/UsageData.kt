@@ -8,20 +8,15 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Level
 import app.chronotif.core.Usage
 import app.chronotif.ui.Backdrop
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executor
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -56,18 +51,13 @@ object UsageData {
      * Reading system services, writing counts and sending all happen here, one at a time, so a
      * send can't overtake the "turned off" event queued after it. The thread ends when idle.
      */
-    internal var worker: Executor = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
-        Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            r.run()
-        }, "usage-data")
-    }
+    internal var worker: Executor = JsonPost.worker("usage-data")
 
     /** PostHog's project key; empty in the debug build. Tests set one. */
     internal var key: String = BuildConfig.USAGE_DATA_KEY
 
     /** Posts a batch's request body and returns the HTTP status. Tests replace it. */
-    internal var transport: (String) -> Int = ::post
+    internal var transport: (String) -> Int = { JsonPost.send(ENDPOINT, it, readTimeoutMs = 15_000) }
 
     /** When the last send failed; only the worker reads or writes it. */
     internal var failedAt = 0L
@@ -419,36 +409,13 @@ object UsageData {
             }
             // Only unreadable crash records were due: they're dropped, and nothing is sent.
             val body = if (events.isEmpty()) null else Usage.batch(key, install, events)
-            Prefs.keepUsageBatch(
-                body, day,
-                Usage.encodeCounts(keptCounts()), Usage.encodeSpeeds(keptSpeeds()),
-                crashes().drop(crashes.size).joinToString(RECORD.toString()),
-                Usage.encodeSteps(Usage.decodeSteps(Prefs.usageSteps).drop(steps.size)),
-            )
+            Prefs.keepUsageBatch(body, day, Usage.encodeCounts(keptCounts()), Usage.encodeSpeeds(keptSpeeds()))
             unsaved = false
             return body
         }
     }
 
     private fun Usage.Event.withProps(more: Map<String, Any?>) = Usage.Event(name, at, more + props, uuid)
-
-    private fun post(body: String): Int {
-        val bytes = body.toByteArray()
-        val c = URL(ENDPOINT).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 15_000
-        c.requestMethod = "POST"
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
-        c.setFixedLengthStreamingMode(bytes.size)
-        return try {
-            c.outputStream.use { it.write(bytes) }
-            c.responseCode
-        } finally {
-            c.disconnect()
-        }
-    }
 
     private fun today() = LocalDate.now().toEpochDay()
 

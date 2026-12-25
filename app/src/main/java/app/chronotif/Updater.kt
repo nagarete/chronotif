@@ -66,9 +66,6 @@ object Updater {
     /** GitHub refused the request, most often because this IP address made too many. */
     class RateLimited : IOException("rate limited")
 
-    /** The daily check was stopped. */
-    private class Stopped : IOException("stopped")
-
     /** GitHub answered with an HTTP status other than the expected one. */
     private class HttpFailure(val code: Int) : IOException("HTTP $code")
 
@@ -113,11 +110,10 @@ object Updater {
         @Volatile var stopped = false
         @Volatile var connection: HttpURLConnection? = null
 
-        /** Throws [Stopped] once the job is stopped. */
+        /** Throws once the job is stopped. */
         fun goOn() {
-            if (stopped) throw Stopped()
+            if (stopped) throw IOException("stopped")
         }
-
     }
 
     /** True while the setup screen is visible, so install prompts open directly instead of notifying. */
@@ -276,7 +272,7 @@ object Updater {
                 status(R.string.update_rate_limited)
             } catch (e: Exception) {
                 // A stopped check's connection was cut from another thread, so any error after a stop is the stop.
-                halted = e is Stopped || c.stopped
+                halted = c.stopped
                 when {
                     halted -> outcome(Outcome.STOPPED, manual = manual)
                     e is HttpFailure -> outcome(Outcome.HTTP, e.code, manual)
@@ -433,12 +429,7 @@ object Updater {
         c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         check.connection = c
         // Stopped before the connection was there to cut.
-        try {
-            check.goOn()
-        } catch (e: Stopped) {
-            check.connection = null
-            throw e
-        }
+        check.goOn()
         return c
     }
 
