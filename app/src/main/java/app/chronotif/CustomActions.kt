@@ -400,18 +400,28 @@ object CustomActions {
             if (caps == null) {
                 failed(context, action, R.string.action_no_network)
             } else {
-                val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                val via = context.getString(if (wifi) R.string.action_via_wifi else R.string.action_via_mobile)
+                val via = via(caps)?.let(context::getString)
                 val started = android.os.SystemClock.elapsedRealtime()
                 val reply = fetch(onlineUrl, "GET", emptyList(), null, null)
                 val ms = android.os.SystemClock.elapsedRealtime() - started
                 if (reply != null && reply.code in 200..399) {
-                    Ran.Answer(action.name, context.getString(R.string.action_online, via, ms), ok = true)
+                    Ran.Answer(action.name, if (via != null) context.getString(R.string.action_online, via, ms)
+                        else context.getString(R.string.action_online_plain, ms), ok = true)
                 } else {
-                    Ran.Answer(action.name, context.getString(R.string.action_online_not, via), ok = false)
+                    Ran.Answer(action.name, if (via != null) context.getString(R.string.action_online_not, via)
+                        else context.getString(R.string.action_online_not_plain), ok = false)
                 }
             }
         }
+    }
+
+    /** The name of the connection [caps] is over, or null for one with no everyday name. */
+    private fun via(caps: NetworkCapabilities): Int? = when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> R.string.action_via_wifi
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> R.string.action_via_mobile
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> R.string.action_via_ethernet
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> R.string.action_via_bluetooth
+        else -> null
     }
 
     private fun request(context: Context, action: CustomAction, input: String, file: Uri?): Ran {

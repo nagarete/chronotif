@@ -214,6 +214,29 @@ class CustomActionsTest {
         }
     }
 
+    @Test fun `the online check names the connection only when it knows it`() {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val was = CustomActions.onlineUrl
+        CustomActions.onlineUrl = "http://127.0.0.1:1/"
+        try {
+            fun said(transport: Int): String {
+                val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+                org.robolectric.Shadows.shadowOf(caps).addTransportType(transport)
+                org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+                var ran: CustomActions.Ran? = null
+                CustomActions.run(context, CustomAction("7", "Online?", CustomAction.Kind.NETWORK, check = CustomAction.Check.ONLINE), "") { ran = it }
+                idleFor { ran != null }
+                return (ran as CustomActions.Ran.Answer).text
+            }
+            assertEquals("Connected to mobile data, but no internet", said(android.net.NetworkCapabilities.TRANSPORT_CELLULAR))
+            assertEquals("Connected to Ethernet, but no internet", said(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+            assertEquals("Connected to Bluetooth, but no internet", said(android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH))
+            assertEquals("Connected, but no internet", said(android.net.NetworkCapabilities.TRANSPORT_USB))
+        } finally {
+            CustomActions.onlineUrl = was
+        }
+    }
+
     @Test fun `a server that isn't there is no reply`() {
         assertEquals(null, CustomActions.fetch("http://127.0.0.1:1/x", "GET", emptyList(), null, null))
     }
