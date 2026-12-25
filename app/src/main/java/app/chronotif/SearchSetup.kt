@@ -2,11 +2,9 @@
 
 package app.chronotif
 
-import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 
 /**
  * What Search can do once allowed, offered at the top of Settings → Search until each step is on or
@@ -30,11 +28,11 @@ object SearchSetup {
     val counted: List<Step> = Step.entries.filter { it.counted }
 
     fun done(ctx: Context, step: Step): Boolean = when (step) {
-        Step.CONTACTS -> Prefs.searchContacts && granted(ctx, Manifest.permission.READ_CONTACTS)
-        Step.CALLS -> Prefs.searchCalls && granted(ctx, Manifest.permission.CALL_PHONE)
+        Step.CONTACTS -> PersonalData.contactsOn(ctx)
+        Step.CALLS -> PersonalData.callsOn(ctx)
         Step.CURRENCY -> Prefs.currencyRates
         Step.DEFINITIONS -> Prefs.definitions
-        Step.CALENDAR -> Prefs.searchCalendar && granted(ctx, Manifest.permission.READ_CALENDAR)
+        Step.CALENDAR -> PersonalData.calendarOn(ctx)
         Step.FILES -> Files.on(ctx)
         Step.WIDGET -> widgetPlaced(ctx)
         Step.TILE -> Prefs.searchTileAdded
@@ -51,9 +49,6 @@ object SearchSetup {
 
     fun left(ctx: Context) = counted.count { !handled(ctx, it) }
 
-    /** The first counted step still left, or null when everything is done or put off. */
-    fun next(ctx: Context): Step? = counted.firstOrNull { !handled(ctx, it) }
-
     /** Whether a Search widget, the bar or the round one, sits on a home screen. */
     fun widgetPlaced(ctx: Context): Boolean {
         val widgets = AppWidgetManager.getInstance(ctx) ?: return false
@@ -61,9 +56,6 @@ object SearchSetup {
             widgets.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty()
         }
     }
-
-    private fun granted(ctx: Context, permission: String) =
-        ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     fun title(step: Step) = when (step) {
         Step.CONTACTS -> R.string.search_find_contacts
