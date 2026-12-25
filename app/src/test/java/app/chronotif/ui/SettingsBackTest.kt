@@ -128,6 +128,9 @@ class SettingsBackTest {
             android.content.ComponentName(context, app.chronotif.StatusBarSwipe::class.java).flattenToString())
         controller.pause().resume()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        val light = android.util.TypedValue()
+        dialog.context.theme.resolveAttribute(android.R.attr.isLightTheme, light, true)
+        assertTrue("Light, as Settings is", light.data != 0)
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.shown(R.string.handle_gesture_tap))

@@ -1259,12 +1259,13 @@ class SetupActivity : Activity() {
             getString(R.string.snooze_custom_set, SnoozeLength.text(this, Prefs.swipeSnoozeMinutes).replace(' ', '\u00A0'))
         else getString(option.second)
 
+    /** A dialog, light or dark as Settings is. */
+    private fun dialog() = android.app.AlertDialog.Builder(this,
+        if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+
     /** The colour picker in a dialog; [onUse] gets it when Use colour is tapped. */
     private fun pickColour(start: Appearance.Custom, readable: Boolean, onUse: (ColourPicker) -> Unit) {
-        // Light or dark as Settings is, so the picker's labels read on it.
-        val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
-        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val builder = android.app.AlertDialog.Builder(this, theme)
+        val builder = dialog()
         val pick = ColourPicker(builder.context, start, readable)
         builder
             .setTitle(R.string.accent_custom_title)
@@ -1509,7 +1510,7 @@ class SetupActivity : Activity() {
     private fun superpowersTurnedOn() {
         if (!superpowersAsked || !StatusBarSwipe.isEnabled(this)) return
         superpowersAsked = false
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog()
             .setTitle(R.string.superpowers_on_title)
             .setMessage(R.string.superpowers_on_body)
             .setPositiveButton(R.string.superpowers_pick_gestures) { _, _ -> openHandleGestures() }
@@ -1595,7 +1596,7 @@ class SetupActivity : Activity() {
                     }
                     // Holding any setup offers to remove it, the one in use or not.
                     if (setups.size > 1) setOnLongClickListener {
-                        android.app.AlertDialog.Builder(this@SetupActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        dialog()
                             .setTitle(getString(R.string.lock_setup_remove_title, i + 1))
                             .setPositiveButton(R.string.lock_setup_remove) { _, _ ->
                                 LockSetups.remove(this@SetupActivity, s.id)
@@ -3219,7 +3220,7 @@ class SetupActivity : Activity() {
                 renderList()
                 return@setOnClickListener
             }
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dialog()
                 .setTitle(R.string.search_definitions_delete_title)
                 .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
                 .setPositiveButton(R.string.search_definitions_delete) { _, _ ->
