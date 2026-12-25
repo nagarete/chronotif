@@ -5,15 +5,11 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -59,11 +55,8 @@ class TutorialActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         val c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         part = (savedInstanceState?.getString(EXTRA_PART) ?: intent.getStringExtra(EXTRA_PART))
             ?.let { runCatching { Tutorial.Part.valueOf(it) }.getOrNull() } ?: part
         finished = savedInstanceState?.getBoolean(STATE_FINISHED) ?: false
@@ -82,14 +75,7 @@ class TutorialActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(16), 0)
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_back)
-                imageTintList = ColorStateList.valueOf(c.text)
-                scaleType = ImageView.ScaleType.CENTER
-                background = c.pressable(0, dp(24).toFloat())
-                contentDescription = getString(R.string.tutorial_leave)
-                setOnClickListener { finish() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.tutorial_leave) { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         }
         val scroll = ScrollView(this).apply {
@@ -106,11 +92,7 @@ class TutorialActivity : Activity() {
             addView(bar, Ui.lp(h = dp(64)))
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        root.padForBars()
         setContentView(root)
         Tutorial.addListener(follow)
     }

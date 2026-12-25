@@ -90,32 +90,11 @@ class SearchActivity : Activity(), NotifList.Host {
     override fun launched() = finishQuietly()
 
     override fun guarded(action: () -> Unit) {
-        val km = getSystemService(KeyguardManager::class.java)
-        if (!km.isKeyguardLocked) return action()
+        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) return action()
         unlocking = true
-        km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() {
-                unlocking = false
-                action()
-            }
-
-            override fun onDismissCancelled() {
-                unlocking = false
-            }
-
-            override fun onDismissError() {
-                unlocking = false
-            }
-        })
-    }
-
-    @Suppress("DEPRECATION")
-    private fun finishQuietly() {
-        finish()
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-        } else {
-            overridePendingTransition(0, 0)
+        askUnlock(refused = { unlocking = false }) {
+            unlocking = false
+            action()
         }
     }
 }

@@ -6,12 +6,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Build
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -23,8 +19,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import app.chronotif.BrowserTabs
 import app.chronotif.PrivateTab
 import app.chronotif.CalendarEvent
@@ -72,8 +66,8 @@ class SearchOverlay private constructor(
     context: Context,
     private val host: NotifList.Host,
     initialQuery: String,
-    private val onClosed: () -> Unit,
-) : FrameLayout(context), Overlay {
+    private val closed: () -> Unit,
+) : OverlayView(context, blursBehind = true) {
 
     companion object {
         /**
@@ -136,7 +130,6 @@ class SearchOverlay private constructor(
     /** Apps showing for this query; "Show more" adds [AppMatch.MORE]. */
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
-    private var closing = false
     private var keyboardUp = false
     /** Data arrived while off screen; shown once back on it. */
     private var stale = false
@@ -159,8 +152,6 @@ class SearchOverlay private constructor(
         val definition: Definitions.Found?,
     )
 
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
-
     /** Told when exchange rates arrive; one object, so [ExchangeRates.cancel] can forget it. */
     private val ratesArrived: () -> Unit = ::refreshWhenShown
 
@@ -171,9 +162,6 @@ class SearchOverlay private constructor(
         // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
         // blurred window, else the one kept for none, as over the lock-screen view's sharp wallpaper.
         setBackgroundColor((Backdrop.dim(pal.overBlur) * 255).toInt() shl 24)
-        isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
         // Taps on empty space close it.
         setOnClickListener { close() }
 
@@ -226,11 +214,7 @@ class SearchOverlay private constructor(
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = refresh()
-            })
+            onTyped { refresh() }
             // Go sets a typed timer or alarm, else opens the top app, or goes to the web when no app matches.
             setOnEditorActionListener { _, id, _ ->
                 if (id != EditorInfo.IME_ACTION_GO) return@setOnEditorActionListener false
@@ -869,14 +853,6 @@ class SearchOverlay private constructor(
         if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.search_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun copyPrivately(text: String) {
-        val clip = android.content.ClipData.newPlainText(text, text)
-        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply {
-            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
-    }
-
     private fun settingsRow(p: SettingsPages.Page): View = iconRow(R.drawable.ic_settings, context.getString(p.label), lines = 1) {
         launch(Usage.Count.SEARCH_SETTING, context.getString(p.label)) { SettingsPages.open(host.context, p) }
     }
@@ -1074,7 +1050,7 @@ class SearchOverlay private constructor(
         return resultRow(appIcon(browser), label, lines = 2) {
             launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
                 // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
-                if (!tab.carriesQuery) copyPrivately(q)
+                if (!tab.carriesQuery) CopyCode.copySensitive(context, q, q)
                 tab.open(host.context, webUrl(query))
             }
         }
@@ -1214,40 +1190,15 @@ class SearchOverlay private constructor(
         if (keyboardUp) hideKeyboard() else close()
     }
 
-    override fun close() {
-        if (closing) return
-        closing = true
+    override fun onClosing() {
         ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
-        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
-            (parent as? ViewGroup)?.removeView(this)
-            onClosed()
-        }.start()
     }
 
-    /** What sits behind in the same window, blurred while Search is up. */
-    private val blurred = ArrayList<View>()
+    override fun onClosed() = closed()
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        val parent = parent as? ViewGroup
-        if (Build.VERSION.SDK_INT >= 31 && parent != null) {
-            val blur = android.graphics.RenderEffect.createBlurEffect(
-                dp(24).toFloat(), dp(24).toFloat(), android.graphics.Shader.TileMode.CLAMP,
-            )
-            for (i in 0 until parent.childCount) {
-                val v = parent.getChildAt(i)
-                if (v === this || v is Overlay) continue
-                v.setRenderEffect(blur)
-                blurred += v
-            }
-        }
-        alpha = 0f
-        animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        requestApplyInsets()
-        if (Build.VERSION.SDK_INT >= 33) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
-        }
         // The keyboard only comes up once the field is in a focused window.
         post(::focusField)
         Dictionary.watch(onDictionary)
@@ -1258,21 +1209,17 @@ class SearchOverlay private constructor(
     }
 
     override fun onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 31) blurred.forEach { it.setRenderEffect(null) }
-        blurred.clear()
-        if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
+        super.onDetachedFromWindow()
         Dictionary.unwatch(onDictionary)
         // Rates still on their way would keep this view alive; redraw on return instead.
         if (ExchangeRates.cancel(ratesArrived)) stale = true
-        super.onDetachedFromWindow()
-
     }
 
     // --- Swipe up (once the results can't scroll further) closes it.
 
     private var downY = 0f
     private var atBottomOnDown = false
-    private var tracker: VelocityTracker? = null
+    private val fling = FlingTracker()
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (closing) return true
@@ -1280,18 +1227,12 @@ class SearchOverlay private constructor(
             MotionEvent.ACTION_DOWN -> {
                 downY = ev.rawY
                 atBottomOnDown = resultsScroll.visibility != VISIBLE || !resultsScroll.canScrollVertically(1)
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                fling.start(ev)
             }
-            MotionEvent.ACTION_MOVE -> tracker?.addMovement(ev)
+            MotionEvent.ACTION_MOVE -> fling.add(ev)
             MotionEvent.ACTION_UP -> {
-                val t = tracker
-                t?.addMovement(ev)
-                t?.computeCurrentVelocity(1000)
-                val vy = t?.yVelocity ?: 0f
-                t?.recycle()
-                tracker = null
-                if (atBottomOnDown && downY - ev.rawY > dp(90) && vy < -dp(500)) {
+                fling.end(ev)
+                if (atBottomOnDown && downY - ev.rawY > dp(90) && fling.y < -dp(500)) {
                     MotionEvent.obtain(ev).also {
                         it.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(it)
@@ -1303,13 +1244,5 @@ class SearchOverlay private constructor(
             }
         }
         return super.dispatchTouchEvent(ev)
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 }

@@ -24,4 +24,7 @@ object AppVersion {
     val name: String get() = info.versionName.orEmpty()
 
     val code: Long get() = info.longVersionCode
+
+    /** Never updated since it was installed. Looks the package up each time. */
+    val fresh: Boolean get() = app.packageManager.getPackageInfo(app.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
 }

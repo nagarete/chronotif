@@ -5,11 +5,9 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -178,10 +176,6 @@ class ShareActivity : Activity() {
         }
     }
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(this).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(this, s, sp, weight, color, spacing = 1f)
 }

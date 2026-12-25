@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import app.chronotif.AppShortcuts
@@ -67,15 +66,5 @@ class OpenPanelActivity : Activity() {
                 finishQuietly()
             }
         })
-    }
-
-    @Suppress("DEPRECATION")
-    private fun finishQuietly() {
-        finish()
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-        } else {
-            overridePendingTransition(0, 0)
-        }
     }
 }

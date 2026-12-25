@@ -108,15 +108,15 @@ object MediaDismiss {
  * player needs a real inactive state or a positive action hint, which is asked for only then.
  */
 internal object MediaSwipePolicy {
+    /** Whether a session in [state] is playing, or about to; false when it shares no state. */
+    fun playing(state: Int?) = state == PlaybackState.STATE_PLAYING ||
+        state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING
+
     fun canAttempt(
         state: Int?, clearable: Boolean, hasDeleteIntent: Boolean,
         hasPlayAction: () -> Boolean = { false },
     ): Boolean {
-        if (clearable) return state !in setOf(
-            PlaybackState.STATE_PLAYING,
-            PlaybackState.STATE_BUFFERING,
-            PlaybackState.STATE_CONNECTING,
-        )
+        if (clearable) return !playing(state)
         if (!hasDeleteIntent) return false
         return when (state) {
             PlaybackState.STATE_PAUSED,

@@ -14,12 +14,9 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.os.ext.SdkExtensions
 import android.provider.MediaStore
 import java.io.File
-import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -32,8 +29,7 @@ object PreviewWallpaper {
     /** The picked copy's longest side: sharp in the preview, small on disk. */
     private const val SAVED_PX = 1280
 
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-wallpaper")
 
     /** Kept out of backups: it's a copy of someone's own photo, and only this phone's preview needs it. */
     private fun file(ctx: Context) = File(ctx.noBackupFilesDir, "lock-preview-wallpaper.jpg")
@@ -54,18 +50,17 @@ object PreviewWallpaper {
     /** Hands [done] the picture to show, no longer than [maxPx] on its longest side, or null for the stand-in. */
     fun load(ctx: Context, maxPx: Int, done: (Bitmap?) -> Unit) {
         val app = ctx.applicationContext
-        io.execute {
+        lane.run({
             val f = file(app)
-            val b = (if (f.exists()) decode(ImageDecoder.createSource(f), maxPx) else null)
-                ?: if (readable(app)) lockWallpaper(app, maxPx) else null
-            main.post { done(b) }
-        }
+            val picked = if (f.exists()) decode(ImageDecoder.createSource(f), maxPx) else null
+            picked ?: if (readable(app)) lockWallpaper(app, maxPx) else null
+        }, done)
     }
 
     /** Keeps a scaled-down copy of the picture at [uri], so the preview needn't hold on to the photo. */
     fun save(ctx: Context, uri: Uri, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
-        io.execute {
+        lane.run({
             val tmp = File(app.noBackupFilesDir, "lock-preview-wallpaper.tmp")
             val ok = runCatching {
                 val b = decode(ImageDecoder.createSource(app.contentResolver, uri), SAVED_PX, software = true)!!
@@ -74,16 +69,13 @@ object PreviewWallpaper {
                 tmp.renameTo(file(app))
             }.getOrDefault(false)
             if (!ok) tmp.delete()
-            main.post { done(ok) }
-        }
+            ok
+        }, done)
     }
 
     fun clear(ctx: Context, done: () -> Unit) {
         val app = ctx.applicationContext
-        io.execute {
-            file(app).delete()
-            main.post(done)
-        }
+        lane.run({ file(app).delete() }) { done() }
     }
 
     /**

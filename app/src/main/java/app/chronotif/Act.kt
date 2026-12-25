@@ -88,7 +88,8 @@ object Act {
     fun replyInput(a: Notification.Action): RemoteInput? =
         a.remoteInputs?.firstOrNull { it.allowFreeFormInput }
 
-    private fun launchesActivity(pi: PendingIntent) =
+    /** Whether sending [pi] brings up an activity; taken as yes before Android 12, which can't say. */
+    fun launchesActivity(pi: PendingIntent) =
         if (Build.VERSION.SDK_INT >= 31) pi.isActivity else true
 
     /** We send while visible to the user, so lend the target our right to start activities. */

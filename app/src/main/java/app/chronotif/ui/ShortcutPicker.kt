@@ -8,16 +8,12 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
 import android.widget.EditText
@@ -34,6 +30,7 @@ import app.chronotif.StatusBarSwipe
 import app.chronotif.core.AppMatch
 import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
+import app.chronotif.core.HandleGesture
 import app.chronotif.core.LockShortcut
 
 /**
@@ -80,12 +77,8 @@ internal class ShortcutPicker(
 
     private fun dp(v: Int) = activity.dp(v)
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(activity).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(activity, s, sp, weight, color, spacing = 1f)
 
     init {
         actions = LinearLayout(activity).apply {
@@ -106,21 +99,7 @@ internal class ShortcutPicker(
                 addView(tiles(system, lens), Ui.lp().apply { topMargin = dp(10) })
             }
         }
-        search = EditText(activity).apply {
-            background = null
-            hint = activity.getString(R.string.app_levels_search)
-            setHintTextColor(c.textSecondary)
-            setTextColor(c.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setPadding(0, 0, 0, 0)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = filter()
-            })
-        }
+        search = c.appSearchField(activity).apply { onTyped { filter() } }
         empty = text(activity.getString(R.string.lock_shortcut_no_apps), 14f, color = c.textSecondary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(32), dp(24), dp(32))
@@ -245,16 +224,7 @@ internal class ShortcutPicker(
         activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
     }
 
-    private fun searchBar() = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.rounded(c.high, dp(26).toFloat())
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_search)
-            imageTintList = ColorStateList.valueOf(c.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(48), -1).apply { marginStart = dp(4) })
-        addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+    private fun searchBar() = c.appSearchBar(activity, search).apply {
         val clear = ImageView(context).apply {
             setImageResource(R.drawable.ic_close)
             imageTintList = ColorStateList.valueOf(c.textSecondary)
@@ -277,10 +247,6 @@ internal class ShortcutPicker(
                 actions.visibility = View.GONE
                 clear.visibility = View.VISIBLE
             }
-        }
-        setOnClickListener {
-            search.requestFocus()
-            activity.getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
         }
     }
 
@@ -453,6 +419,16 @@ internal class ShortcutPicker(
             HandleAction.PASTE -> R.string.handle_action_paste
             HandleAction.SELECT_ALL -> R.string.handle_action_select_all
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)
+        }
+
+        /** "Tap" and the like, as the Edge handle page and the Tutorial name a gesture. */
+        fun label(gesture: HandleGesture): Int = when (gesture) {
+            HandleGesture.TAP -> R.string.handle_gesture_tap
+            HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
+            HandleGesture.HOLD -> R.string.handle_gesture_hold
+            HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
+            HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
+            HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
         }
 
         fun action(kind: LockShortcut): HandleAction = HandleAction.of(kind.key, HandleAction.NONE)

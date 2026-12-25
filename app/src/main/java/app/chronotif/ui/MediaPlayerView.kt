@@ -25,6 +25,7 @@ import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.MediaActionSignal
 import app.chronotif.MediaDismiss
+import app.chronotif.MediaSwipePolicy
 import app.chronotif.R
 import kotlin.math.abs
 
@@ -356,10 +357,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
         elapsed.text = clock(position)
     }
 
-    private fun playing(): Boolean = when (playback?.state) {
-        PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING -> true
-        else -> false
-    }
+    private fun playing() = MediaSwipePolicy.playing(playback?.state)
 
     private fun artBitmap(meta: MediaMetadata): Bitmap? =
         meta.getBitmap(MediaMetadata.METADATA_KEY_ART)

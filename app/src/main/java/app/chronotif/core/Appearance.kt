@@ -99,7 +99,7 @@ object Appearance {
      */
     fun stock(hyperOs: Int?): Style = if (hyperOs != null && hyperOs >= 4) Style.GLASS else Style.CLASSIC
 
-    /** HyperOS's major version from `ro.mi.os.version.name` ("OS4.0" is 4), or null on any other system. */
+    /** HyperOS's major version from its version name ("OS4.0" is 4) or build number ("OS4.0.1.0.XPSIDXM"), or null on any other system. */
     fun hyperOs(versionName: String?): Int? =
         versionName?.let { Regex("""^OS(\d+)""").find(it.trim())?.groupValues?.get(1)?.toIntOrNull() }
 

@@ -13,7 +13,6 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -64,12 +63,8 @@ class FirstRunActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         Prefs.firstRunStarted = true
         savedInstanceState?.let { s ->
             page = s.getString(PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: page
@@ -96,18 +91,14 @@ class FirstRunActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
             setOnClickListener {
-                FirstRun.reached(Usage.SetupStep.SKIPPED)
+                UsageData.setupStep(Usage.SetupStep.SKIPPED)
                 leave()
             }
         }
         val root = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
+            padForBars()
         }
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -143,8 +134,9 @@ class FirstRunActivity : Activity() {
         }
     }
 
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback only for apps that opt in.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // Up to Android 15, Back arrives as a key: 13 to 15 use the callback only for apps that opt in.
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) back()
             return true
@@ -189,10 +181,10 @@ class FirstRunActivity : Activity() {
         if (changed) {
             scroll.scrollTo(0, 0)
             when (p) {
-                Page.WELCOME -> FirstRun.reached(Usage.SetupStep.WELCOME)
-                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
-                Page.XIAOMI -> FirstRun.reached(Usage.SetupStep.XIAOMI)
-                Page.DONE -> FirstRun.reached(Usage.SetupStep.DONE)
+                Page.WELCOME -> UsageData.setupStep(Usage.SetupStep.WELCOME)
+                Page.LISTENER -> if (restricted && !granted(p)) UsageData.setupStep(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
+                Page.XIAOMI -> UsageData.setupStep(Usage.SetupStep.XIAOMI)
+                Page.DONE -> UsageData.setupStep(Usage.SetupStep.DONE)
                 else -> {}
             }
         }
@@ -204,7 +196,7 @@ class FirstRunActivity : Activity() {
         heading(getString(R.string.app_name), getString(R.string.first_run_welcome_body))
         val seeIt = {
             seen = true
-            FirstRun.reached(Usage.SetupStep.SEE_IT)
+            UsageData.setupStep(Usage.SetupStep.SEE_IT)
             startActivity(Intent(this, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_SEE_IT, true))
         }
         val setUp = { next() }

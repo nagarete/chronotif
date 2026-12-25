@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
@@ -245,11 +244,10 @@ object HandleActions {
     /** Sound is playing, or a player is playing or buffering; the sessions need notification access. */
     private fun playing(context: Context, audio: AudioManager): Boolean {
         if (audio.isMusicActive) return true
-        val busy = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING)
         return runCatching {
             context.getSystemService(MediaSessionManager::class.java)
                 .getActiveSessions(ComponentName(context, ListenerService::class.java))
-                .any { it.playbackState?.state in busy }
+                .any { MediaSwipePolicy.playing(it.playbackState?.state) }
         }.getOrDefault(false)
     }
 

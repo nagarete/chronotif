@@ -346,13 +346,7 @@ object Tutorial {
     private val canAddTile: (Context) -> Boolean = { android.os.Build.VERSION.SDK_INT >= 33 }
 
     private val panelTile = Extra(R.string.tutorial_add_tile, R.string.tutorial_add_tile_manual, canAddTile, aside = true) { ctx ->
-        if (android.os.Build.VERSION.SDK_INT < 33) return@Extra
-        ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-            android.content.ComponentName(ctx, PanelTile::class.java),
-            ctx.getString(R.string.app_name),
-            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_tile),
-            ctx.mainExecutor,
-        ) {}
+        askToAddTile(ctx, PanelTile::class.java, R.string.app_name, R.drawable.ic_tile)
     }
 
     /** The first edge-handle gesture set to [action], which a step names, or null when none is. */
@@ -367,16 +361,6 @@ object Tutorial {
         HandleGesture.SWIPE_DOWN -> R.string.handle_do_swipe_down
         HandleGesture.SWIPE_UP -> R.string.handle_do_swipe_up
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
-    }
-
-    /** "Tap", as Settings → Edge handle names it, for a list of what each does. */
-    private fun gestureName(g: HandleGesture) = when (g) {
-        HandleGesture.TAP -> R.string.handle_gesture_tap
-        HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
-        HandleGesture.HOLD -> R.string.handle_gesture_hold
-        HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
-        HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
-        HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
     /**
@@ -451,7 +435,7 @@ object Tutorial {
         Step(R.string.tutorial_handle_try_title, { ctx ->
             if (!handleShown(ctx)) return@Step ctx.getString(R.string.tutorial_handle_off)
             val lines = HandleGesture.entries.filter { Prefs.handleAction(it) != HandleAction.NONE }.joinToString("\n") {
-                ctx.getString(R.string.tutorial_handle_line, ctx.getString(gestureName(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
+                ctx.getString(R.string.tutorial_handle_line, ctx.getString(ShortcutPicker.label(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
             }
             ctx.getString(R.string.tutorial_handle_try_body) + "\n\n" + lines
         }, { r, e -> e == Event.HANDLE_GESTURE && r.gestures.size >= 2 },

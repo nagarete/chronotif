@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Looper
+import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
@@ -76,6 +77,15 @@ internal fun allowSetup(context: Context) {
     ShadowSettings.setCanDrawOverlays(true)
 }
 
+/**
+ * Ends the Tutorial. It is one object for the app, and a screen a test destroys without stopping stays
+ * marked as shown, which keeps a run going into the next test.
+ */
+internal fun endTutorial() {
+    Tutorial.Surface.entries.forEach { Tutorial.shown(it, false) }
+    Tutorial.pause()
+}
+
 /** The overlay Panel's window, the newest one if several are up. */
 internal fun panelRoot(context: Context): ViewGroup =
     Shadow.extract<ShadowWindowManagerImpl>(context.getSystemService(WindowManager::class.java)).views
@@ -90,15 +100,22 @@ internal fun launcherApp(context: Context, label: String, pkg: String = "test.${
         nonLocalizedLabel = label
         applicationInfo = ApplicationInfo().also { it.packageName = pkg }
     }
-    val internalInfo = Class.forName("android.content.pm.LauncherActivityInfoInternal")
-    val internal = ReflectionHelpers.callConstructor(internalInfo,
-        ClassParameter.from(ActivityInfo::class.java, info),
-        ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
-        ClassParameter.from(UserHandle::class.java, user))
-    shadowOf(context.getSystemService(LauncherApps::class.java)).addActivity(user,
+    val listed = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
         ReflectionHelpers.callConstructor(LauncherActivityInfo::class.java,
             ClassParameter.from(Context::class.java, context),
-            ClassParameter.from(internalInfo, internal)))
+            ClassParameter.from(ActivityInfo::class.java, info),
+            ClassParameter.from(UserHandle::class.java, user))
+    } else {
+        val internalInfo = Class.forName("android.content.pm.LauncherActivityInfoInternal")
+        val internal = ReflectionHelpers.callConstructor(internalInfo,
+            ClassParameter.from(ActivityInfo::class.java, info),
+            ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
+            ClassParameter.from(UserHandle::class.java, user))
+        ReflectionHelpers.callConstructor(LauncherActivityInfo::class.java,
+            ClassParameter.from(Context::class.java, context),
+            ClassParameter.from(internalInfo, internal))
+    }
+    shadowOf(context.getSystemService(LauncherApps::class.java)).addActivity(user, listed)
 }
 
 /** For a card drawn on its own: whatever is done to it does nothing. */

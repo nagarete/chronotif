@@ -53,11 +53,7 @@ class TutorialTest {
     }
 
     @After
-    fun end() {
-        // Tutorial is one object for the app: leave no screen marked as shown for the next test.
-        Tutorial.Surface.entries.forEach { Tutorial.shown(it, false) }
-        Tutorial.pause()
-    }
+    fun end() = endTutorial()
 
     @Suppress("DEPRECATION")
     private fun postReal(title: String) = NotifStore.post(StatusBarNotification("example.bank", "example.bank", 7, null,

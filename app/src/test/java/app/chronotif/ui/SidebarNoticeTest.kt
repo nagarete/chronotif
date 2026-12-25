@@ -44,12 +44,6 @@ class SidebarNoticeTest {
     private fun SetupActivity.shownText(text: Int) =
         views(window.decorView).firstOrNull { it is TextView && it.isShown && it.text == getString(text) }
 
-    @Test fun `HyperOS's version comes from its build number`() {
-        assertEquals(4, HyperOsSidebar.hyperOsVersion("OS4.0.1.0.XPSIDXM"))
-        assertEquals(3, HyperOsSidebar.hyperOsVersion("OS3.0.5.0.WNOMIXM"))
-        assertEquals(0, HyperOsSidebar.hyperOsVersion("V14.0.4.0.TJGMIXM"))
-    }
-
     @Test fun `only HyperOS 4 and later with the Sidebar on blocks Back`() {
         sidebar(true)
         assertTrue(HyperOsSidebar.blocksBack(context, "OS4.0.1.0.XPSIDXM"))

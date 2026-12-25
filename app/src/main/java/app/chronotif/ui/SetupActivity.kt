@@ -3,8 +3,6 @@
 package app.chronotif.ui
 
 import android.app.Activity
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -13,7 +11,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.Icon
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
@@ -50,6 +47,7 @@ import app.chronotif.Tutorial
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
 import app.chronotif.UsageData
+import app.chronotif.askToAddTile
 import app.chronotif.core.Appearance
 import app.chronotif.core.CardSize
 import app.chronotif.core.HandleCount
@@ -198,11 +196,7 @@ class SetupActivity : Activity() {
             finish()
             return
         }
-        Ui.edgeToEdge(window)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         wide = resources.configuration.screenWidthDp >= 600
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -975,7 +969,7 @@ class SetupActivity : Activity() {
                 done -> R.string.tutorial_again
                 else -> R.string.tutorial_start
             })
-            paint(start, filled = part == Tutorial.upNext())
+            c.paintPill(start, filled = part == Tutorial.upNext())
         }
     }
 
@@ -1037,10 +1031,7 @@ class SetupActivity : Activity() {
                 Panel.open(this, from = Usage.PanelFrom.SETTINGS)
             })
             if (Build.VERSION.SDK_INT >= 33) item(null, getString(R.string.tile_hint), trailing = button(getString(R.string.add), filled = false) {
-                getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(this, PanelTile::class.java), getString(R.string.app_name),
-                    Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
-                ) {}
+                askToAddTile(this, PanelTile::class.java, R.string.app_name, R.drawable.ic_tile)
             })
         }
     }
@@ -1419,17 +1410,8 @@ class SetupActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33 && !Prefs.superpowersTileAdded) {
                 item(null, getString(R.string.superpowers_tile_hint), content = LinearLayout(this).apply {
                     addView(button("+ " + getString(R.string.superpowers_service_label), filled = false) {
-                        getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(context, app.chronotif.SuperpowersTile::class.java),
-                            getString(R.string.superpowers_service_label),
-                            Icon.createWithResource(context, R.drawable.ic_superpowers),
-                            mainExecutor,
-                        ) { result ->
-                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
-                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                                Prefs.superpowersTileAdded = true
-                            }
+                        askToAddTile(context, app.chronotif.SuperpowersTile::class.java, R.string.superpowers_service_label, R.drawable.ic_superpowers) { added ->
+                            if (added) Prefs.superpowersTileAdded = true
                             body.post { if (current == Section.SUPERPOWERS) reshow() }
                         }
                     })
@@ -1790,17 +1772,8 @@ class SetupActivity : Activity() {
             } else if (Build.VERSION.SDK_INT >= 33 && !Prefs.qrTileAdded) {
                 item(null, getString(R.string.qr_tile_hint), content = LinearLayout(this).apply {
                     addView(button("+ " + getString(R.string.qr_tile_label), filled = false) {
-                        getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(context, app.chronotif.QrTile::class.java),
-                            getString(R.string.qr_tile_label),
-                            Icon.createWithResource(context, R.drawable.ic_qr),
-                            mainExecutor,
-                        ) { result ->
-                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
-                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                                Prefs.qrTileAdded = true
-                            }
+                        askToAddTile(context, app.chronotif.QrTile::class.java, R.string.qr_tile_label, R.drawable.ic_qr) { added ->
+                            if (added) Prefs.qrTileAdded = true
                             body.post { if (current == Section.LOCK) reshow() }
                         }
                     })
@@ -1826,8 +1799,8 @@ class SetupActivity : Activity() {
         val desc = if (g == app.chronotif.core.HandleGesture.DOUBLE_TAP && action != app.chronotif.core.HandleAction.NONE)
             getString(R.string.handle_double_tap_wait) else null
         val actionId = Prefs.handleActionId(g)
-        item(gestureTitle(g), desc, trailing = actionValue(action, appKey, actionId), onClick = {
-            ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
+        item(ShortcutPicker.label(g), desc, trailing = actionValue(action, appKey, actionId), onClick = {
+            ShortcutPicker(this, c, getString(ShortcutPicker.label(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
                 currentAction = actionId, onAction = { a ->
                     Prefs.setHandleAction(g, app.chronotif.core.HandleAction.ACTION, null, a.id)
                     app.chronotif.StatusBarSwipe.instance?.refresh()
@@ -1843,15 +1816,6 @@ class SetupActivity : Activity() {
                 reshow()
             }.show()
         })
-    }
-
-    private fun gestureTitle(g: app.chronotif.core.HandleGesture) = when (g) {
-        app.chronotif.core.HandleGesture.TAP -> R.string.handle_gesture_tap
-        app.chronotif.core.HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
-        app.chronotif.core.HandleGesture.HOLD -> R.string.handle_gesture_hold
-        app.chronotif.core.HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
-        app.chronotif.core.HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
-        app.chronotif.core.HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
     /** What a gesture or corner is set to, for its row: the action's name and icon, the app's, or the Custom action's. */
@@ -2153,11 +2117,7 @@ class SetupActivity : Activity() {
                 val side = if (wide) maxOf(dp(16), (resources.displayMetrics.widthPixels - dp(560)) / 2) else dp(12)
                 setMargins(side, 0, side, dp(12))
             })
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
+            padForBars()
         }
         root.addView(sheet, FrameLayout.LayoutParams(-1, -1))
         sheet.requestApplyInsets()
@@ -2350,14 +2310,7 @@ class SetupActivity : Activity() {
         openSearch(said)
     }
 
-    private fun micButton() = ImageView(this).apply {
-        setImageResource(R.drawable.ic_mic)
-        imageTintList = ColorStateList.valueOf(c.textSecondary)
-        scaleType = ImageView.ScaleType.CENTER
-        background = c.pressable(0, dp(24).toFloat())
-        contentDescription = getString(R.string.settings_search_voice)
-        setOnClickListener { listen() }
-    }
+    private fun micButton() = c.iconButton(this, R.drawable.ic_mic, R.string.settings_search_voice, c.textSecondary) { listen() }
 
     /** The bar over the section list, and over every page on a wide screen: it opens search. */
     private fun searchBar() = LinearLayout(this).apply {
@@ -2383,18 +2336,12 @@ class SetupActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), dp(4), dp(16), 0)
-        fun icon(res: Int, name: Int, act: () -> Unit) = ImageView(context).apply {
-            setImageResource(res)
-            imageTintList = ColorStateList.valueOf(c.text)
-            scaleType = ImageView.ScaleType.CENTER
-            background = c.pressable(0, dp(24).toFloat())
-            contentDescription = getString(name)
-            setOnClickListener { act() }
-        }
-        addView(icon(R.drawable.ic_arrow_back, if (fromTutorial) R.string.tutorial_return else R.string.settings_sections) { if (fromTutorial) finish() else goHome() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(c.iconButton(context, R.drawable.ic_arrow_back, if (fromTutorial) R.string.tutorial_return else R.string.settings_sections) {
+            if (fromTutorial) finish() else goHome()
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         pageTitle = text("", 24f, weight = 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         addView(pageTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
-        addView(icon(R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(c.iconButton(context, R.drawable.ic_search, R.string.settings_search_hint) { openSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         pageSwitch = FrameLayout(context)
         addView(pageSwitch, Ui.lp(-2))
     }
@@ -2411,27 +2358,14 @@ class SetupActivity : Activity() {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(4), 0, dp(4), 0)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    if (searching) showResults()
-                }
-            })
+            onTyped { if (searching) showResults() }
             setOnEditorActionListener { _, _, _ ->
                 resultRows.firstOrNull()?.view?.takeIf { it.visibility == View.VISIBLE }
                     ?.let { (it.getTag(R.id.search_entry) as? Entry)?.let(::pick) }
                 true
             }
         }
-        clearQuery = ImageView(this).apply {
-            setImageResource(R.drawable.ic_close)
-            imageTintList = ColorStateList.valueOf(c.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-            background = c.pressable(0, dp(24).toFloat())
-            contentDescription = getString(R.string.clear)
-            setOnClickListener { query.setText("") }
-        }
+        clearQuery = c.iconButton(this, R.drawable.ic_close, R.string.clear, c.textSecondary) { query.setText("") }
         results = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
@@ -2451,14 +2385,7 @@ class SetupActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_arrow_back)
-                    imageTintList = ColorStateList.valueOf(c.text)
-                    scaleType = ImageView.ScaleType.CENTER
-                    background = c.pressable(0, dp(24).toFloat())
-                    contentDescription = getString(R.string.close)
-                    setOnClickListener { closeSearch() }
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.close) { closeSearch() }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(query, LinearLayout.LayoutParams(0, dp(48), 1f))
                 addView(clearQuery, LinearLayout.LayoutParams(dp(48), dp(48)))
                 if (canSpeak) addView(micButton(), LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -2847,13 +2774,7 @@ class SetupActivity : Activity() {
     // --- Setting helpers ---
 
     private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
-        TextView(this).apply {
-            text = s
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-            setTextColor(if (secondary) c.textSecondary else c.text)
-            setLineSpacing(0f, 1.1f)
-        }
+        c.label(this, s, sp, weight, if (secondary) c.textSecondary else c.text)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
@@ -2917,19 +2838,7 @@ class SetupActivity : Activity() {
         return row
     }
 
-    /** A pill-shaped button: filled for the thing to do next, tonal otherwise. */
-    private fun button(label: CharSequence, filled: Boolean, onClick: () -> Unit) = text(label, 14f, weight = 600).apply {
-        gravity = Gravity.CENTER
-        minHeight = dp(40)
-        setPadding(dp(20), 0, dp(20), 0)
-        paint(this, filled)
-        setOnClickListener { onClick() }
-    }
-
-    private fun paint(button: TextView, filled: Boolean) {
-        button.setTextColor(if (filled) c.onPrimary else c.text)
-        button.background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
-    }
+    private fun button(label: CharSequence, filled: Boolean, onClick: () -> Unit) = c.pill(this, label, filled, onClick)
 
     /**
      * A section's own on/off, above every Tab so it never hides behind one: a filled bar at the
@@ -3192,7 +3101,7 @@ class SetupActivity : Activity() {
         val refresh = {
             if (granted == null) {
                 button.setText(R.string.open)
-                paint(button, filled = false)
+                c.paintPill(button, filled = false)
             } else {
                 // Stays tappable when granted: ROMs can drop a grant (or the binding) behind
                 // our back, and the settings screen is the only way to repair it.
@@ -3202,7 +3111,7 @@ class SetupActivity : Activity() {
                     broken() -> R.string.reconnect
                     else -> R.string.granted
                 })
-                paint(button, filled = !ok)
+                c.paintPill(button, filled = !ok)
             }
         }
         refresh()

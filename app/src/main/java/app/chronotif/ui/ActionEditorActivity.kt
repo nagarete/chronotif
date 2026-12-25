@@ -7,17 +7,13 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -58,11 +54,7 @@ class ActionEditorActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(32))
@@ -81,14 +73,7 @@ class ActionEditorActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_back)
-                imageTintList = ColorStateList.valueOf(c.text)
-                scaleType = ImageView.ScaleType.CENTER
-                background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
-                contentDescription = getString(R.string.close)
-                setOnClickListener { leave() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.close) { leave() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
             addView(save, Ui.lp(-2))
         }
@@ -497,21 +482,12 @@ class ActionEditorActivity : Activity() {
                 minLines = 2
                 gravity = Gravity.TOP or Gravity.START
             }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
-            })
+            onTyped(onChange)
         }
         row(title, note, content = edit)
     }
 
     private fun choice(title: Int, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(dp(4), 0) }
-            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        }
         val views = labels.map { l ->
             text(l, 13f, weight = 500).apply {
                 gravity = Gravity.CENTER
@@ -521,30 +497,15 @@ class ActionEditorActivity : Activity() {
                 setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 minHeight = dp(40)
                 setPadding(dp(4), dp(8), dp(4), dp(8))
-            }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+            }
         }
-        fun paint(at: Int) = views.forEachIndexed { i, v -> c.segment(v, i == at) }
-        paint(selected)
-        views.forEachIndexed { i, v -> v.setOnClickListener { paint(i); onPick(i) } }
-        row(title, null, content = row)
+        row(title, null, content = c.segments(this, views, selected, onPick))
     }
 
-    private fun pill(label: String, filled: Boolean, onClick: () -> Unit) = text(label, 14f, weight = 600).apply {
-        gravity = Gravity.CENTER
-        minHeight = dp(40)
-        setPadding(dp(20), 0, dp(20), 0)
-        setTextColor(if (filled) c.onPrimary else c.text)
-        background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
-        setOnClickListener { onClick() }
-    }
+    private fun pill(label: String, filled: Boolean, onClick: () -> Unit) = c.pill(this, label, filled, onClick)
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(this).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-        setLineSpacing(0f, 1.1f)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(this, s, sp, weight, color)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 

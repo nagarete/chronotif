@@ -34,12 +34,7 @@ class SearchActivityTest {
         Prefs.init(context)
     }
 
-    // A destroyed controller never stops its activity, so Search stays marked as shown in the
-    // Tutorial, which is one object for the app.
-    @org.junit.After fun forgetSearch() {
-        app.chronotif.Tutorial.Surface.entries.forEach { app.chronotif.Tutorial.shown(it, false) }
-        app.chronotif.Tutorial.pause()
-    }
+    @org.junit.After fun forgetSearch() = app.chronotif.endTutorial()
 
     /** Opens Search with [query] typed, runs [block], then closes it. */
     private inline fun <T> withSearch(query: String = "", block: (ActivityController<SearchActivity>, SearchOverlay) -> T): T {
@@ -195,6 +190,39 @@ class SearchActivityTest {
     @Test fun inTheTutorialsSearchPartTheWebRowSaysWhatWouldOpenInstead() {
         assertEquals("In the tutorial nothing opens. Otherwise your browser would.",
             tapInTutorialSearch("example.com", "Open example.com"))
+    }
+
+    // ADR 0038: Chrome takes no search, so the row copies it, and what's searched in private stays out of copy previews.
+    @Config(sdk = [30])
+    @Test fun thePrivateRowMarksWhatItCopiesSensitiveBelowAndroid13Too() {
+        val pm = shadowOf(context.packageManager)
+        fun activity(cls: String, filter: android.content.IntentFilter) {
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply {
+                packageName = "com.android.chrome"
+                name = cls
+                exported = true
+                applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = packageName }
+            })
+            pm.addIntentFilterForActivity(android.content.ComponentName("com.android.chrome", cls), filter)
+        }
+        activity("chrome.Main", android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply {
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+            addDataScheme("https")
+        })
+        activity("chrome.Incognito", android.content.IntentFilter(app.chronotif.BrowserTabs.CHROMIUM_PRIVATE).apply {
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+        })
+        app.chronotif.launcherApp(context, "Chrome", "com.android.chrome")
+        withSearch { _, search ->
+            typeInto(search, "newjeans")
+            fun row() = views(search).lastOrNull { v -> v.hasOnClickListeners() && texts(v).any { "Incognito" in it } }
+            idleUntil { row() != null }
+            row()!!.performClick()
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+            assertEquals("newjeans", clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        }
     }
 
     /** One event an hour from now, as the calendar provider lists it. */

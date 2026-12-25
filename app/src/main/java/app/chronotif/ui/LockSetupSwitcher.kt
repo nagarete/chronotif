@@ -8,22 +8,17 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import app.chronotif.LockLook
 import app.chronotif.LockSetups
 import app.chronotif.R
@@ -41,7 +36,7 @@ import kotlin.math.roundToInt
 class LockSetupSwitcher private constructor(
     context: Context,
     private val actions: Actions,
-) : FrameLayout(context), Overlay {
+) : OverlayView(context) {
 
     interface Actions {
         /** Puts setup [id] in use on the view; the switcher closes itself. */
@@ -88,16 +83,11 @@ class LockSetupSwitcher private constructor(
             showInUse()
         }
     }
-    private var closing = false
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
 
     init {
         // Dark enough that the view behind doesn't compete with the pages.
         setBackgroundColor(0xE6000000.toInt())
         accessibilityPaneTitle = context.getString(R.string.lock_setups)
-        isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
         // A tap on the dim around the pages closes it.
         setOnClickListener { close() }
 
@@ -128,11 +118,7 @@ class LockSetupSwitcher private constructor(
             addView(customise, Ui.lp(-2).apply { topMargin = dp(20) })
         }
         addView(column, LayoutParams(-1, -2, Gravity.CENTER))
-        setOnApplyWindowInsetsListener { _, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars()
         update()
     }
 
@@ -205,37 +191,10 @@ class LockSetupSwitcher private constructor(
         customise.visibility = if (pager.middle < setups.size) View.VISIBLE else View.INVISIBLE
     }
 
-    override fun close() {
-        if (closing) return
-        closing = true
-        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
-    }
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // TalkBack says what opened and how it works.
         announceForAccessibility(context.getString(R.string.lock_setups) + ". " + context.getString(R.string.lock_setups_switch_hint))
-        alpha = 0f
-        animate().alpha(1f).setDuration(Motion.ms(150)).start()
-        requestApplyInsets()
-        if (Build.VERSION.SDK_INT >= 33) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
-        super.onDetachedFromWindow()
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = closing || super.dispatchTouchEvent(ev)
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     /**

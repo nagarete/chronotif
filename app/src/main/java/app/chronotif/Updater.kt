@@ -168,7 +168,7 @@ object Updater {
         if (js.getPendingJob(JOB_ID)?.extras?.getInt(KEY_JOB_VERSION) == JOB_VERSION) return
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateJob::class.java))
             .setPeriodic(TimeUnit.DAYS.toMillis(1))
-            // The check reads a redirect or a small feed and the APK is under 1 MB (ADR 0027),
+            // The check reads a redirect or a small feed and the APK is small (ADR 0027),
             // so it runs on any network.
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setExtras(PersistableBundle().apply { putInt(KEY_JOB_VERSION, JOB_VERSION) })
