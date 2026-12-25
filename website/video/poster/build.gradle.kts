@@ -32,11 +32,10 @@ android {
                 applicationId = "app.chronotif.demo.${app.id}"
                 resValue("string", "app_name", app.label)
                 resValue("color", "brand", app.color)
-                buildConfigField("String", "DEMO_APP", "\"${app.id}\"")
             }
         }
     }
-    buildFeatures { buildConfig = true; resValues = true }
+    buildFeatures { resValues = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

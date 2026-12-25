@@ -1,7 +1,9 @@
 // Records the website's interactive demo as a vertical clip, straight from the built dist/.
+// Writes demo.mp4 and still.png, the two files edit.sh reads. --still writes only still.png.
 // Usage: PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node demo-capture.mjs <out-dir> [--still]
 import { createRequire } from "node:module";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { extname, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,18 +44,18 @@ await page.evaluate(() => {
   document.body.style.setProperty("--s", Math.min(500 / d.width, 900 / d.height).toFixed(3));
 });
 await page.waitForTimeout(500);
+await page.screenshot({ path: join(out, "still.png") });
 if (still) {
-  await page.screenshot({ path: join(out, "still.png") });
   await browser.close();
   process.exit(0);
 }
 
 const cdp = await page.context().newCDPSession(page);
-const frames = [];
+const frames = [], writes = [];
 cdp.on("Page.screencastFrame", async ({ data, metadata, sessionId }) => {
   const file = join(out, `f${String(frames.length).padStart(5, "0")}.jpg`);
   frames.push({ file, t: metadata.timestamp });
-  writeFile(file, Buffer.from(data, "base64"));
+  writes.push(writeFile(file, Buffer.from(data, "base64")));
   cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
 });
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: 1080, maxHeight: 1920 });
@@ -73,4 +75,8 @@ const lines = frames.map((f, i) => `file '${f.file.split("/").pop()}'\nduration 
 await writeFile(join(out, "frames.txt"), lines.join("\n") + `\nfile '${frames.at(-1).file.split("/").pop()}'\n`);
 await writeFile(join(out, "marks.json"), JSON.stringify({ first: frames[0]?.t, marks }, null, 2));
 await browser.close();
+await Promise.all(writes);
+const ff = spawnSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "concat", "-i", join(out, "frames.txt"),
+  "-vf", "fps=30,scale=1080:1920,format=yuv420p", "-c:v", "libx264", "-crf", "12", "-preset", "slow", join(out, "demo.mp4")], { stdio: "inherit" });
+if (ff.status !== 0) throw new Error("ffmpeg could not encode demo.mp4");
 console.log(`${frames.length} frames`);

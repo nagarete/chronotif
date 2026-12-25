@@ -1,9 +1,8 @@
-// Renders trailer.html frame by frame into an mp4 (1080 wide, 30 fps).
-// Usage: PLAYWRIGHT_CORE=... node render.mjs <out.mp4> [--page vs.html] [--stills 1,5,9]
+// Renders a trailer page frame by frame into an mp4 (1080 wide, 30 fps).
+// Usage: PLAYWRIGHT_CORE=... node render.mjs [out.mp4] [--page vs.html] [--stills 1,5,9]
 //   [--query "cut=A&h=1350"] [--height 1350] [--duration 8] [--frames raw/t40/frames]
-// Pages that show phone takes read them from ../raw/reddit/frames/<take>/, or from the folder given
-// with --frames (relative to website/video); the frame counts are handed to the page as
-// window.TAKE_FRAMES before it loads.
+// The page gets each take's frame count as window.TAKE_FRAMES, counted in --frames (relative to
+// website/video, raw/reddit/frames by default). Which folder its images come from is up to the page.
 import { createRequire } from "node:module";
 import { readFile, readdir, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -13,12 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE ?? "playwright-core");
-const outFile = process.argv[2] ?? join(here, "../out/chronotif-trailer.mp4");
-const stillsArg = process.argv.indexOf("--stills");
-const stills = stillsArg > 0 ? process.argv[stillsArg + 1].split(",").map(Number) : null;
-const pageArg = process.argv.indexOf("--page");
-const pageFile = pageArg > 0 ? process.argv[pageArg + 1] : "trailer.html";
+const outFile = process.argv[2] ?? join(here, "../raw/vs-silent.mp4");
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const stills = arg("--stills")?.split(",").map(Number);
+const pageFile = arg("--page") ?? "vs.html";
 const query = arg("--query") ?? "";
 const height = Number(arg("--height") ?? 1920);
 const FPS = 30;
@@ -26,7 +23,10 @@ const frames = {};
 try {
   const root = join(here, "..", arg("--frames") ?? "raw/reddit/frames");
   for (const take of await readdir(root)) frames[take] = (await readdir(join(root, take))).filter((f) => f.endsWith(".jpg")).length;
-} catch {}
+} catch (e) {
+  // Drawn pages have no takes, so only the default folder may be missing.
+  if (arg("--frames") || e.code !== "ENOENT") throw e;
+}
 
 const font = (await readFile(join(here,
   "../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2"))).toString("base64");
@@ -53,6 +53,7 @@ await mkdir(dirname(outFile), { recursive: true });
 const duration = Number(arg("--duration") ?? 0) || await page.evaluate(() => window.DURATION);
 const ff = spawn("ffmpeg", ["-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
   "-c:v", "libx264", "-crf", "16", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", outFile], { stdio: ["pipe", "inherit", "inherit"] });
+const encoded = new Promise((r) => ff.on("close", r));
 const total = Math.round(duration * FPS);
 for (let f = 0; f < total; f++) {
   await page.evaluate((t) => window.render(t), f / FPS);
@@ -60,6 +61,10 @@ for (let f = 0; f < total; f++) {
   if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
 }
 ff.stdin.end();
-await new Promise((r) => ff.on("close", r));
+const code = await encoded;
 await browser.close();
+if (code !== 0) {
+  console.error(`ffmpeg failed on ${outFile} (exit code ${code})`);
+  process.exit(1);
+}
 console.log(outFile, `${total} frames`);

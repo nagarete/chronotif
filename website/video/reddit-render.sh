@@ -6,12 +6,10 @@ cd "$(dirname "$0")"
 export PLAYWRIGHT_CORE=${PLAYWRIGHT_CORE:-/usr/lib/node_modules/@playwright/cli/node_modules/playwright-core}
 MUSIC=${MUSIC:-raw/music/phonk-pantheon.mp3} MUSIC_START=${MUSIC_START:-8}
 mkdir -p out/reddit raw/reddit
-for h in 1350 1920; do
-  for cut in A B C; do
-    node trailer/render.mjs "raw/reddit/$cut-$h.mp4" --page reddit.html --query "cut=$cut&h=$h" --height "$h" &
-  done
-  wait
-done
+render() { node trailer/render.mjs "raw/reddit/$1-$2.mp4" --page reddit.html --query "cut=$1&h=$2" --height "$2"; }
+export -f render
+# Three at a time. xargs fails when any render does, so an older render is never copied as the new one.
+printf '%s\n' {A,B,C}\ {1350,1920} | xargs -P3 -L1 bash -c 'render "$@"' _
 for h in 1350 1920; do
   for cut in A B C; do
     cp "raw/reddit/$cut-$h.mp4" "out/reddit/chronotif-reddit-$cut-$h-silent.mp4"
