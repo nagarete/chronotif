@@ -793,13 +793,14 @@ class NotifList(
         host.guarded { if (source.action(host.context, e, a)) host.launched() }
     }
 
-    override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) {
-        val a = e.n.actions?.getOrNull(index) ?: return
-        source.reply(host.context, e, a, text)
+    override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence): Boolean {
+        val a = e.n.actions?.getOrNull(index) ?: return false
+        if (!source.reply(host.context, e, a, text)) return false
         replying = null
         expanded -= id
         expanded -= e.key
         render()
+        return true
     }
 
     override fun onDismiss(e: Entry) {
@@ -853,10 +854,10 @@ class NotifList(
 
             override fun replyElsewhere(index: Int) = host.guarded { host.replyElsewhere(live(e), index) }
 
-            override fun sendReply(index: Int, text: CharSequence) {
+            override fun sendReply(index: Int, text: CharSequence): Boolean {
                 val now = live(e)
-                val a = now.n.actions?.getOrNull(index) ?: return
-                source.reply(host.context, now, a, text)
+                val a = now.n.actions?.getOrNull(index) ?: return false
+                return source.reply(host.context, now, a, text)
             }
 
             override fun viewImages(anchor: View, items: List<Viewable>, start: Int) = onViewImages(anchor, e, items, start)
