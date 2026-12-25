@@ -1030,7 +1030,7 @@ class SearchOverlay private constructor(
         }
     }
 
-    /** A typed number that no contact has: call, message, and WhatsApp when it's installed. */
+    /** A typed number that no contact has: call, message, and WhatsApp when it's installed and the number is a whole one. */
     private fun numberRow(number: String): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -1048,7 +1048,8 @@ class SearchOverlay private constructor(
             addView(Ui.text(context, 13f, pal.textSecondary, lines = 1).apply { setText(R.string.search_number) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val whatsApp = PersonalData.whatsAppPackages.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.mine && it.component.packageName == pkg } }
-        if (whatsApp != null) {
+        val international = if (whatsApp != null) PersonalData.international(context, number) else null
+        if (whatsApp != null && international != null) {
             addView(ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(dp(11), dp(11), dp(11), dp(11))
@@ -1057,7 +1058,7 @@ class SearchOverlay private constructor(
                 Launchables.icon(context, whatsApp) { setImageDrawable(RoundedIcon(it)) }
                 setOnClickListener {
                     launchIf(Usage.Count.SEARCH_NUMBER, whatsApp.label) {
-                        PersonalData.whatsAppNumber(host.context, number, whatsApp.component.packageName)
+                        PersonalData.whatsAppNumber(host.context, international, whatsApp.component.packageName)
                     }
                 }
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
