@@ -71,6 +71,15 @@ class CustomActionsTest {
         return result
     }
 
+    @Test fun `a shared table or contact card reaches the file entry, and plain text only the text one`() {
+        fun entries(type: String) = context.packageManager.queryIntentActivities(
+            android.content.Intent(android.content.Intent.ACTION_SEND).setType(type),
+            android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS or android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.name.substringAfterLast('.') }
+        for (type in listOf("text/csv", "text/x-vcard", "text/html", "image/png")) assertEquals(type, listOf("ShareFile"), entries(type))
+        assertEquals(listOf("ShareText"), entries("text/plain"))
+    }
+
     @Test fun `a keystore that refuses to seal fails the save and changes nothing`() {
         CustomActions.forget()
         prefs().edit().clear().commit()
