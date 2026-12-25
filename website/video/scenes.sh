@@ -10,8 +10,8 @@
 #                                  (records NAME from the wake when given)
 #   ./scenes.sh arrive    a new message from the hiking group while the panel is open
 #   ./scenes.sh panel     open the debug panel from its edge handle
-#   ./scenes.sh rec NAME SECONDS   record the screen into raw/takes/NAME.mp4 (runs in background:
-#                                  start it, then drive the take)
+#   ./scenes.sh rec NAME SECONDS   record the screen into raw/takes/NAME.mp4; it waits until the
+#                                  recording ends, so start it with & and then drive the take
 #   ./scenes.sh backdrop  a made-up Murmur chat screen, to keep the home screen out of handle takes
 #   ./scenes.sh tap X Y   tap, in screen pixels
 #   ./scenes.sh restore   demo mode off, stable listener back, demo notifications cleared
@@ -124,5 +124,6 @@ case ${1:-} in
     adb shell am stopservice -n app.chronotif.demo.music/app.chronotif.demo.Player >/dev/null || true
     for a in chat parcel calendar bank music steps; do post $a --es do reset || true; done
     ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  # The header comment above, whatever its length.
+  *) sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 1 ;;
 esac

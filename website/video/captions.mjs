@@ -1,5 +1,5 @@
-// Renders each caption in captions.json as a transparent 1080x1920 PNG, in the site's type.
-// Usage: PLAYWRIGHT_CORE=... node captions.mjs <captions.json> <out-dir>
+// Renders each caption in a cuts/NAME.json as a transparent 1080x1920 PNG, in the site's type.
+// Usage: PLAYWRIGHT_CORE=... node captions.mjs <cuts/NAME.json> <out-dir>
 import { createRequire } from "node:module";
 import { readFile, mkdir } from "node:fs/promises";
 import { join, dirname } from "node:path";

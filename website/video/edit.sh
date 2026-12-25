@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 cut=${1:?usage: ./edit.sh NAME}
 raw=raw; tmp=raw/edit/$cut; out=out; caps=raw/captions/$cut
 mkdir -p "$tmp" "$out"
-PLAYWRIGHT_CORE=${PLAYWRIGHT_CORE:-/tmp/promo-tools/node_modules/playwright-core} node captions.mjs "cuts/$cut.json" "$caps" >/dev/null
+PLAYWRIGHT_CORE=${PLAYWRIGHT_CORE:-/usr/lib/node_modules/@playwright/cli/node_modules/playwright-core} node captions.mjs "cuts/$cut.json" "$caps" >/dev/null
 
 W=1080 H=1920 FPS=30 XF=0.35
 PW=672 PH=1440 PX=204 PY=440 R=48   # the phone screen inside the frame
