@@ -260,10 +260,11 @@ class LockActivity : Activity(), NotifList.Host {
         finish()
     }
 
-    // Before Android 13, Back arrives as a key.
+    // Up to Android 15, Back arrives as a key: 13 to 15 use callbacks only for apps that opt in. It
+    // goes to a Preview, the image viewer, Search or the setups switcher first when one is open.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (Build.VERSION.SDK_INT < 33 && event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !Overlay.dismissTop(window.decorView)) back()
             return true
         }
         return super.dispatchKeyEvent(event)

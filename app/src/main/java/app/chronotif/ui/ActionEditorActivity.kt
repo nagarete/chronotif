@@ -385,9 +385,9 @@ class ActionEditorActivity : Activity() {
             .show()
     }
 
-    // Before Android 13, Back arrives as a key.
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback above only for apps that opt in.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 33 && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) leave()
             return true
         }
