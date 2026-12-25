@@ -8,6 +8,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Currency for Search (ADR 0008, ADR 0052): "100 usd", "$100", "€20", "rp 50.000", "100 usd to sgd".
@@ -19,7 +22,7 @@ object Money {
     /** [amount] of [from] asked for, in [to]; [to] is null when the query names no target. */
     data class Query(val amount: Double, val from: String, val to: String?)
 
-    /** Where a conversion's rates come from (ADR 0052). One conversion always uses one source. */
+    /** Where a conversion's rates come from (ADR 0052). One conversion uses one source, but for a pair with a coin ([convertLive]). */
     enum class Source { ECB, WIDER }
 
     /**
@@ -70,8 +73,8 @@ object Money {
     val CODES: Set<String> = ECB_CODES + WIDER_CODES
 
     /**
-     * The ECB's rates when it publishes both currencies, else Wider rates for both: one conversion
-     * never joins two sources. [ecb] is the saved ECB file, which may lack a currency the ECB has
+     * The ECB's rates when it publishes both currencies, else Wider rates for both; only
+     * [convertLive] joins two sources. [ecb] is the saved ECB file, which may lack a currency the ECB has
      * stopped publishing.
      */
     fun source(from: String, to: String, ecb: Rates?): Source =
@@ -128,8 +131,7 @@ object Money {
     private fun amountAndCurrency(s: String, numbers: Numbers): Pair<Double, String>? {
         val start = s.indexOfFirst { it.isDigit() }
         if (start < 0) return null
-        var end = start
-        while (end < s.length && numbers.isNumberChar(s[end])) end++
+        val end = numbers.end(s, start)
         // A trailing separator while typing ("100,") isn't part of the number.
         var numberEnd = end
         while (numberEnd > start && !s[numberEnd - 1].isDigit()) numberEnd--
@@ -150,7 +152,8 @@ object Money {
         return amount to from
     }
 
-    private val WHOLE_GROUPED = Regex("\\d{1,3}([.,\u00A0\u202F]\\d{3})+")
+    /** One separator throughout and no leading 0, so "1,234.567" and "0.500" keep their decimals. */
+    private val WHOLE_GROUPED = Regex("[1-9]\\d{0,2}([.,\u00A0\u202F])\\d{3}(\\1\\d{3})*")
 
     /** Currencies whose cents nobody uses, though ISO 4217 lists some (rupiah) with two. */
     private val WHOLE = setOf("IDR", "JPY", "KRW", "ISK", "HUF")
@@ -160,15 +163,20 @@ object Money {
         runCatching { java.util.Currency.getInstance(code).defaultFractionDigits }.getOrNull()?.takeIf { it >= 0 } ?: 2
 
     /**
-     * Decimals to show [value] of [code] with, as (fewest, most). Money has its usual decimals. A
+     * Decimals to show [value] of [code] with, as (fewest, most). Money has its usual decimals, or
+     * enough for two significant digits when it would round to nothing: 1 rupiah is 0.000054 dollars. A
      * coin's amounts run from 0.0001 BTC to millions of DOGE, so it shows six significant digits
      * with at least two decimals and at most eight, a bitcoin's smallest unit (the satoshi): an
      * amount under 0.001 shows fewer digits, since a part of a satoshi isn't money anyone holds.
      */
     fun decimals(code: String, value: Double): Pair<Int, Int> {
-        if (code !in CRYPTO) return fractionDigits(code).let { it to it }
         val a = kotlin.math.abs(value)
-        val most = if (a == 0.0) 2 else (5 - kotlin.math.floor(kotlin.math.log10(a)).toInt()).coerceIn(2, 8)
+        if (code !in CRYPTO) {
+            val usual = fractionDigits(code)
+            if (a == 0.0 || a > 0.5 / 10.0.pow(usual)) return usual to usual
+            return usual to 1 - floor(log10(a)).toInt()
+        }
+        val most = if (a == 0.0) 2 else (5 - floor(log10(a)).toInt()).coerceIn(2, 8)
         return 2 to most
     }
 

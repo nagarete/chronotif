@@ -243,11 +243,14 @@ object Usage {
 
     /**
      * A crash as its exception types and stack frames, never its messages: a message can quote
-     * whatever value the app was handling, and in Chronotif that's often a notification.
+     * whatever value the app was handling, and in Chronotif that's often a notification. The frames
+     * are the innermost cause's: Android wraps a failure while a screen or service starts in an
+     * exception of its own, whose frames say nothing about Chronotif.
      */
     fun crashProps(t: Throwable): Map<String, Any?> {
-        val types = generateSequence(t) { it.cause.takeIf { c -> c !== it } }.take(5).map { it.javaClass.name }.toList()
-        val frames = t.stackTrace.take(MAX_FRAMES).joinToString("\n") { f ->
+        val chain = generateSequence(t) { it.cause.takeIf { c -> c !== it } }.take(5).toList()
+        val types = chain.map { it.javaClass.name }
+        val frames = (chain.lastOrNull { it.stackTrace.isNotEmpty() } ?: t).stackTrace.take(MAX_FRAMES).joinToString("\n") { f ->
             "${f.className}.${f.methodName}(${f.fileName ?: "?"}:${f.lineNumber})"
         }
         return mapOf("exception" to types.first(), "causes" to types.drop(1).joinToString(" < "), "frames" to frames)
@@ -329,17 +332,5 @@ object Usage {
         else -> quote(v.toString())
     }
 
-    fun quote(s: String): String = buildString {
-        append('"')
-        for (ch in s) when {
-            ch == '"' -> append("\\\"")
-            ch == '\\' -> append("\\\\")
-            ch == '\n' -> append("\\n")
-            ch == '\r' -> append("\\r")
-            ch == '\t' -> append("\\t")
-            ch < ' ' -> append("\\u%04x".format(ch.code))
-            else -> append(ch)
-        }
-        append('"')
-    }
+    fun quote(s: String): String = "\"" + Template.jsonEscape(s) + "\""
 }

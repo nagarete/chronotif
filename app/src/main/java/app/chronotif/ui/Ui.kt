@@ -183,20 +183,22 @@ object Ui {
         LinearLayout.LayoutParams(w, h)
 
     /**
-     * The time as one pass over a list sees it: [now], the start of today and the date format,
+     * The time as one pass over a list sees it: [now], the starts of today and yesterday and the date format,
      * worked out once for every card rather than per card.
      */
     class Today(val now: Long = System.currentTimeMillis()) {
-        val start: Long = Calendar.getInstance().apply {
+        private val midnight = Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        }
+        val start: Long = midnight.timeInMillis
+        val yesterday: Long = midnight.apply { add(Calendar.DAY_OF_MONTH, -1) }.timeInMillis
         val dates: DateFormat by lazy(LazyThreadSafetyMode.NONE) { DateFormat.getDateInstance(DateFormat.SHORT) }
     }
 
     fun relTime(context: Context, t: Long, today: Today = Today()): String =
-        when (val l = RelTime.of(today.now, t, today.start)) {
+        when (val l = RelTime.of(today.now, t, today.start, today.yesterday)) {
             RelTime.Label.Now -> context.getString(R.string.time_now)
             is RelTime.Label.Minutes -> context.getString(R.string.time_min, l.m)
             is RelTime.Label.Hours -> context.getString(R.string.time_hour, l.h)

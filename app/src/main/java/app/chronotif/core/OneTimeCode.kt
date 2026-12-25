@@ -26,6 +26,8 @@ object OneTimeCode {
         "error|status|exit|source|dress|bar|qr|qris|tracking|booking|reservation|order|product|item|colou?r|sort|swift|branch|" +
         "payment|ifsc|iban|bic|micr|hsn|sku|upc|ean|isbn|ussd|" +
         "diskon|kupon|pesanan|resi|referral|negara|wilayah|bayar|pembayaran|unik|transaksi|transfer|promocional|descuento|promozionale|rabatt\\w*|review|freeze|base"
+    /** Cash on delivery, unless a one-time word follows; "cod" is Romanian for "code". */
+    private const val CASH_ON_DELIVERY = "COD"
     /** Coding apps whose own name ends in "Code". */
     private const val APPS = "claude|vs|visual studio"
     private val otherBefore = Regex("""(?:^|[^\p{L}])(?:$OTHER_KINDS|$APPS)[- ]*$""", I)
@@ -115,6 +117,7 @@ object OneTimeCode {
             val after = s.substring(m.range.last + 1, (m.range.last + 25).coerceAtMost(s.length))
             val named = sure.matches(m.value)
             if (!named && (otherWhole.matches(m.value) || otherBefore.containsMatchIn(before) || otherAfter.containsMatchIn(after))) return@mapNotNull null
+            if (m.value == CASH_ON_DELIVERY && !sureAfter.containsMatchIn(after)) return@mapNotNull null
             val lead = s.substring((m.range.first - 60).coerceAtLeast(0), m.range.first)
             val warned = warning.find(lead)
             Word(m.range.first, m.range.last + 1,

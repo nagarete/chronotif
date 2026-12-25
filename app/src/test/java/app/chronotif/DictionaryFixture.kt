@@ -30,6 +30,7 @@ object DictionaryFixture {
                 9 to ("a device that takes photographs" to null),
                 10 to ("frozen dessert containing cream and sugar and flavoring" to null),
                 11 to ("a domestic cat" to null),
+                12 to ("between noon and midnight" to null),
             )
             for ((id, s) in synsets) d.execSQL("INSERT INTO synset VALUES (?, ?, ?)", arrayOf(id, s.first, s.second))
             val words = listOf(
@@ -41,6 +42,7 @@ object DictionaryFixture {
                 arrayOf("camera", "camera", "n", null, "9"),
                 arrayOf("ice cream", "ice cream", "n", null, "10"),
                 arrayOf("cat", "cat", "n", null, "11"),
+                arrayOf("p.m.", "p.m.", "r", null, "12"),
             )
             for (w in words) d.execSQL("INSERT INTO word VALUES (?, ?, ?, ?, ?)", w)
             d.execSQL("INSERT INTO form VALUES ('geese', 'goose'), ('ran', 'run')")

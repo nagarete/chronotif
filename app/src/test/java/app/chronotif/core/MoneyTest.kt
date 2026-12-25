@@ -88,6 +88,23 @@ class MoneyTest {
         assertEquals("12,50", id.money(12.5, 2))
     }
 
+    @Test fun anAmountThatWouldRoundToNothingShowsTwoSignificantDigits() {
+        fun shown(value: Double, code: String) = Money.decimals(code, value).let { (few, most) -> en.money(value, most, few) }
+        assertEquals("0.000054", shown(1 / 19900.0 * 1.08, "USD"))
+        assertEquals("0.0049", shown(0.0049, "USD"))
+        assertEquals("0.01", shown(0.0051, "USD"))
+        assertEquals("5.40", shown(5.4, "USD"))
+        assertEquals("0.00", shown(0.0, "USD"))
+        assertEquals("0.0081", shown(0.0081, "JPY"))
+        assertEquals("1", shown(0.6, "JPY"))
+    }
+
+    @Test fun moneyWithoutCentsKeepsDecimalsThatCantBeGrouping() {
+        assertEquals(Money.Query(1234.567, "JPY", null), Money.parse("1,234.567 jpy", en))
+        assertEquals(Money.Query(0.5, "JPY", null), Money.parse("0.500 jpy", en))
+        assertEquals(Money.Query(1234567.0, "JPY", null), Money.parse("1.234.567 jpy", en))
+    }
+
     @Test fun newerRatesAreDueAfterTheEcbPublishesOnWorkingDays() {
         fun at(utc: String) = Money.latestPublished(Instant.parse(utc))
         val thu = LocalDate.of(2026, 11, 19)

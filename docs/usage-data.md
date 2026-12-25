@@ -118,7 +118,7 @@ Sent the next time Chronotif starts after a crash, with the phone details from `
 |---|---|
 | `exception` | `java.lang.IllegalStateException` |
 | `causes` | `java.lang.RuntimeException`, the exceptions that led to it |
-| `frames` | Up to 25 lines like `app.chronotif.ui.NotifList.render(NotifList.kt:212)` |
+| `frames` | Up to 25 lines of the innermost cause, like `app.chronotif.ui.NotifList.render(NotifList.kt:212)` |
 
 The exception's **message is never sent**. A message can quote whatever value the app was handling, and in Chronotif that is often a notification.
 

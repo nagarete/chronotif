@@ -51,8 +51,8 @@ class Entry(
 /**
  * In-memory mirror of the active notifications, fed by [ListenerService].
  * Everything runs on the main thread (listener callbacks are delivered there).
- * The entries live only in memory; [put] keeps when each app last notified, and reads returning
- * snoozes, through [Prefs], and remembers the channels it sees in [SeenChannels].
+ * The entries live only in memory; [put] keeps when each app last notified and when a refreshed
+ * notification really arrived, and reads returning snoozes, through [Prefs], and remembers the channels it sees in [SeenChannels].
  */
 object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
@@ -223,10 +223,11 @@ object NotifStore {
 
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
+        flushRefreshed()
         entries.clear()
         forgetPresses()
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
-        clock.clear(System.currentTimeMillis())
+        clock.clear(System.currentTimeMillis(), Prefs.refreshed)
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
         Prefs.forgetOpened(entries.keys)
         Prefs.forgetPins(entries.keys)
@@ -235,6 +236,7 @@ object NotifStore {
 
     fun disconnect() {
         connected = false
+        flushRefreshed()
         entries.clear()
         forgetPresses()
         hidden.clear()
@@ -324,6 +326,24 @@ object NotifStore {
         entries[sbn.key] = e
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)
+        if (e.kind == Kind.NOTIFICATION && alertTime < postTime && !main.hasCallbacks(saveRefreshed)) {
+            main.postDelayed(saveRefreshed, SAVE_REFRESHED_MS)
+        }
+    }
+
+    /** Some apps refresh every second, so refreshes are saved together, at most this often. */
+    private const val SAVE_REFRESHED_MS = 10_000L
+
+    /** Keeps the arrival times of refreshed notifications, so a checked one stays in Earlier after a restart. */
+    private val saveRefreshed = Runnable {
+        val refreshed = clock.refreshed().filterKeys { entries[it]?.kind == Kind.NOTIFICATION }
+        if (refreshed != Prefs.refreshed) Prefs.refreshed = refreshed
+    }
+
+    private fun flushRefreshed() {
+        if (!main.hasCallbacks(saveRefreshed)) return
+        main.removeCallbacks(saveRefreshed)
+        saveRefreshed.run()
     }
 
     /**

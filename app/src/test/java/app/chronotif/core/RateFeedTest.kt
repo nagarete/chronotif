@@ -245,8 +245,8 @@ class RateFeedTest {
     }
 
     @Test fun pricesFromAClockThatRanAheadAreFetchedAgain() {
-        store.saved = Money.encode(Money.Rates(today, mapOf("BTC" to 2e-5), Instant.ofEpochMilli(now + 3 * hour)))
-        store.fetchedAt = now - 2 * hour
+        store.saved = Money.encode(Money.Rates(today.plusDays(1), mapOf("BTC" to 2e-5), Instant.ofEpochMilli(now + 30 * hour)))
+        store.fetchedAt = now + 30 * hour
         soonFeed.refreshIfStale {}
         runAll()
         assertEquals(listOf("a"), asked)

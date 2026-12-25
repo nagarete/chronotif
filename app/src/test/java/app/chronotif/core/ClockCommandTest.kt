@@ -66,8 +66,14 @@ class ClockCommandTest {
         assertEquals(Alarm(5, 30), parse("bangunkan saya jam 5.30"))
         assertEquals(Alarm(19, 0), parse("alarm jam 7 malam"))
         assertEquals(Alarm(13, 0), parse("alarm jam 1 siang"))
+        assertEquals(Alarm(10, 0), parse("alarm jam 10 siang"))
         assertEquals(Alarm(16, 0), parse("alarm pukul 4 sore"))
         assertEquals(Alarm(6, 0), parse("alarm jam 6 pagi"))
+    }
+
+    @Test fun aTimerTooLongForAnIntIsRefused() {
+        assertNull(parse("timer 71582789"))
+        assertNull(parse("timer 4294967356 s"))
     }
 
     @Test fun notAnAlarm() {

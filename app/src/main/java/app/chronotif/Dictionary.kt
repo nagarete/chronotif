@@ -295,7 +295,8 @@ object Dictionary {
         val listed = d.rawQuery("SELECT key FROM form WHERE form = ?", arrayOf(key)).use { c ->
             buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
-        for (base in listed + Definitions.bases(key)) {
+        // WordNet spells abbreviations with a final dot (etc., p.m.), which the asked word has lost.
+        for (base in listed + "$key." + Definitions.bases(key)) {
             entries(d, base)?.let { return Definitions.Found(word, it.first().word, it) }
         }
         return null

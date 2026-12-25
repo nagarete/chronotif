@@ -2206,6 +2206,28 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aCheckedNotificationRefreshedQuietlyStaysCheckedAfterARestart() {
+        fun sync(text: String) = Notification.Builder(context, "updates").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Backup").setContentText(text).setOnlyAlertOnce(true).build()
+        post(sync("1 of 2 folders"), 1000)
+        Prefs.markChecked(1000)
+        val refreshed = post(sync("2 of 2 folders"), 2000)
+        assertEquals(0, NotifStore.newCount())
+
+        NotifStore.disconnect()
+        NotifStore.connect(arrayOf(refreshed.sbn), ranking)
+        assertEquals(1000L, NotifStore.get(refreshed.key)!!.alertTime)
+        assertEquals(0, NotifStore.newCount())
+
+        // Posted again while Chronotif was away: that may be news.
+        NotifStore.disconnect()
+        @Suppress("DEPRECATION")
+        val later = refreshed.sbn.run { StatusBarNotification(packageName, packageName, id, tag, uid, 0, 0, sync("Failed"), user, 3000) }
+        NotifStore.connect(arrayOf(later), ranking)
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
     fun aSnoozedNotificationComesBackAsNew() {
         val e = post(notification(listOf("see you at 8" to 900L)), 1000)
         Prefs.markChecked(5000)

@@ -62,7 +62,7 @@ class RateFeed(
      * Downloads fresh rates if newer ones should be out. A download that brings back rates still due
      * for an update is tried again only after [recheckMs]; one that fails, after [RETRY_MS]. [done]
      * runs through [post] when a download ends, whether it worked or not, and also when one already
-     * under way ends.
+     * under way ends. A time still to come, from a clock that ran ahead, counts as long ago.
      */
     fun refreshIfStale(done: () -> Unit) {
         if (fetching) {
@@ -71,8 +71,8 @@ class RateFeed(
         }
         val now = clock()
         val saved = rates
-        if (saved != null && (!isStale(saved, Instant.ofEpochMilli(now)) || now - store.fetchedAt < recheckMs)) return
-        if (now - failedAt < RETRY_MS) return
+        if (saved != null && (!isStale(saved, Instant.ofEpochMilli(now)) || now - store.fetchedAt in 0 until recheckMs)) return
+        if (now - failedAt in 0 until RETRY_MS) return
         fetching = true
         waiting += done
         background {
@@ -80,10 +80,11 @@ class RateFeed(
             post {
                 fetching = false
                 if (got != null) {
-                    // A mirror's copy older than the saved one doesn't replace it.
-                    val keep = rates?.takeIf { it.date > got.date } ?: got
+                    val ended = clock()
+                    // A mirror's copy older than the saved one doesn't replace it, unless that one is from a clock that ran ahead.
+                    val keep = rates?.takeIf { it.date > got.date && it.at?.isAfter(Instant.ofEpochMilli(ended)) != true } ?: got
                     store.saved = Money.encode(keep)
-                    store.fetchedAt = clock()
+                    store.fetchedAt = ended
                     failedAt = 0L
                 } else {
                     failedAt = clock()

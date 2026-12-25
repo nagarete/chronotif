@@ -29,7 +29,7 @@ object Definitions {
      * about; it differs from [word] when it led there as an inflection (geese, ran, ice creams).
      */
     data class Found(val typed: String, val word: String, val entries: List<Entry>) {
-        val inflected: Boolean get() = key(typed) != key(word)
+        val inflected: Boolean get() = key(typed).trimEnd('.') != key(word).trimEnd('.')
     }
 
     /** Senses the card shows before "Show more". */

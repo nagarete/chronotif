@@ -391,9 +391,11 @@ class SearchOverlay private constructor(
         else PersonalMatch.rankContacts(contactKeys, query, { it.key }, { it.digits }).map { it.contact }
         if (ask != asked) return null
         val pages = runCatching { SettingsPages.search(c, query) }.getOrDefault(emptyList())
+        val zone = java.time.ZoneId.systemDefault()
         val upcoming = if (hidePersonal) emptyList()
         else PersonalMatch.rankEvents(eventKeys, query, System.currentTimeMillis(), { it.event.id }, { it.key },
-            { it.event.begin }, { it.event.end }).map { it.event }
+            { PersonalMatch.eventTime(it.event.begin, it.event.allDay, zone) },
+            { PersonalMatch.eventTime(it.event.end, it.event.allDay, zone) }).map { it.event }
         if (ask != asked) return null
         // Asked of Android's file index for each query: it can hold tens of thousands of files, too many to keep.
         val files = if (hidePersonal) emptyList() else Files.search(c, query)

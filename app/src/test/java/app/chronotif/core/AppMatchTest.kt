@@ -8,18 +8,19 @@ import org.junit.Test
 
 class AppMatchTest {
     private fun search(query: String, vararg names: String) = AppMatch.search(names.toList(), query) { it }
+    private fun tier(name: String, query: String) = AppMatch.tier(AppMatch.Key(name), AppMatch.fold(query))
 
     @Test fun tiersAreStartThenWordStartThenAnywhere() {
-        assertEquals(0, AppMatch.tier("TikTok", "tik"))
-        assertEquals(1, AppMatch.tier("YouTube Music", "music"))
-        assertEquals(2, AppMatch.tier("TikTok", "tok"))
-        assertNull(AppMatch.tier("TikTok", "talk"))
-        assertNull("An empty query matches nothing", AppMatch.tier("TikTok", "  "))
+        assertEquals(0, tier("TikTok", "tik"))
+        assertEquals(1, tier("YouTube Music", "music"))
+        assertEquals(2, tier("TikTok", "tok"))
+        assertNull(tier("TikTok", "talk"))
+        assertNull("An empty query matches nothing", tier("TikTok", "  "))
     }
 
     @Test fun caseAndAccentsDoNotMatter() {
-        assertEquals(0, AppMatch.tier("Café Reader", "CAFE"))
-        assertEquals(0, AppMatch.tier("cafe", "Café"))
+        assertEquals(0, tier("Café Reader", "CAFE"))
+        assertEquals(0, tier("cafe", "Café"))
     }
 
     @Test fun betterTierFirstThenAlphabetical() {
