@@ -271,6 +271,30 @@ class TutorialTest {
     }
 
     @Test
+    fun comingBackToAPartFinishedOnTheScreenShowsItsFinishedCard() {
+        val screen = Robolectric.buildActivity(app.chronotif.ui.TutorialActivity::class.java,
+            app.chronotif.ui.TutorialActivity.intent(context, part)).setup()
+        repeat(Tutorial.steps(part).size) { Tutorial.next(context) }
+        val done = context.getString(R.string.tutorial_finished_title)
+        fun assertStillFinished(how: String) {
+            assertTrue(how, done in texts(screen.get().window.decorView))
+            assertNull("$how: not left partway", Tutorial.placeOf(part))
+        }
+        screen.pause().stop()
+        assertNull(Tutorial.run)
+        screen.restart().start().resume()
+        assertStillFinished("After the screen was off")
+        screen.recreate()
+        assertStillFinished("After a rotation")
+        // Moved on, a rotation stays on the next part.
+        Tutorial.start(context, Tutorial.Part.HANDLE)
+        screen.recreate()
+        assertEquals(Tutorial.Part.HANDLE, Tutorial.run?.part)
+        assertEquals(0, Tutorial.placeOf(Tutorial.Part.HANDLE))
+        screen.pause().stop().destroy()
+    }
+
+    @Test
     fun theRunEndsOnceTheScreenAndThePanelAreBothGone() {
         val r = Tutorial.start(context, part)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)

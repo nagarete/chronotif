@@ -233,9 +233,13 @@ object Tutorial {
     /** The part to take next: the one left partway, else the first not finished; null once all are. */
     fun upNext(): Part? = Part.entries.firstOrNull { placeOf(it) != null } ?: Part.entries.firstOrNull { !finished(it) }
 
-    /** Starts [part], at the step it was left at, with fresh samples. The Panel opens with them from now on. */
-    fun start(context: Context, part: Part, fromStart: Boolean = false): Run {
-        run?.takeIf { it.part == part && !it.finished && !fromStart }?.let { return it }
+    /**
+     * Starts [part], at the step it was left at, with fresh samples. The Panel opens with them from
+     * now on. [finished] is for a tutorial screen coming back to a part finished on it, which
+     * shows where the part ended instead of starting it again.
+     */
+    fun start(context: Context, part: Part, fromStart: Boolean = false, finished: Boolean = false): Run {
+        run?.takeIf { it.part == part && (finished || !it.finished) && !fromStart }?.let { return it }
         main.removeCallbacksAndMessages(null)
         val app = context.applicationContext
         val now = System.currentTimeMillis()
@@ -247,10 +251,11 @@ object Tutorial {
         } else {
             Run(part, now, samples(app, part, now) { onEvent(r, it) })
         }
-        r.step = if (fromStart) 0 else placeOf(part) ?: 0
+        r.finished = finished
+        r.step = if (finished) r.steps.lastIndex else if (fromStart) 0 else placeOf(part) ?: 0
         run = r
         Panel.drop()
-        enter(app, r)
+        if (!finished) enter(app, r)
         changed()
         return r
     }
