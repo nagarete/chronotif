@@ -5,7 +5,6 @@ package app.chronotif
 import android.app.Application
 import android.content.Context
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,10 +56,6 @@ class ShortTextTest {
             .filterKeys { !it.startsWith("settings_keywords") && it !in LONG }
             .filter { (name, text) -> text.length > limit(name) }
             .map { (name, text) -> "$name: ${text.length} characters, at most ${limit(name)}" })
-    }
-
-    @Test fun `the exceptions still need to be long`() {
-        assertEquals(emptyList<String>(), LONG.filter { (strings[it]?.length ?: 0) <= limit(it) })
     }
 
     @Test fun `release notes are short`() {

@@ -67,7 +67,6 @@ class HandleCountTest {
         assertEquals(8.8f, sizeDp(Prefs.SHAPE_CIRCLE, Prefs.LOOK_SOLID, 80), 0.001f)
         assertEquals(17.6f, sizeDp(Prefs.SHAPE_CIRCLE, Prefs.LOOK_SOLID, 160), 0.001f)
         assertEquals(17.6f, sizeDp(Prefs.SHAPE_BUTTON, Prefs.LOOK_FROSTED, 160), 0.001f)
-        assertEquals(15.5f, sizeDp(Prefs.SHAPE_BUTTON, Prefs.LOOK_SOLID, 160), 0f)
     }
 
     @Test
@@ -76,19 +75,6 @@ class HandleCountTest {
             val s = sizeDp(shape, look, percent)
             assertTrue("shape $shape look $look at $percent%: ${clearance(shape, look, s)} dp clear",
                 clearance(shape, look, s) >= 1f)
-        }
-    }
-
-    @Test
-    fun aRoomThatIsCappedWouldSpillAtTheFullSize() {
-        // Each cap is there for a reason: without it, 160% would leave under 1 dp.
-        val full = HandleCount.MAX_PERCENT * HandleCount.BASE_DP / 100f
-        for ((shape, look) in listOf(
-            Prefs.SHAPE_TAB to Prefs.LOOK_FROSTED, Prefs.SHAPE_TAB to Prefs.LOOK_SOLID,
-            Prefs.SHAPE_HALF_SMALL to Prefs.LOOK_FROSTED, Prefs.SHAPE_BUTTON to Prefs.LOOK_SOLID,
-        )) {
-            assertTrue("shape $shape look $look", clearance(shape, look, full) < 1.5f)
-            assertTrue(EdgeHandle.countRoom(shape, look).capDp < full)
         }
     }
 

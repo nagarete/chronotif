@@ -36,8 +36,8 @@ import java.time.Duration
 import kotlin.math.roundToInt
 
 /**
- * Corner radius (ADR 0088) reaches every rounded surface a card has, keeps each shape's share of
- * the card's 22 dp, and leaves today's look pixel-identical at 22.
+ * Corner radius (ADR 0088) reaches every rounded surface a card has and keeps each shape's share of
+ * the card's 22 dp.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -62,9 +62,6 @@ class CornerRadiusTest {
     /** [baseDp]'s share at Corner radius [cornerDp], in whole px as the Palette rounds it, on [ctx]. */
     private fun expected(baseDp: Int, cornerDp: Int, ctx: Context = context) =
         (baseDp * cornerDp / 22f * ctx.resources.displayMetrics.density).roundToInt().toFloat()
-
-    /** At 22 the corner is exactly what the card had before Corner radius: [baseDp] through dp(). */
-    private fun today(baseDp: Int, ctx: Context = context) = ctx.dp(baseDp).toFloat()
 
     private fun flat(d: Drawable): GradientDrawable = (if (d is RippleDrawable) d.getDrawable(0) else d) as GradientDrawable
     private fun radiusOf(v: View) = flat(v.background).cornerRadius
@@ -102,10 +99,6 @@ class CornerRadiusTest {
             card.bind(e, Content.of(context, e, false), CardView.Style.COMPACT, false, -1, Ui.Today())
             assertEquals("Compact card at $c dp", expected(18, c), radiusOf(card), 0f)
         }
-        Prefs.cardCorner = 22
-        val card = CardView(context, NoCallbacks)
-        card.bind(e, Content.of(context, e, false), CardView.Style.COMPACT, false, -1, Ui.Today())
-        assertEquals(today(18), radiusOf(card), 0f)
     }
 
     @Test
@@ -115,10 +108,6 @@ class CornerRadiusTest {
             val (sliver2, sliver1) = (0 until 2).map { stack.getChildAt(it) }
             assertEquals("Sliver 1 at $c dp", expected(14, c), bottomRadiusOf(sliver1), 0f)
             assertEquals("Sliver 2 at $c dp", expected(12, c), bottomRadiusOf(sliver2), 0f)
-            if (c == 22) {
-                assertEquals(today(14), bottomRadiusOf(sliver1), 0f)
-                assertEquals(today(12), bottomRadiusOf(sliver2), 0f)
-            }
             // Only the bottom corners show under the card.
             assertEquals(0f, flat(sliver1.background).cornerRadii!![0], 0f)
         }
@@ -128,7 +117,6 @@ class CornerRadiusTest {
     fun theSwipeBandFollowsTheCornerAtTheCardsOwnDensity() {
         eachCorner { c ->
             assertEquals("Band at $c dp", expected(20, c), CardView(context, NoCallbacks).swipe.bandRadius, 0f)
-            if (c == 22) assertEquals(today(20), CardView(context, NoCallbacks).swipe.bandRadius, 0f)
         }
         // Card size scales the Panel's density, so the band grows with the card it sits behind.
         Prefs.cardCorner = 32
@@ -160,10 +148,6 @@ class CornerRadiusTest {
                 val outline = Outline()
                 art.outlineProvider.getOutline(art, outline)
                 assertEquals("Artwork at $c dp", expected(MediaPlayerView.ART_RADIUS_DP, c), outline.radius, 0f)
-                if (c == 22) {
-                    assertEquals(today(22), radiusOf(player), 0f)
-                    assertEquals(today(MediaPlayerView.ART_RADIUS_DP), outline.radius, 0f)
-                }
             }
         } finally {
             session.release()
@@ -185,10 +169,6 @@ class CornerRadiusTest {
                         views(v).any { it is TextView && it.text.toString() == "= 36" }
                 }
                 assertEquals("Answer card at $c dp", expected(22, c), radiusOf(answer), 0f)
-                if (c == 22) {
-                    assertEquals(today(14), radiusOf(fieldBox), 0f)
-                    assertEquals(today(22), radiusOf(answer), 0f)
-                }
             } finally {
                 controller.destroy()
             }

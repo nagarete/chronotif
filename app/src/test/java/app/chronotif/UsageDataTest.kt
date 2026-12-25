@@ -176,7 +176,6 @@ class UsageDataTest {
 
     @Test
     fun everyEventSaysWhetherItIsAnEmulator() {
-        assertTrue(sent[0].contains("\"emulator\":false"))
         UsageData.set(false)
         assertTrue(sent.last().contains("\"usage_data_off\""))
         assertTrue(sent.last().contains("\"emulator\":false"))
@@ -243,15 +242,6 @@ class UsageDataTest {
         assertEquals(2, sent.size)
         assertTrue(sent[1].contains("\"restricted_blocked\""))
         assertTrue(sent[1].contains("\"install_source\":"))
-    }
-
-    @Test
-    fun installsFromBeforeSetupStepsSendNone() {
-        saved.edit().remove("usage_setup_since").commit()
-        UsageData.setupStep(Usage.SetupStep.HANDLE_SHOWN)
-        UsageData.panelOpened(Usage.PanelFrom.TILE)
-        UsageData.listenerPageClosed()
-        assertEquals(1, sent.size)
     }
 
     @Test

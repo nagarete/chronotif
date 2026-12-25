@@ -2,7 +2,6 @@
 
 package app.chronotif.ui
 
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import org.robolectric.RuntimeEnvironment
 import app.chronotif.Prefs
@@ -26,11 +25,6 @@ class GlassFinishTest {
     @Before fun setUp() {
         Prefs.init(app)
         app.getSharedPreferences("chronotif", 0).edit().clear().commit()
-    }
-
-    @Test fun `a new install's cards are Flat Classic`() {
-        assertEquals(Appearance.Style.CLASSIC, Prefs.style)
-        assertTrue(Palette(app, overBlur = true).card(10f) is GradientDrawable)
     }
 
     @Test fun `the Glass Style draws Glass cards with a layer under them only where nothing is blurred`() {

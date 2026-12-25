@@ -74,7 +74,6 @@ class Sections<T>(
 ) {
     /** Running work alone doesn't make the list non-empty in any way worth announcing. */
     val isEmpty get() = calls.isEmpty() && media.isEmpty() && priority.isEmpty() && fresh.isEmpty() && earlier.isEmpty()
-    val earlierCount get() = earlier.size
 }
 
 object Attention {

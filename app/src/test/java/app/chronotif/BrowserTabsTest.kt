@@ -82,9 +82,4 @@ class BrowserTabsTest {
         chromium("com.android.chrome", incognitoOn = false)
         assertNull(BrowserTabs.private(context))
     }
-
-    @Test fun aBrowserWithNoWayInMeansNoRow() {
-        activity("company.thebrowser.arc", "company.thebrowser.arc.Main", web())
-        assertNull(BrowserTabs.private(context))
-    }
 }

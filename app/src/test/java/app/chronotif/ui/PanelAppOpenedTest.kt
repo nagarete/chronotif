@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import app.chronotif.GoodTest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
@@ -181,6 +182,7 @@ class PanelAppOpenedTest {
         assertOpen(false)
     }
 
+    @GoodTest("the Panel closing on a call that had only stopped ringing")
     @Test fun `a call that goes on, or stops ringing, leaves it open`() {
         post(call(ongoing = true), NotificationManager.IMPORTANCE_DEFAULT)
         openPanel()

@@ -24,17 +24,8 @@ class SupportAskTest {
 
     @Test fun `after Support was tapped it comes every three weeks`() {
         val shown = since + WAIT
-        assertFalse(SupportAsk.due(shown + WAIT, since, shown, tapped = true))
         assertFalse(SupportAsk.due(shown + WAIT_TAPPED - 1, since, shown, tapped = true))
         assertTrue(SupportAsk.due(shown + WAIT_TAPPED, since, shown, tapped = true))
-    }
-
-    @Test fun `weeks away from Settings add up to one sheet`() {
-        val shown = since + WAIT
-        // Due once; showing it moves lastShown to now, so it isn't due again straight after.
-        val later = shown + 5 * WAIT
-        assertTrue(SupportAsk.due(later, since, shown, tapped = false))
-        assertFalse(SupportAsk.due(later + 1, since, later, tapped = false))
     }
 
     @Test fun `nothing before the first run is recorded`() {

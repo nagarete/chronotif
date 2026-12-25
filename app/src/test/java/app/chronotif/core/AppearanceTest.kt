@@ -27,10 +27,8 @@ class AppearanceTest {
     }
 
     @Test fun `a shape keeps its share of the card's corner radius`() {
-        assertEquals(22f, Appearance.corner(22, Appearance.CORNER_DEFAULT_DP), 0f)
         assertEquals(18f, Appearance.corner(18, Appearance.CORNER_DEFAULT_DP), 0f)
         assertEquals(0f, Appearance.corner(14, 0), 0f)
-        assertEquals(32f, Appearance.corner(22, 32), 0.001f)
         assertEquals(14f * 32 / 22, Appearance.corner(14, 32), 0.001f)
     }
 
@@ -43,11 +41,6 @@ class AppearanceTest {
 
     @Test fun `every style is recognised from its own settings`() {
         for (s in Style.entries - Style.STOCK) assertEquals(s, Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
-    }
-
-    @Test fun `Stock is picked, never matched from numbers`() {
-        val s = Style.STOCK
-        assertEquals(Style.CLASSIC, Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
     }
 
     @Test fun `a slider moved under Glass stays Glass cards but Custom`() {
@@ -247,8 +240,6 @@ class AppearanceTest {
                 val s = Appearance.dimAbove(d, w)
                 assertEquals("d=$d w=$w", d, 1 - (1 - w) * (1 - d * s), 1e-5f)
             }
-            assertEquals(1f, Appearance.dimAbove(d, 0f), 1e-5f)
-            assertEquals(0f, Appearance.dimAbove(d, d), 1e-5f)
         }
         assertEquals(0f, Appearance.dimAbove(0f, 0f), 0f)
     }

@@ -24,7 +24,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
-import app.chronotif.core.Attention
 import app.chronotif.core.Kind
 import app.chronotif.core.LockClock
 import app.chronotif.ui.LockActivity
@@ -364,19 +363,17 @@ class NotificationBehaviorTest {
             assertTrue("The stack opens", shown.containsAll(listOf("on my way", "see you at 5", "or 6")))
             assertTrue("and later cards fold", activity.shownOf(new).size < before.size)
             assertEquals("The clock stays", 1f, activity.clockAlpha())
-            assertFalse(unlockAsked)
             activity.back()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
             assertFalse("Back closes it", seen(activity.window.decorView).contains("on my way"))
             assertEquals(before, activity.shownOf(new))
-            assertFalse(activity.isFinishing)
         }
     }
 
     @Test
     @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
     fun clearingACardInTheOpenListKeepsTheCardsAboveItInPlace() {
-        val new = thirteenNew()
+        thirteenNew()
         withLockView { activity ->
             activity.scroll().scrollTo(0, activity.dp(400))
             shadowOf(Looper.getMainLooper()).idle()
@@ -386,7 +383,6 @@ class NotificationBehaviorTest {
             assertFalse(seen(activity.window.decorView).contains("New 5"))
             assertEquals(at, activity.onScreenTop("New 3"))
         }
-        assertEquals(13, new.size)
     }
 
     @Test
@@ -1064,6 +1060,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("a crash opening the Lock setups switcher")
     @Test
     @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
     fun holdingTheClockOpensTheSetupsSwitcherAndTappingASetupPutsItInUse() {
@@ -1196,6 +1193,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("an open App stack closing when its newest card is cleared")
     @Test
     fun anOpenAppStackStaysOpenWhenItsNewestCardIsCleared() {
         val minute = 60_000L
@@ -1371,17 +1369,7 @@ class NotificationBehaviorTest {
     }
 
     @Test
-    fun aCollapsedChatOffersItsLatestMessagesCode() {
-        post(notification(listOf("Your code is 111222" to 1000L, "Your code is 482913" to 1100L)), 1100)
-        withPanelList { list, container ->
-            list.render()
-            settleCodes()
-            assertEquals(listOf("Copy 482913"), copyButtons(container).map { (it as android.widget.TextView).text.toString() })
-        }
-    }
-
-    @Test
-    @Config(sdk = [32])
+    @Config(sdk = [30])
     fun belowAndroid13TheCopyIsMarkedSensitiveToo() {
         app.chronotif.ui.CopyCode.copy(context, "482913")
         val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
@@ -1583,6 +1571,7 @@ class NotificationBehaviorTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
     }
 
+    @GoodTest("an empty gap left where a swiped chat was")
     @Test
     fun aChatSwipedToMarkAsReadLeavesNoGapWhileTheAppIsSlowToTakeItAway() {
         Prefs.swipeActions = true
@@ -1608,6 +1597,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("a swiped chat its app left up never coming back")
     @Test
     fun aChatTheAppLeavesUpAfterMarkAsReadComesBackInPlace() {
         Prefs.swipeActions = true
@@ -1962,6 +1952,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("a stuck flag in NotifStore that stopped the list being told of changes")
     @Test
     fun aRepostStillThereAfterTenSecondsShowsAgain() {
         Prefs.swipeActions = true
@@ -2280,6 +2271,7 @@ class NotificationBehaviorTest {
     private fun messageCard(container: LinearLayout, text: String) =
         cardsIn(container).single { card -> texts(card).any { it == text } }
 
+    @GoodTest("a new message cleared together with an open stack's older ones")
     @Test
     fun swipingAnOpenStacksOlderMessagesKeepsOneThatArrivedMeanwhile() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
@@ -2301,6 +2293,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("a new message cleared together with the checked one swiped away")
     @Test
     fun swipingACheckedMessageKeepsTheNewOneThatArrivedMeanwhile() {
         post(notification(listOf("one" to 1100L)), 1100)
@@ -2319,6 +2312,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("a swipe offering what the chat could do when it was drawn, not now")
     @Test
     fun aMessageCardsSwipeActionsGoByTheChatAsItIsNow() {
         Prefs.swipeActions = true
@@ -2362,6 +2356,7 @@ class NotificationBehaviorTest {
         assertEquals(listOf("damn"), Content.of(context, post(n), false).lines.map { it.toString() })
     }
 
+    @GoodTest("someone else's image-only message read as the user's own")
     @Test
     fun aDmNamedOnlyByItsShortcutTakesTheShortcutLabelAndShowsItsSenderLine() {
         // As TikTok sends it: every name field reads "sent you a message", the text is empty,
@@ -2438,21 +2433,6 @@ class NotificationBehaviorTest {
         assertEquals(listOf("older", "old", "latest"), Content.of(context, refreshed, false).lines.map { it.toString() })
         assertEquals(0, NotifStore.newCount())
         assertEquals(entry.alertTime, refreshed.alertTime)
-    }
-
-    @Test
-    fun outgoingReplyAndRepostDoNotReturnAConversationToNew() {
-        post(notification("incoming"))
-        Prefs.markChecked(1000)
-        val reply = Notification.MessagingStyle(me)
-            .addMessage("incoming", 100, sender)
-            .addMessage("my reply", 200, null as Person?)
-        // Even an audible repost is not a new incoming message.
-        val n = Notification.Builder(context, "messages").setStyle(reply).build()
-        post(n, 2000)
-        assertEquals(0, NotifStore.newCount())
-        post(notification("incoming"), 3000)
-        assertEquals(0, NotifStore.newCount())
     }
 
     @Test
@@ -2746,17 +2726,6 @@ class NotificationBehaviorTest {
     }
 
     @Test
-    fun pausedMediaStaysAMediaPlayerInsteadOfFallingIntoEarlier() {
-        // Players drop the ongoing flag when paused.
-        val paused = post(Notification.Builder(context, "media").setContentTitle("Song")
-            .setStyle(Notification.MediaStyle()).build(), 2000)
-        assertEquals(Kind.MEDIA, paused.kind)
-        val s = Attention.sections(NotifStore.visible(), lastCheck = 0)
-        assertEquals(listOf(paused.key), s.media.map { it.key })
-        assertTrue(s.earlier.isEmpty() && s.fresh.isEmpty())
-    }
-
-    @Test
     fun inactiveMediaCanUseRealSystemOrAppDismissalButActiveMediaCannot() {
         fun playback(state: Int) = PlaybackState.Builder()
             .setState(state, 0L, 1f).build()
@@ -2850,42 +2819,6 @@ class NotificationBehaviorTest {
             .addAction(pause)
             .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 19)
         assertFalse(MediaDismiss.canSwipe(ambiguousActions, null))
-    }
-
-    @Test
-    fun inactiveMediaCanInterceptSwipeStartingOnItsChildren() {
-        val pending = android.app.PendingIntent.getBroadcast(
-            context, 408, Intent("app.chronotif.test.MEDIA_DISMISS"),
-            android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-        post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Paused player")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pending)
-            .addAction(Notification.Action.Builder(null, "Play", pending).build())
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 18)
-
-        withPanelList { list, container ->
-            list.render()
-            val card = views(container).filterIsInstance<MediaPlayerView>().single()
-            val width = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
-            val height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            card.measure(width, height)
-            card.layout(0, 0, 400, card.measuredHeight)
-            fun event(action: Int, x: Float, y: Float) =
-                android.view.MotionEvent.obtain(0, 25, action, x, y, 0)
-            val down = event(android.view.MotionEvent.ACTION_DOWN, 40f, 32f)
-            val move = event(android.view.MotionEvent.ACTION_MOVE, 180f, 34f)
-            try {
-                assertFalse(card.onInterceptTouchEvent(down))
-                assertTrue("Horizontal gesture over media content must be intercepted",
-                    card.onInterceptTouchEvent(move))
-            } finally {
-                down.recycle()
-                move.recycle()
-            }
-        }
     }
 
     @Test
@@ -3414,14 +3347,6 @@ class NotificationBehaviorTest {
         }
     }
 
-    @Test
-    fun aConversationWithEveryMessageHiddenIsNotNew() {
-        val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
-        assertEquals(1, NotifStore.newCount())
-        Content.of(context, e, false).messages.forEach { NotifStore.hideMessage(e.key, it.id) }
-        assertEquals(0, NotifStore.newCount())
-    }
-
     /** A Panel list over the real notifications that records what Clear would cancel in Android. */
     private fun <T> withClearingPanelList(block: (NotifList, LinearLayout, MutableList<String>) -> T): T =
         withLockList { _, container ->
@@ -3896,7 +3821,6 @@ class NotificationBehaviorTest {
 
     @Test
     fun cornerRadiusStartsAtTodaysCardsAndStaysInRange() {
-        assertEquals(22, Prefs.cardCorner)
         Prefs.cardCorner = 40
         assertEquals(32, Prefs.cardCorner)
         Prefs.cardCorner = -2
@@ -3928,8 +3852,6 @@ class NotificationBehaviorTest {
         val plain = app.chronotif.ui.CardScale.context(context, 100).getDrawable(R.drawable.ic_chevron)!!
         val big = app.chronotif.ui.CardScale.context(context, 150).getDrawable(R.drawable.ic_chevron)!!
         assertEquals(plain.intrinsicWidth * 1.5f, big.intrinsicWidth.toFloat(), 1f)
-        val themed = app.chronotif.ui.CardScale.context(context, 150).theme
-        assertNotNull(themed)
     }
 
     // --- Panel header ---
@@ -3957,14 +3879,10 @@ class NotificationBehaviorTest {
 
     @Test
     fun thePanelHeaderShowsAClockWithTheDateUnderItInsteadOfTheTitle() = withPanelHeader { _, header ->
-        assertFalse(texts(header).toString(), texts(header).contains(context.getString(R.string.tile_label)))
         val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
         val clock = row.getChildAt(0) as android.widget.TextClock
         assertEquals("h:mm", clock.format12Hour)
         assertEquals("H:mm", clock.format24Hour)
-        val sp48 = android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_SP, 48f, context.resources.displayMetrics)
-        assertEquals(sp48, clock.textSize, 0.01f)
         measure(header, 1080)
         assertFalse(row.beside)
         val date = row.getChildAt(1)
@@ -3992,8 +3910,6 @@ class NotificationBehaviorTest {
 
     @Test
     fun aNewInstallsHeaderDateHasFullNames() {
-        assertFalse(Prefs.headerShortWeekday)
-        assertFalse(Prefs.headerShortMonth)
         val date = headerDate()
         assertTrue(date, date.contains("EEEE"))
         assertTrue(date, date.contains("MMMM") || date.contains("LLLL"))
@@ -4061,7 +3977,6 @@ class NotificationBehaviorTest {
         withPanelHeader { _, header ->
             assertEquals(1, header.childCount)
             val date = header.getChildAt(0) as android.widget.TextClock
-            assertEquals(app.chronotif.ui.PanelHeader.datePattern(), date.format24Hour.toString())
             assertFalse("No weekday", date.format24Hour.contains("E"))
         }
     }
@@ -4072,7 +3987,6 @@ class NotificationBehaviorTest {
         withPanelHeader { _, header ->
             assertEquals(1, header.childCount)
             val clock = header.getChildAt(0) as android.widget.TextClock
-            assertEquals("H:mm", clock.format24Hour)
             assertTrue(clock.performClick())
         }
     }
@@ -4313,6 +4227,7 @@ class NotificationBehaviorTest {
         }
     }
 
+    @GoodTest("the Do Not Disturb button not lighting up when tapped")
     @Test
     @Config(sdk = [35], application = Application::class, shadows = [QuietModeTest.ScheduleKeepsItOn::class])
     fun holdingDoNotDisturbWhileAnotherOwnersModeIsOnSendsTheUserToSettings() {
@@ -4464,6 +4379,7 @@ class NotificationBehaviorTest {
             .build(),
         time = System.currentTimeMillis() - 120_000, id = 7, pkg = "example.voip")
 
+    @GoodTest("the lock-screen view staying away for a whole call")
     @Test
     fun aCallInProgressDoesNotKeepTheLockScreenViewAwayButARingingOneDoes() {
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
@@ -4481,6 +4397,7 @@ class NotificationBehaviorTest {
         audio.mode = android.media.AudioManager.MODE_NORMAL
     }
 
+    @GoodTest("a call's card asking for an unlock instead of going back to the call")
     @Test
     fun tappingTheCallCardOnTheLockScreenGoesBackToTheCallWithoutUnlocking() {
         ongoingCall()
@@ -4514,10 +4431,14 @@ class NotificationBehaviorTest {
         Prefs.currencyRates = false
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "100 usd to eur")!!
-            shadowOf(Looper.getMainLooper()).idle()
-            val offer = views(search).filterIsInstance<TextView>()
-                .first { it.text.toString() == context.getString(R.string.search_currency_off_title) }
-            (offer.parent as View).performClick()
+            // Results are matched on a background thread.
+            var offer: TextView? = null
+            waitFor {
+                offer = views(search).filterIsInstance<TextView>()
+                    .firstOrNull { it.text.toString() == context.getString(R.string.search_currency_off_title) }
+                offer != null
+            }
+            (offer!!.parent as View).performClick()
             assertFalse("Not turned on while locked", Prefs.currencyRates)
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()

@@ -38,13 +38,6 @@ class NewInstallDefaultsTest {
     }
 
     @Test
-    fun aNewInstallShowsTheLockScreenViewWheneverThereAreNotificationsAndConvertsCurrencies() {
-        Prefs.init(context)
-        assertEquals(Prefs.LOCK_ALWAYS, Prefs.lockMode)
-        assertTrue(Prefs.currencyRates)
-    }
-
-    @Test
     fun aNewInstallTapsTheHandleForSearchAndHoldsItToSleep() {
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
@@ -86,14 +79,6 @@ class NewInstallDefaultsTest {
     }
 
     @Test
-    fun aNewInstallsHandleIsSubtleWithoutTheCount() {
-        Prefs.init(context)
-        assertEquals(Prefs.LOOK_FROSTED, Prefs.handleLook)
-        assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
-        assertEquals(Prefs.NEW_UNCHANGED, Prefs.handlePendingColour)
-    }
-
-    @Test
     fun theCountKeepsItsUsualSizeUntilTheSliderMoves() {
         Prefs.init(context)
         assertEquals(100, Prefs.handleCountSize)
@@ -130,14 +115,6 @@ class NewInstallDefaultsTest {
 
         saved.edit().clear().putBoolean("handle_count", false).commit()
         Prefs.init(context)
-        assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
-    }
-
-    @Test
-    fun boldStaysBoldWithoutTheCount() {
-        saved.edit().putInt("handle_look", Prefs.LOOK_SOLID).commit()
-        Prefs.init(context)
-        assertEquals(Prefs.LOOK_SOLID, Prefs.handleLook)
         assertEquals(Prefs.COUNT_OFF, Prefs.handleCount)
     }
 

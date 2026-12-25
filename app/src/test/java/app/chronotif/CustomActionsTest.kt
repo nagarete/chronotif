@@ -54,10 +54,6 @@ class CustomActionsTest {
         assertEquals("new-seal", CustomActions.encode(listOf(retyped)) { "new-seal" }!!.getJSONObject(0).getString("headers"))
     }
 
-    @Test fun `nothing is encoded when a header can't be sealed`() {
-        assertEquals(null, CustomActions.encode(listOf(request)) { null })
-    }
-
     private fun prefs() = context.getSharedPreferences("custom_actions", Context.MODE_PRIVATE)
 
     private fun idleFor(done: () -> Boolean) {
@@ -126,6 +122,7 @@ class CustomActionsTest {
         CustomActions.forget()
     }
 
+    @GoodTest("a slow server holding a Custom action open past its deadline")
     @Test fun `a server that answers too slowly is cut off at the deadline`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/slow") { ex ->

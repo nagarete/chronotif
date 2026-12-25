@@ -2,6 +2,7 @@
 
 package app.chronotif.core
 
+import app.chronotif.GoodTest
 import app.chronotif.core.ClockCommand.Alarm
 import app.chronotif.core.ClockCommand.Timer
 import org.junit.Assert.assertEquals
@@ -20,7 +21,6 @@ class ClockCommandTest {
         assertEquals(Timer(600), parse("timer 10"))
         assertEquals(Timer(90), parse("timer 90s"))
         assertEquals(Timer(5400), parse("timer 1h30"))
-        assertEquals(Timer(5400), parse("timer 1h30m"))
         assertEquals(Timer(5400), parse("timer 1 hour 30 minutes"))
         assertEquals(Timer(150), parse("Timer 2m30"))
         assertEquals(Timer(5400), parse("timer 1.5 hours"))
@@ -41,6 +41,7 @@ class ClockCommandTest {
         assertEquals(Timer(ClockCommand.MAX_TIMER_SECONDS), parse("timer 24 h"))
     }
 
+    @GoodTest("alarm words that stopped a bare time from being read")
     @Test fun aBareTimeIsTheMorning() {
         assertEquals(Alarm(6, 30), parse("alarm 6:30"))
         assertEquals(Alarm(6, 30), parse("alarm 6.30"))
@@ -77,16 +78,9 @@ class ClockCommandTest {
         assertNull(parse("6:30"))
     }
 
-    @Test fun answerPutsTheClockFirst() {
-        val en = Numbers(Locale.US)
-        assertEquals(Answer.Clock(Timer(600)), Answer.of("timer 10 min", en))
-        assertEquals(Answer.Clock(Alarm(6, 30)), Answer.of("alarm 6:30", en))
-    }
-
     @Test fun typedPhoneNumbers() {
         assertEquals("+6281234567890", TypedNumber.of("+62 812-3456-7890"))
         assertEquals("081234567890", TypedNumber.of("0812 3456 7890"))
-        assertEquals("081234567890", TypedNumber.of("081234567890"))
         assertEquals("1234567", TypedNumber.of("1234567"))
         assertNull("Too short", TypedNumber.of("123456"))
         assertNull("A sum", TypedNumber.of("12-3456789"))

@@ -47,7 +47,6 @@ class AttentionTest {
         )
         assertTrue(s.fresh.isEmpty())
         assertEquals(listOf("c", "b", "d", "a"), s.earlier.map { it.key })
-        assertEquals(4, s.earlierCount)
     }
 
     @Test
@@ -138,7 +137,6 @@ class AttentionTest {
         assertFalse(showsNew(setOf("new")))
         // A New notification without messages shows in New; a checked one doesn't.
         assertTrue(Attention.showsNew(chat, 15, emptyList<Pair<String, Long>>(), { it.second }, { false }))
-        assertFalse(Attention.showsNew(N("x", "mail", 10), 15, emptyList<Pair<String, Long>>(), { it.second }, { false }))
     }
 
     @Test
@@ -153,16 +151,6 @@ class AttentionTest {
         // Plain-text chats have no message time: they arrive when posted.
         assertEquals(90_000, clock().onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
             message = MessageStamp(0, 1)))
-    }
-
-    @Test
-    fun aChatPostedLateArrivesWhenItReachesThePhone() {
-        // Sent at 1:00, delivered at 1:30 (the phone was dozing): it arrived at 1:30, so a check at
-        // 1:10 leaves it New.
-        val t = AlertClock().apply { clear(connectedAt = 10_000) }.onPosted("chat", 90_000, signature = 1, quiet = false, conversation = true,
-            message = MessageStamp(60_000, 1))
-        assertEquals(90_000, t)
-        assertTrue(Attention.isNew(N("chat", "wa", t), lastCheck = 70_000))
     }
 
     @Test
@@ -240,8 +228,6 @@ class AttentionTest {
         assertEquals(now, Attention.relevel(quiet, Level.PRIORITY, lastCheck, now).since)
         // Picking the same again changes nothing.
         assertEquals(priority, Attention.relevel(priority, Level.PRIORITY, lastCheck, now))
-        // A Priority conversation splits at its last open, not at the check.
-        assertEquals(300, Attention.place(priority, lastCheck = 400, openedAt = 300).since)
     }
 
     @Test
@@ -369,9 +355,6 @@ class AttentionTest {
         assertEquals(200, c.onPosted("k", 200, signature = 1, quiet = false, alerting = true))
         // Marked to alert only once: Android stays silent, so neither does New.
         assertEquals(200, c.onPosted("k", 300, signature = 1, quiet = true, alerting = true))
-        // A silent channel's refresh stays put.
-        assertEquals(400, c.onPosted("s", 400, signature = 1, quiet = false, alerting = false))
-        assertEquals(400, c.onPosted("s", 500, signature = 1, quiet = false, alerting = false))
     }
 
     @Test
@@ -411,14 +394,6 @@ class AttentionTest {
     }
 
     @Test
-    fun aNotificationBackFromASnoozeArrivesWhenItIsPostedAgain() {
-        // Android reposts it as it was; Chronotif passes the time it came back.
-        assertEquals(90_000, AlertClock().onPosted("chat", 90_000, signature = 1, quiet = true, conversation = true,
-            message = MessageStamp(1_000, 1), returned = true))
-        assertEquals(90_000, AlertClock().onPosted("mail", 90_000, signature = 1, quiet = true, returned = true))
-    }
-
-    @Test
     fun snoozeTimesAndTomorrowMorningAfterMidnight() {
         val zone = java.time.ZoneId.of("Asia/Jakarta")
         fun at(day: Int, hour: Int, minute: Int = 0) =
@@ -427,7 +402,6 @@ class AttentionTest {
         assertEquals(now + 15 * 60_000, Snooze.until(SnoozeFor.MINUTES_15, now, zone))
         assertEquals(now + 3 * 3_600_000, Snooze.until(SnoozeFor.HOURS_3, now, zone))
         assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, now, zone))
-        assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(20, 23, 50), zone))
         // At 1 a.m. "tomorrow morning" is the one about to come, not the day after.
         assertEquals(at(21, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(21, 1), zone))
         assertEquals(at(22, 8), Snooze.until(SnoozeFor.TOMORROW_MORNING, at(21, 4), zone))

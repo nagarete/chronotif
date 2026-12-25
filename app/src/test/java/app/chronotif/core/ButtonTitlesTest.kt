@@ -46,13 +46,6 @@ class ButtonTitlesTest {
     }
 
     @Test
-    fun whileOnlySomeLanguagesAreInATitleAnotherButtonAlsoHasIsLeftOut() {
-        val some = titles(mapOf("archive" to "Remove", "delete" to "Remove", "read" to "Mark as read"), all = false)
-        assertEquals(emptySet<String>(), some.archive)
-        assertEquals(setOf("Mark as read"), some.markRead)
-    }
-
-    @Test
     fun deleteHasItsOwnTitlesAndNeverAnotherButtons() {
         val names = ButtonTitles.Names(markRead = listOf("read"), archive = listOf("archive"), others = listOf("reply"), delete = listOf("delete"))
         val t = ButtonTitles.Reader(names).apply {

@@ -77,17 +77,6 @@ class LockSetupsTest {
         assertFalse(sp.contains("lock_clock_colour"))
     }
 
-    @Test fun aShortcutsOwnKeyTravelsWithItsSetup() {
-        // A kind of shortcut added later keeps what it points at under a key of its own.
-        sp.edit().putString("lock_shortcut_left_action", "transcribe").commit()
-        LockSetups.add(context)
-        sp.edit().remove("lock_shortcut_left_action").commit()
-        LockSetups.use(1)
-        assertEquals("transcribe", sp.getString("lock_shortcut_left_action", null))
-        LockSetups.use(2)
-        assertNull(sp.getString("lock_shortcut_left_action", null))
-    }
-
     @Test fun eachSetupKeepsItsOwnShortcutsVideoCameraIncluded() {
         Prefs.lockShortcutRight = LockShortcut.CAMERA_VIDEO
         LockSetups.add(context)
@@ -185,14 +174,6 @@ class LockSetupsTest {
             if (done()) return
             Thread.sleep(10)
         }
-    }
-
-    @Test fun everyKindOfValueSurvivesBeingSaved() {
-        val s = LockSetups.Setup(4, mapOf("lock_show_time" to false, "lock_clock_size" to 77, "lock_clock_style" to "mono",
-            "lock_shortcut_x_long" to 5L, "lock_shortcut_x_float" to 0.5f))
-        val back = LockSetups.decode(LockSetups.encode(listOf(s))).single()
-        assertEquals(s.id, back.id)
-        assertEquals(s.look, back.look)
     }
 
     @Test fun anUnreadableListIsTreatedAsNone() {

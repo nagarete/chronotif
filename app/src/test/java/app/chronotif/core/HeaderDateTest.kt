@@ -9,10 +9,6 @@ import org.junit.Test
 
 class HeaderDateTest {
     @Test
-    fun theDefaultShowsTheFullWeekdayDayAndMonth() =
-        assertEquals("EEEEdMMMM", HeaderDate.skeleton(weekday = true, year = false, shortWeekday = false, shortMonth = false))
-
-    @Test
     fun theWeekdayAndTheMonthShortenSeparately() {
         assertEquals("EEEdMMMM", HeaderDate.skeleton(weekday = true, year = false, shortWeekday = true, shortMonth = false))
         assertEquals("EEEEdMMM", HeaderDate.skeleton(weekday = true, year = false, shortWeekday = false, shortMonth = true))

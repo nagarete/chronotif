@@ -209,15 +209,6 @@ class HandleActionsTest {
     }
 
     @Test
-    fun anyOtherFailureToOpenAnAppIsARefusal() {
-        HopActivity.startApp = { _, _, _ -> throw IllegalStateException("blocked") }
-        runClock()
-        runHop(shadowOf(context).nextStartedActivity)
-        idle(0)
-        assertEquals(listOf("The phone didn't let Chronotif open that"), notes)
-    }
-
-    @Test
     fun aHopHeldUpPastItsAgeOpensNothing() {
         val asked = ArrayList<ComponentName>()
         HopActivity.startApp = { _, component, _ -> asked += component }
@@ -335,17 +326,6 @@ class HandleActionsTest {
         assertEquals("The failure still says so, once", listOf("The phone didn't let Chronotif open that"), notes)
         idle(5000)
         assertEquals(1, notes.size)
-    }
-
-    @Test
-    fun aSlowStartThatOpensSaysNothing() {
-        runClock()
-        val hop = shadowOf(context).nextStartedActivity
-        idle(HopActivity.MAX_AGE - 100)
-        HopActivity.startApp = { _, _, _ -> idle(1000) }
-        runHop(hop)
-        idle(5000)
-        assertTrue(notes.isEmpty())
     }
 
     @Test

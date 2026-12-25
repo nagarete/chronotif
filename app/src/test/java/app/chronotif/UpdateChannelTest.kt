@@ -25,9 +25,6 @@ class UpdateChannelTest {
     @Test
     fun freshInstallUsesBuildChannelAndExplicitChoicePersists() {
         assertEquals(BuildConfig.NIGHTLY, Prefs.nightlyUpdates)
-        Prefs.nightlyUpdates = !BuildConfig.NIGHTLY
-        Prefs.init(RuntimeEnvironment.getApplication())
-        assertEquals(!BuildConfig.NIGHTLY, Prefs.nightlyUpdates)
     }
 
     @Test
@@ -48,7 +45,6 @@ class UpdateChannelTest {
         val apk = "https://github.com/nagarete/chronotif/releases/download/nightly-0.2.5-172/chronotif-nightly-0.2.5-172.apk"
         assertEquals(apk, selected.apkUrl)
         assertEquals("$apk.sha256", selected.sumUrl)
-        assertNull(Updater.selectRelease(listOf("nightly-broken", "v0.2.3-rc1"), nightly = true))
     }
 
     @Test

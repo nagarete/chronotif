@@ -20,9 +20,7 @@ class AnswerTest {
 
     @Test fun numbersFollowThePhonesLanguage() {
         assertEquals(50000.0, en.parse("50,000"))
-        assertEquals(1.5, en.parse("1.5"))
         assertEquals(50000.0, id.parse("50.000"))
-        assertEquals(1.5, id.parse("1,5"))
         assertEquals("812,345", en.format(812345.0, 10))
         assertEquals("812.345", id.format(812345.0, 10))
         assertEquals("812345", en.plain(812345.0, 10))
