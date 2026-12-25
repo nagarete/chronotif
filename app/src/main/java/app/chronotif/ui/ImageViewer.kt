@@ -16,7 +16,6 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -145,11 +144,7 @@ class ImageViewer private constructor(
         open.setOnClickListener { actions.openInApp() }
 
         image.onTap = { toggleChrome() }
-        setOnApplyWindowInsetsListener { _, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars()
         showItem()
     }
 

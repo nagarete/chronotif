@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -102,11 +101,7 @@ class TutorialActivity : Activity() {
             addView(bar, Ui.lp(h = dp(64)))
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        root.padForBars()
         setContentView(root)
         Tutorial.addListener(follow)
     }

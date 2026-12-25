@@ -4,10 +4,8 @@ package app.chronotif.ui
 
 import android.content.Context
 import android.graphics.Typeface
-import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -178,16 +176,12 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
             }
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = Ui.rounded(c.highest, dp(12).toFloat())
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    if (clearing) return
-                    onChange(s?.toString() ?: "")
-                    draft.result = null
-                    refresh()
-                }
-            })
+            onTyped {
+                if (clearing) return@onTyped
+                onChange(it)
+                draft.result = null
+                refresh()
+            }
             onCleared += { if (text.toString() != value()) setText(value()) }
         }
 

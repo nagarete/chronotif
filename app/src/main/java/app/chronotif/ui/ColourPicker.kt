@@ -12,10 +12,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -128,13 +126,7 @@ class ColourPicker(
         moved.setTextColor(labelColour)
         moved.visibility = GONE
         controls.addView(moved, LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        hexField.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                if (!filling) typed(s.toString())
-            }
-        })
+        hexField.onTyped { if (!filling) typed(it) }
         hexField.setOnEditorActionListener { v, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) {
                 fillHex()

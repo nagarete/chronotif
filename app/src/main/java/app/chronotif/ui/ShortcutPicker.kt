@@ -8,8 +8,6 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -116,11 +114,7 @@ internal class ShortcutPicker(
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setPadding(0, 0, 0, 0)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = filter()
-            })
+            onTyped { filter() }
         }
         empty = text(activity.getString(R.string.lock_shortcut_no_apps), 14f, color = c.textSecondary).apply {
             gravity = Gravity.CENTER

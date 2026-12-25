@@ -11,10 +11,13 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.chronotif.Prefs
@@ -28,6 +31,21 @@ import kotlin.math.roundToInt
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
 fun View.dp(v: Int): Int = context.dp(v)
+
+/** Pads a view clear of the system bars and the camera cutout, or of the [types] given. */
+internal fun View.padForBars(types: Int = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) =
+    setOnApplyWindowInsetsListener { v, insets ->
+        val bars = insets.getInsets(types)
+        v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        insets
+    }
+
+/** Calls [typed] with the text after every change to it. */
+internal fun TextView.onTyped(typed: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+    override fun afterTextChanged(s: Editable?) = typed(s?.toString().orEmpty())
+})
 
 /**
  * Colours for cards floating over a dimmed/blurred backdrop, following light/dark mode.

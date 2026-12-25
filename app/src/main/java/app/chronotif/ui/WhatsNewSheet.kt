@@ -195,11 +195,7 @@ class WhatsNewSheet private constructor(
             leftMargin = dp(16)
             rightMargin = dp(16)
         })
-        setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars(android.view.WindowInsets.Type.systemBars())
         alpha = 0f
         card.translationY = dp(24).toFloat()
         animate().alpha(1f).setDuration(Motion.ms(180)).start()

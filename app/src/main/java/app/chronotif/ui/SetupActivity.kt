@@ -2117,11 +2117,7 @@ class SetupActivity : Activity() {
                 val side = if (wide) maxOf(dp(16), (resources.displayMetrics.widthPixels - dp(560)) / 2) else dp(12)
                 setMargins(side, 0, side, dp(12))
             })
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
+            padForBars()
         }
         root.addView(sheet, FrameLayout.LayoutParams(-1, -1))
         sheet.requestApplyInsets()
@@ -2375,13 +2371,7 @@ class SetupActivity : Activity() {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(4), 0, dp(4), 0)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    if (searching) showResults()
-                }
-            })
+            onTyped { if (searching) showResults() }
             setOnEditorActionListener { _, _, _ ->
                 resultRows.firstOrNull()?.view?.takeIf { it.visibility == View.VISIBLE }
                     ?.let { (it.getTag(R.id.search_entry) as? Entry)?.let(::pick) }

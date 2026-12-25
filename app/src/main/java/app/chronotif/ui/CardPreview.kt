@@ -189,11 +189,7 @@ class CardPreview private constructor(
             })
         }
         addView(scroll, LayoutParams(-1, -1))
-        setOnApplyWindowInsetsListener { _, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-            setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
     }
 
     /** The Attachment (or a picture notification's picture), full width. */

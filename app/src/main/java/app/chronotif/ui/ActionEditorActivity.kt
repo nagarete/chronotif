@@ -9,9 +9,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -492,11 +490,7 @@ class ActionEditorActivity : Activity() {
                 minLines = 2
                 gravity = Gravity.TOP or Gravity.START
             }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
-            })
+            onTyped(onChange)
         }
         row(title, note, content = edit)
     }

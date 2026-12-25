@@ -9,8 +9,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Process
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -390,11 +388,7 @@ class AppLevelsView(
         isSingleLine = true
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         setPadding(0, 0, 0, 0)
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = filter()
-        })
+        onTyped { filter() }
     }
 
     private fun searchBar() = LinearLayout(host).apply {

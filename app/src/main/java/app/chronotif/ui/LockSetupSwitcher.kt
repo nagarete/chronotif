@@ -15,7 +15,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -128,11 +127,7 @@ class LockSetupSwitcher private constructor(
             addView(customise, Ui.lp(-2).apply { topMargin = dp(20) })
         }
         addView(column, LayoutParams(-1, -2, Gravity.CENTER))
-        setOnApplyWindowInsetsListener { _, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars()
         update()
     }
 
