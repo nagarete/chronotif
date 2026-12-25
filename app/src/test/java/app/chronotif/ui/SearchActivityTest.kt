@@ -192,6 +192,39 @@ class SearchActivityTest {
             tapInTutorialSearch("example.com", "Open example.com"))
     }
 
+    // ADR 0038: Chrome takes no search, so the row copies it, and what's searched in private stays out of copy previews.
+    @Config(sdk = [30])
+    @Test fun thePrivateRowMarksWhatItCopiesSensitiveBelowAndroid13Too() {
+        val pm = shadowOf(context.packageManager)
+        fun activity(cls: String, filter: android.content.IntentFilter) {
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply {
+                packageName = "com.android.chrome"
+                name = cls
+                exported = true
+                applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = packageName }
+            })
+            pm.addIntentFilterForActivity(android.content.ComponentName("com.android.chrome", cls), filter)
+        }
+        activity("chrome.Main", android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply {
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+            addDataScheme("https")
+        })
+        activity("chrome.Incognito", android.content.IntentFilter(app.chronotif.BrowserTabs.CHROMIUM_PRIVATE).apply {
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+        })
+        app.chronotif.launcherApp(context, "Chrome", "com.android.chrome")
+        withSearch { _, search ->
+            typeInto(search, "newjeans")
+            fun row() = views(search).lastOrNull { v -> v.hasOnClickListeners() && texts(v).any { "Incognito" in it } }
+            idleUntil { row() != null }
+            row()!!.performClick()
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+            assertEquals("newjeans", clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        }
+    }
+
     /** One event an hour from now, as the calendar provider lists it. */
     class OneEvent : android.content.ContentProvider() {
         override fun onCreate() = true

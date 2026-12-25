@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Looper
+import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
@@ -99,15 +100,22 @@ internal fun launcherApp(context: Context, label: String, pkg: String = "test.${
         nonLocalizedLabel = label
         applicationInfo = ApplicationInfo().also { it.packageName = pkg }
     }
-    val internalInfo = Class.forName("android.content.pm.LauncherActivityInfoInternal")
-    val internal = ReflectionHelpers.callConstructor(internalInfo,
-        ClassParameter.from(ActivityInfo::class.java, info),
-        ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
-        ClassParameter.from(UserHandle::class.java, user))
-    shadowOf(context.getSystemService(LauncherApps::class.java)).addActivity(user,
+    val listed = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
         ReflectionHelpers.callConstructor(LauncherActivityInfo::class.java,
             ClassParameter.from(Context::class.java, context),
-            ClassParameter.from(internalInfo, internal)))
+            ClassParameter.from(ActivityInfo::class.java, info),
+            ClassParameter.from(UserHandle::class.java, user))
+    } else {
+        val internalInfo = Class.forName("android.content.pm.LauncherActivityInfoInternal")
+        val internal = ReflectionHelpers.callConstructor(internalInfo,
+            ClassParameter.from(ActivityInfo::class.java, info),
+            ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
+            ClassParameter.from(UserHandle::class.java, user))
+        ReflectionHelpers.callConstructor(LauncherActivityInfo::class.java,
+            ClassParameter.from(Context::class.java, context),
+            ClassParameter.from(internalInfo, internal))
+    }
+    shadowOf(context.getSystemService(LauncherApps::class.java)).addActivity(user, listed)
 }
 
 /** For a card drawn on its own: whatever is done to it does nothing. */
