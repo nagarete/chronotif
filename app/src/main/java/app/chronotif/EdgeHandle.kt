@@ -192,6 +192,8 @@ class EdgeHandle(service: Context) {
                 alpha = Prefs.handleOpacity / 100f
             }
             return FrameLayout(context).apply {
+                // The handle draws itself on the physical right, so END has to be right in Arabic too.
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 addView(View(context).apply { setBackgroundColor(0x40808080) },
                     FrameLayout.LayoutParams(context.dp(2), -1, Gravity.END))
                 val gap = context.dp(gap(shape))
