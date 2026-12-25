@@ -38,8 +38,6 @@ card gives way, and it stays loud to the end.
 | 0:58 | Help shape it | Ideas or bugs? Tell us. `github.com/nagarete/chronotif/issues`, `chronotif.com` | End card |
 
 The made-up exchange rate (86.12 EUR for 100 USD) and the times are for the picture only.
-If Search's layout or rules change (`docs/notification-behavior.md`, Search), update the page and
-this table.
 
 ## Not in the video
 

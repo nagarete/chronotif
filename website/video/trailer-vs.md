@@ -1,11 +1,10 @@
 # Trailer: stock Android vs Chronotif
 
 `out/chronotif-vs-stock.mp4`: 40 seconds, vertical 1080×1920, motion graphics with no phone
-footage. Built from `trailer/vs.html` by `trailer/render.mjs --page vs.html`. The first trailer
-shows what Chronotif does; this one starts from what's wrong with the stock shade and then puts the
-two side by side.
+footage. Built from `trailer/vs.html` by `trailer/render.mjs --page vs.html`. It starts
+from what's wrong with the stock shade and then puts the two side by side.
 
-Music: "Tranquil Mindscape" by HoliznaCC0 (CC0 1.0), the same track as the first trailer. The
+Music: "Tranquil Mindscape" by HoliznaCC0 (CC0 1.0). The
 cut on the website, `out/chronotif-vs-stock-br-drift.mp4`, uses "Aggressive Phonk Drift for Car
 Edits" by Alex Morgan, from the album [Phonk & Drift](https://freemusicarchive.org/music/alex-morgan/phonk-drift)
 (CC BY 4.0, credit required; the track page says it's AI-generated). Its end card has no credit,

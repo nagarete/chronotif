@@ -1,7 +1,6 @@
 # What's new in 0.2.7, part 3: without unlocking
 
-`out/chronotif-0.2.7-3.mp4` (with music) and `out/chronotif-0.2.7-3-silent.mp4`: 56 seconds, vertical
-1080×1920. It covers what 0.2.7 lets you do on the lock-screen view without unlocking, and the new
+`out/chronotif-0.2.7-3-silent.mp4`: 56 seconds, vertical 1080×1920, silent. It covers what 0.2.7 lets you do on the lock-screen view without unlocking, and the new
 installs' defaults. Built from `trailer/unlocked.html` by `trailer/render.mjs --page unlocked.html`.
 
 It's motion graphics, like parts 1 and 2. The lock-screen view, the Preview and the keyboard are

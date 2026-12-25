@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cuts a video from raw/takes (phone), raw/demo (website demo) and its captions, 1080x1920 at
 # 30 fps. The cut is cuts/NAME.sh (segments) with cuts/NAME.json (captions):
-#   ./edit.sh promo            -> out/chronotif-promo.mp4
-#   MUSIC=raw/music/x.mp3 MUSIC_START=12 ./edit.sh features
+#   ./edit.sh features         -> out/chronotif-features.mp4
+#   MUSIC=raw/music/x.mp3 MUSIC_START=12 ./edit.sh features   (with music)
 #
 # Phone footage is cropped before anything else: the top 150 px (status bar, whose icons belong to
 # the phone's real apps) and 28 px on each side (the HyperOS Sidebar handle). Segment start times

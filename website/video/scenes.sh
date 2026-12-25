@@ -23,12 +23,6 @@ q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }   # quote for the device shell
 msg() { post chat --es do msg --es conv "$1" --es from "$(q "$2")" --es text "$(q "$3")" "${@:4}"; }
 note() { post "$1" --es do note --ei id "$2" --es title "$(q "$3")" --es text "$(q "$4")" "${@:5}"; }
 
-# The demo apps use a conversation id's Java hashCode as its notification id.
-java_hash() { python3 -c 'import sys
-h = 0
-for c in sys.argv[1]: h = (31 * h + ord(c)) & 0xFFFFFFFF
-print(h - (1 << 32) if h >= 1 << 31 else h)' "$1"; }
-
 handle() {
   adb shell dumpsys window windows | awk -v pkg="package=$DEBUG " '
     /Window #.*Chronotif handle/ { h = 1; next }
@@ -81,7 +75,7 @@ case ${1:-} in
     # Each take starts Maya's chat afresh under a new id; the last take's chat and reminder go.
     state="$(dirname "$0")/raw/maya.conv"
     mkdir -p "$(dirname "$state")"
-    if [[ -f $state ]]; then post chat --es do cancel --ei id "$(java_hash "$(cat "$state")")"; fi
+    if [[ -f $state ]]; then post chat --es do read --es conv "$(cat "$state")"; fi
     post calendar --es do cancel --ei id 2
     conv="maya$(date +%s)"; echo "$conv" >"$state"
     "$0" player

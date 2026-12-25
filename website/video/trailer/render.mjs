@@ -1,9 +1,8 @@
-// Renders trailer.html frame by frame into an mp4 (1080 wide, 30 fps).
-// Usage: PLAYWRIGHT_CORE=... node render.mjs <out.mp4> [--page vs.html] [--stills 1,5,9]
+// Renders a trailer page frame by frame into an mp4 (1080 wide, 30 fps).
+// Usage: PLAYWRIGHT_CORE=... node render.mjs [out.mp4] [--page vs.html] [--stills 1,5,9]
 //   [--query "cut=A&h=1350"] [--height 1350] [--duration 8] [--frames raw/t40/frames]
-// Pages that show phone takes read them from ../raw/reddit/frames/<take>/, or from the folder given
-// with --frames (relative to website/video); the frame counts are handed to the page as
-// window.TAKE_FRAMES before it loads.
+// The page gets each take's frame count as window.TAKE_FRAMES, counted in --frames (relative to
+// website/video, raw/reddit/frames by default). Which folder its images come from is up to the page.
 import { createRequire } from "node:module";
 import { readFile, readdir, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -13,12 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE ?? "playwright-core");
-const outFile = process.argv[2] ?? join(here, "../out/chronotif-trailer.mp4");
-const stillsArg = process.argv.indexOf("--stills");
-const stills = stillsArg > 0 ? process.argv[stillsArg + 1].split(",").map(Number) : null;
-const pageArg = process.argv.indexOf("--page");
-const pageFile = pageArg > 0 ? process.argv[pageArg + 1] : "trailer.html";
+const outFile = process.argv[2] ?? join(here, "../raw/vs-silent.mp4");
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const stills = arg("--stills")?.split(",").map(Number);
+const pageFile = arg("--page") ?? "vs.html";
 const query = arg("--query") ?? "";
 const height = Number(arg("--height") ?? 1920);
 const FPS = 30;

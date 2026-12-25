@@ -1,7 +1,7 @@
 # What's new in 0.2.7, part 2: the lock screen
 
-`out/chronotif-0.2.7-2-silent.mp4`: about 55 seconds, vertical 1080×1920, silent; a version with
-music follows once its track is chosen. Part 2 of the 0.2.7 series covers what 0.2.7 changed on the
+`out/chronotif-0.2.7-2-silent.mp4`: about 55 seconds, vertical 1080×1920, silent.
+`out/chronotif-0.2.7-2.mp4` is the version with music. Part 2 of the 0.2.7 series covers what 0.2.7 changed on the
 lock-screen view: the Pile and the big clock, the album art, the clock and the date, and
 double-tap to sleep (release-note lines 16, 17, 19 and 20). Built from `trailer/lock.html` by
 `trailer/render.mjs --page lock.html`.
