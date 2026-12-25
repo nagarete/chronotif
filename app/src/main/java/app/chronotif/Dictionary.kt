@@ -180,6 +180,9 @@ object Dictionary {
                 have = true
                 finish(true)
             } else {
+                // The disk has been looked at: with no older file to answer from, [state] says it's downloading.
+                have = installed(app)?.let(::readable) == true
+                changed()
                 thread(name = "definitions") {
                     finish(runCatching { fetch(app) }.onFailure { Log.w(TAG, "Couldn't download definitions", it) }.getOrDefault(false))
                 }
