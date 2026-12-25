@@ -78,7 +78,7 @@ object Feedback {
                 "Chronotif" to "${AppVersion.name} ($channel)",
                 "Android" to "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
                 "Phone" to "${Build.MANUFACTURER} ${Build.MODEL}",
-                "System" to Usage.system(UsageData::systemProperty),
+                "System" to Usage.system(SystemLook::property),
             )
             known = list
             main.post { done(list) }

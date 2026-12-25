@@ -448,23 +448,11 @@ object UsageData {
             "sdk" to Build.VERSION.SDK_INT,
             "\$device_manufacturer" to Build.MANUFACTURER,
             "\$device_model" to Build.MODEL,
-            "system" to Usage.system(::systemProperty),
+            "system" to Usage.system(SystemLook::property),
             "country" to country,
             "\$geoip_country_code" to country,
         )
     }
-
-    internal fun systemProperty(name: String): String? = runCatching {
-        val p = ProcessBuilder("getprop", name).redirectErrorStream(true).start()
-        // Waited for before reading: a read would block for as long as getprop hangs. One
-        // property's value fits in the pipe's buffer, so getprop can finish before it's read.
-        if (!p.waitFor(2, TimeUnit.SECONDS)) {
-            p.destroy()
-            Log.w(TAG, "getprop timed out")
-            return@runCatching null
-        }
-        p.inputStream.bufferedReader().use { it.readText() }.trim().ifEmpty { null }
-    }.getOrNull()
 
     /** Chronotif's settings and permissions, as they are now. */
     private fun settings(): Map<String, Any?> = mapOf(
