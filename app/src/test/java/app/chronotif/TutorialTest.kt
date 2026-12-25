@@ -68,8 +68,8 @@ class TutorialTest {
 
     @Test
     fun madeUpAppsHaveTheirOwnNamesAndIcons() {
-        assertEquals("Murmur", Apps.label(context, Samples.murmur.pkg).toString())
         val e = Samples.entry(context, Samples.parcelly, 1, 1_000) { setContentTitle("x") }
+        assertEquals("Parcelly", Apps.label(context, e).toString())
         assertNotNull(Apps.icon(context, e))
     }
 

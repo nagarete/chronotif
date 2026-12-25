@@ -19,8 +19,8 @@ import java.util.Locale
  * A clearable notification uses the listener's normal cancellation path. A protected
  * notification needs an app-supplied deleteIntent and stronger evidence of inactivity.
  *
- * A delivered PendingIntent isn't proof of removal; NotifList restores the view if the
- * listener hasn't reported removal after the dismissal animation.
+ * A delivered PendingIntent isn't proof of removal; the card shows again if the listener
+ * hasn't reported removal in time ([NotifStore.hideUntilGone]).
  */
 object MediaDismiss {
     /**

@@ -471,11 +471,19 @@ class AppLevelsView(
     private fun getString(id: Int) = host.getString(id)
     private fun getString(id: Int, vararg args: Any) = host.getString(id, *args)
 
-    private companion object {
+    companion object {
         /** UIDs per Android user; an appId keeps only the user's number. */
-        const val PER_USER_RANGE = 100000
-        val io = Executors.newSingleThreadExecutor()
-        val main = Handler(Looper.getMainLooper())
-        val icons = LruCache<String, Drawable>(96)
+        private const val PER_USER_RANGE = 100000
+        private val io = Executors.newSingleThreadExecutor()
+        private val main = Handler(Looper.getMainLooper())
+        private val icons = LruCache<String, Drawable>(96)
+
+        /** [pkg] was installed or updated: its icons are read again. */
+        fun packageChanged(pkg: String) {
+            for (k in icons.snapshot().keys) if (k.substringBefore('|') == pkg) icons.remove(k)
+        }
+
+        /** The phone draws icons differently now, such as after a theme change. */
+        fun dropIcons() = icons.evictAll()
     }
 }

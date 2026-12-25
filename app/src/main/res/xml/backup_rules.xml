@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11; keep in step with data_extraction_rules.xml. Naming one file leaves out the rest. -->
+<full-backup-content>
+    <include domain="sharedpref" path="chronotif.xml" />
+</full-backup-content>

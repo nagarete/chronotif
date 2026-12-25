@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -76,5 +77,24 @@ class DictionaryTest {
         repeat(100) { if (dir.exists()) Thread.sleep(10) }
         assertFalse(dir.exists())
         assertFalse(Prefs.definitions)
+    }
+
+    @Test fun aFirstDownloadThatFailsSaysSoBeforeAnyLookup() {
+        java.io.File(context.noBackupFilesDir, "definitions").deleteRecursively()
+        // As in a fresh process: nothing has looked at the disk.
+        ReflectionHelpers.setField(Dictionary, "scanned", false)
+        ReflectionHelpers.setField(Dictionary, "have", false)
+        val was = Dictionary.source
+        Dictionary.source = "http://127.0.0.1:1/none.gz"
+        try {
+            var ok: Boolean? = null
+            Dictionary.turnOn(context)
+            Dictionary.download(context) { ok = it }
+            repeat(300) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (ok == null) Thread.sleep(10) }
+            assertEquals(false, ok)
+            assertEquals(Dictionary.State.FAILED, Dictionary.state())
+        } finally {
+            Dictionary.source = was
+        }
     }
 }

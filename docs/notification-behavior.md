@@ -125,6 +125,8 @@ A new incoming message returns its conversation to New, including when the app s
 
 Any other notification arrives again when its text changes, or when its app posts it again on a channel that rings, buzzes or pops up and doesn't mark it to alert only once, since Android then alerts again (ADR 0086). T3 Code posting *Done* again for the same thread is New. A refresh on a silent channel, or one marked to alert only once, keeps its time and its place, also after Chronotif restarts.
 
+When the phone's clock is set back, a last check that is now in the future moves to the present, so what arrives next is New.
+
 For structured conversations, incoming message timestamps identify arrivals. A conversation arrives when it reaches the phone, however late its message was delivered, so a message that comes in after a check is New even when it was sent before it. A conversation whose latest message is older than the listener's connection (found when Chronotif starts or reconnects, or posted again by its app after a reboot) arrived with that message, so yesterday's chat stays in Earlier. So does a chat its app cancels and posts again with nothing newer. Conversations sort by their newest message, the time their cards show. Outgoing replies and changes to historic messages do not count. For apps that supply only a message title and body, changed text identifies an arrival; Android supplies no incoming-message identity in that format. Identical plain-text messages cannot be distinguished from reposts.
 
 ## Avatars and Attachments

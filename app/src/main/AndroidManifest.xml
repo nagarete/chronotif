@@ -7,6 +7,9 @@
     <!-- Android 16 requires it for the update jobs' network constraints; a Custom action also reads the phone's IP and whether it's online. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets Chronotif's own update install without a question on Android 12+; with Auto-update off,
+         Updater.kt still has Android ask. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Updates: one is out, one was installed, or one couldn't be. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -53,9 +56,15 @@
         </intent>
     </queries>
 
+    <!-- Android backs up the settings file and nothing else (ADR 0030): fullBackupContent on Android 11,
+         dataExtractionRules from 12. backupInForeground is left off on purpose. A connected listener
+         counts as in the foreground, so Android's daily cloud backup waits until it isn't; turned on,
+         Android would stop the process after every backup, and the listener and edge handle with it. A
+         transfer to a new phone and Back up now don't wait. -->
     <application
         android:name=".App"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"

@@ -27,7 +27,7 @@ import java.util.concurrent.Executor
 @Config(sdk = [35], application = Application::class)
 class UsageDataTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private val saved get() = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+    private val saved get() = context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE)
     private val sent = ArrayList<String>()
     private var answer = 200
 
@@ -273,5 +273,28 @@ class UsageDataTest {
         assertNull(Prefs.usageSteps)
         assertTrue(Prefs.usageStepsSent.isEmpty())
         assertEquals(0L, Prefs.usageSetupSince)
+    }
+
+    @Test
+    fun aStepReachedBeforeTheInstallIsMadeIsStillSent() {
+        saved.edit().clear().commit()
+        sent.clear()
+        val waiting = ArrayList<Runnable>()
+        UsageData.worker = Executor { waiting += it }
+        UsageData.init(context)
+        UsageData.setupStep(Usage.SetupStep.WELCOME)
+        waiting.toList().forEach { it.run() }
+        assertTrue(sent.any { "\"welcome\"" in it })
+    }
+
+    @Test
+    fun offOnAndOffAgainBehindASlowSendLeavesNoInstallId() {
+        val waiting = ArrayList<Runnable>()
+        UsageData.worker = Executor { waiting += it }
+        UsageData.set(false)
+        UsageData.set(true)
+        UsageData.set(false)
+        waiting.toList().forEach { it.run() }
+        assertNull(Prefs.usageId)
     }
 }

@@ -94,7 +94,10 @@ object ImageExport {
     }
 
     private fun write(context: Context, v: Viewable, out: OutputStream): Boolean {
-        v.attachment?.let { return Images.copy(context, it, out) }
+        v.attachment?.let {
+            Images.copy(context, it, out)
+            return true
+        }
         val bitmap = v.picture?.let(::bitmapOf) ?: return false
         return bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
     }

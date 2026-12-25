@@ -168,7 +168,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun whenAppsNotifiedIsWrittenOnceABurstSettlesAndKeptAcrossARestart() {
-        val saved = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+        val saved = context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE)
         val chat = plain("hi", 1000, 1, "example.chat")
         val mail = plain("hello", 2000, 2, "example.mail")
         assertEquals("Search sees each arrival at once", setOf(chat.appId, mail.appId), Prefs.lastNotified.keys)
@@ -1947,6 +1947,47 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun aChatLeftWithOnlyOlderMessagesAfterItsMarkAsReadButtonStaysHidden() {
+        fun chat(vararg messages: Pair<String, Long>) = Notification.Builder(context, "messages")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setStyle(Notification.MessagingStyle(me).also { style -> messages.forEach { (t, at) -> style.addMessage(t, at, sender) } })
+            .build()
+        val e = post(chat("Lunch at 1?" to 1000L, "Or 2?" to 3000L), time = 3000, pkg = "example.chat")
+        NotifStore.pressed(e.key)
+        post(chat("Lunch at 1?" to 1000L), time = 3500, pkg = "example.chat")
+        assertTrue(NotifStore.visible().isEmpty())
+        post(chat("Lunch at 1?" to 1000L, "Never mind" to 4000L), time = 4000, pkg = "example.chat")
+        assertEquals("A new message shows", 1, NotifStore.visible().size)
+    }
+
+    @Test
+    fun settingTheClockBackKeepsNewWorking() {
+        val now = System.currentTimeMillis()
+        // Stamped and checked by a clock that ran a day ahead.
+        @Suppress("DEPRECATION")
+        val ahead = StatusBarNotification("example.mail", "example.mail", 1, null, 1000, 0, 0,
+            notification("seen"), Process.myUserHandle(), now + 86_400_000)
+        context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE).edit().putLong("last_check", now + 86_400_000).commit()
+        NotifStore.connect(arrayOf(ahead), ranking)
+        assertEquals("What was checked stays checked", 0, NotifStore.newCount())
+        plain("later", System.currentTimeMillis() + 1000, 2, "example.chat")
+        assertEquals(1, NotifStore.newCount())
+    }
+
+    @Test
+    fun aConnectionThatCantReadTheNotificationsKeepsPinsAndOpenTimes() {
+        val e = plain("kept", 1000, 1, "example.chat")
+        Prefs.pin(e.key, Prefs.PIN_FOREVER)
+        Prefs.markOpened(e.key, 77)
+        NotifStore.connect(null, ranking)
+        assertEquals(Prefs.PIN_FOREVER, Prefs.pinnedUntil(e.key))
+        assertEquals(77L, Prefs.openedAt(e.key))
+        NotifStore.connect(emptyArray(), ranking)
+        assertEquals("Gone once Android says so", 0L, Prefs.pinnedUntil(e.key))
+    }
+
+    @Test
     fun aRepostWithoutAPressShowsAsBefore() {
         post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
         post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
@@ -2608,7 +2649,7 @@ class NotificationBehaviorTest {
     @Test
     fun androidsOwnRunningShowsInNewAtItsTimeUntilChecked() {
         // ADR 0090. Running already there when the rule came in stays behind the pill.
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().putLong("running_in_new_since", 500).commit()
+        context.getSharedPreferences(Prefs.STATE_FILE, Context.MODE_PRIVATE).edit().putLong("running_in_new_since", 500).commit()
         Prefs.markChecked(1000)
         @Suppress("DEPRECATION")
         fun system(title: String, time: Long, id: Int, tag: String? = null) {

@@ -140,7 +140,8 @@ object LockPicture {
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
             val opaque = if (out.hasAlpha()) onBlack(out) else out
-            tmp.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            // With storage full, compress returns false rather than throwing.
+            tmp.outputStream().use { check(opaque.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
             if (opaque !== out) opaque.recycle()
             out.recycle()
             check(tmp.renameTo(file(app, id)))

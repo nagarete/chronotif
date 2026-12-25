@@ -69,6 +69,14 @@ object Launchables {
         }
     }
 
+    /** [pkg] was installed or updated: its icons are read again. */
+    fun packageChanged(pkg: String) {
+        for (k in icons.snapshot().keys) if (k.substringBefore('/') == pkg) icons.remove(k)
+    }
+
+    /** The phone draws icons differently now, such as after a theme change. */
+    fun dropIcons() = icons.evictAll()
+
     /** A lasting name for [a], kept by a Lock-screen shortcut: its activity and its profile's serial number. */
     fun key(context: Context, a: Launchable): String {
         val serial = context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(a.user)
