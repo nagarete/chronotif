@@ -143,6 +143,35 @@ class ThumbnailTest {
         }
     }
 
+    @Test fun aSearchWhoseWindowIsGoneLoadsNothingUntilItIsBack() {
+        val base = ids.addAndGet(100)
+        Media.names = mapOf(base to "ab-1.jpg", base + 1 to "a-2.jpg")
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = find<SearchOverlay>(controller.get().window.decorView)!!
+            val field = find<EditText>(search)!!
+            val window = search.parent as ViewGroup
+            fun asked() = Media.asked.map { ContentUris.parseId(it) - base }
+
+            field.setText("a-")
+            until("the row's load") { asked() == listOf(1L) }
+            window.removeView(search)
+            until("leaving to stop it") { Media.stopped.size == 1 }
+
+            // Results that arrive while it's away wait too.
+            Media.searched.clear()
+            field.setText("ab")
+            until("the new query") { "ab" in Media.searched }
+            repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+            assertEquals(listOf(1L), asked())
+            window.addView(search)
+            until("the return to load what's shown") { asked() == listOf(1L, 0L) }
+        } finally {
+            controller.destroy()
+        }
+    }
+
     private inline fun <reified T : View> find(root: View): T? = views(root).filterIsInstance<T>().firstOrNull()
     private fun views(v: View): Sequence<View> =
         sequenceOf(v) + if (v is ViewGroup) (0 until v.childCount).asSequence().flatMap { views(v.getChildAt(it)) } else emptySequence()
@@ -161,6 +190,7 @@ class ThumbnailTest {
 
         override fun query(uri: Uri, columns: Array<String>?, args: Bundle?, signal: CancellationSignal?): Cursor {
             val word = args!!.getStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS)!!.first().trim('%')
+            searched += word
             return MatrixCursor(columns).apply {
                 for ((id, name) in names) if (word in name) {
                     addRow(arrayOf<Any?>(id, name, "image/jpeg", MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE, 0L, "Pictures/", null, null, null))
@@ -177,6 +207,7 @@ class ThumbnailTest {
         companion object {
             @Volatile var open = false
             @Volatile var names = emptyMap<Long, String>()
+            val searched: MutableList<String> = Collections.synchronizedList(ArrayList())
             val asked: MutableList<Uri> = Collections.synchronizedList(ArrayList())
             val stopped: MutableList<Uri> = Collections.synchronizedList(ArrayList())
         }
