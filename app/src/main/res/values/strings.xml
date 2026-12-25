@@ -661,7 +661,7 @@
     <string name="search_can_tabs_desc">A private tab of your browser, under the web row</string>
     <string name="search_can_web">The web</string>
     <string name="search_can_web_desc">Anything else, in your browser</string>
-    <string name="search_can_private">Search never reads your notifications. Nothing you type leaves the phone unless you tap the web row</string>
+    <string name="search_can_private">Search never reads your notifications. Nothing you type leaves the phone until you tap a row that sends it</string>
     <string name="search_pull_down">Pull down for Search</string>
     <string name="search_suggestions_switch">Suggestions</string>
     <string name="search_suggestions_switch_desc">Recent apps, before you type</string>
