@@ -62,29 +62,29 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.reflect.KMutableProperty0
 
-/**
- * Setup and settings, not needed in daily use. Each section is its own page, and the section list
- * names them in groups. On a narrow screen Settings open on the list, a section's page replaces it,
- * and Back returns to it; on a wide one the list stays beside the page and Settings reopen on the
- * last section (ADR 0076). A section with a lot in it splits into Tabs, picked from a row of chips
- * under the search bar, each showing only its own settings, the one last open first. While a
- * permission is missing, Settings open on General.
- *
- * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
- * the Accent colour ([M3]). General and Search's General Tab start with what's left to set up ([SearchSetup]), until it's done.
- */
 /** An Intent extra naming the section Settings open on: a [SetupActivity] section, such as "LOCK". */
 internal const val SETTINGS_SECTION = "section"
 
 /** Opened by a Tutorial step: one Back returns to it, in place of the section list and the second Back that leaves. */
 internal const val SETTINGS_FROM_TUTORIAL = "from_tutorial"
 
+/**
+ * Setup and settings, not needed in daily use. Each section is its own page, and the section list
+ * names them in groups. On a narrow screen Settings open on the list, a section's page replaces it,
+ * and Back returns to it; on a wide one the list stays beside the page and Settings reopen on the
+ * last section (ADR 0076). A section with a lot in it splits into Tabs, picked from a row of chips
+ * at the top of the page, each showing only its own settings, the one last open first. While a
+ * permission is missing, Settings open on General.
+ *
+ * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
+ * the Accent colour ([M3]). General and Search's General Tab start with what's left to set up ([SearchSetup]), until it's done.
+ */
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
     /**
      * A section list entry and its page. A section with a lot in it splits into [tabs], each a string
-     * naming the Tab; the row under the search bar picks one, and only its settings show.
+     * naming the Tab; the row above its page picks one, and only its settings show.
      */
     private enum class Section(val title: Int, val icon: Int, val tabs: List<Int> = emptyList()) {
         GENERAL(R.string.setup_general, R.drawable.ic_section_general),
@@ -111,7 +111,7 @@ class SetupActivity : Activity() {
     /** The open section's page content. */
     private lateinit var body: LinearLayout
     private lateinit var page: ScrollView
-    /** The open section's Tabs, under the search bar; gone for a section without them. */
+    /** The open section's Tabs, above its page; gone for a section without them. */
     private lateinit var tabScroll: android.widget.HorizontalScrollView
     private lateinit var tabRow: LinearLayout
     /** Panel's App levels Tab, in place of [page]: a list that recycles its rows. Made when first opened. */
@@ -461,8 +461,8 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * Shows the section list or the page under the search bar on a narrow screen, the page coming
-     * in from the side it's entered from (Material's shared axis). A wide screen shows both.
+     * Shows the section list under the search bar, or the page under its own, on a narrow screen, the
+     * page coming in from the side it's entered from (Material's shared axis). A wide screen shows both.
      */
     private fun applyHome(animate: Boolean = true) {
         updateBack()
@@ -751,7 +751,7 @@ class SetupActivity : Activity() {
     }
 
     /**
-     * The Tab row: fixed under the search bar so it stays in reach while a Tab scrolls. Changed by
+     * The Tab row: fixed above the page so it stays in reach while a Tab scrolls. Changed by
      * a tap only, since a sideways swipe would fight the pages' sliders.
      */
     private fun tabBar(): View {

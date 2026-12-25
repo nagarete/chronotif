@@ -128,7 +128,7 @@
     <string name="enabled_desc">Off stops everything in the background, update checks too</string>
     <string name="setup_permissions">Permissions</string>
     <string name="setup_general">General</string>
-    <!-- The Tabs of a settings section with a lot in it, chosen from the row under the search bar. -->
+    <!-- The Tabs of a settings section with a lot in it, chosen from the row above its page. -->
     <string name="settings_tab_general">General</string>
     <string name="settings_tab_finds">Finds</string>
     <string name="settings_tab_can_do">Can do</string>

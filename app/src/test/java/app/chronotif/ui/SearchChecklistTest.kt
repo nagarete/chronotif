@@ -61,7 +61,7 @@ class SearchChecklistTest {
         return activity
     }
 
-    /** Taps a Tab's chip in the row under the search bar. */
+    /** Taps a Tab's chip in the row above the page. */
     private fun SetupActivity.openTab(tab: Int) {
         all(root()).first { it.getTag(R.id.settings_tab) == tab }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
