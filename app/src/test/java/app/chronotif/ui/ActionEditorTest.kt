@@ -4,14 +4,19 @@ package app.chronotif.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Prefs
 import app.chronotif.R
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,5 +59,33 @@ class ActionEditorTest {
             CustomActions.beforeRead = null
             CustomActions.forget()
         }
+    }
+
+    private fun fields(a: ActionEditorActivity) = all(a.window.decorView).filterIsInstance<EditText>()
+    private fun name(a: ActionEditorActivity): EditText {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (fields(a).isEmpty()) Thread.sleep(10)
+        }
+        return fields(a).first { it.hint?.toString() == a.getString(R.string.action_name_hint) }
+    }
+
+    @Test fun `the draft survives dark mode, and Android closing the app`() {
+        Prefs.init(context)
+        CustomActions.forget()
+        val controller = Robolectric.buildActivity(ActionEditorActivity::class.java).setup()
+        val first = controller.get()
+        name(first).setText("Home lights")
+        controller.configurationChange(Configuration(first.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        })
+        val second = controller.get()
+        assertNotSame("recreated", first, second)
+        assertEquals("Home lights", name(second).text.toString())
+
+        val state = Bundle()
+        controller.pause().stop().saveInstanceState(state)
+        val third = Robolectric.buildActivity(ActionEditorActivity::class.java).setup(state).get()
+        assertEquals("Home lights", name(third).text.toString())
     }
 }
