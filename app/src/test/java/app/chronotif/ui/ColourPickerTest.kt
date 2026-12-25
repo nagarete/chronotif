@@ -119,5 +119,8 @@ class ColourPickerTest {
         val p = ColourPicker(context, Appearance.Custom.DEFAULT, readable = false)
         field(p).setText("#12zz34")
         assertEquals("#1234", field(p).text.toString())
+        // Pasted with a space in front, a whole code still fits.
+        field(p).setText(" #3A7BD5")
+        assertEquals(0x3A7BD5, p.rgb)
     }
 }
