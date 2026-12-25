@@ -33,8 +33,11 @@ class Entry(
     override val onlyOwn by lazy { Content.onlyOwn(sbn.notification) }
     val clearable: Boolean get() = sbn.isClearable
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
-    /** Includes the system's auto-grouping, so its empty summaries can be hidden too. */
-    val groupId: String? get() = if (sbn.isGroup) sbn.groupKey else null
+    /**
+     * Includes the system's auto-grouping, so its empty summaries can be hidden too. Android can group
+     * a notification after it was posted, and then only the ranking says so, not [sbn].
+     */
+    val groupId: String? get() = ranking.overrideGroupKey ?: if (sbn.isGroup) sbn.groupKey else null
     /** The app's channel; a conversation's own channel counts as the channel it was split from. */
     val channelId: String get() = ranking.channel?.let { it.parentChannelId ?: it.id } ?: n.channelId ?: ""
     /** Unknown for a conversation's own channel, whose name is the conversation's. */

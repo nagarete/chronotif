@@ -46,16 +46,18 @@ class EmptiedGroupTest {
         NotifStore.disconnect()
     }
 
-    private fun map(sbn: StatusBarNotification): RankingMap {
-        val ranking = Ranking()
-        ReflectionHelpers.setField(ranking, "mKey", sbn.key)
-        ReflectionHelpers.setField(ranking, "mImportance", NotificationManager.IMPORTANCE_HIGH)
-        return ReflectionHelpers.callConstructor(RankingMap::class.java,
-            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, arrayOf(ranking)))
-    }
+    private fun map(vararg sbns: StatusBarNotification, group: String? = null): RankingMap =
+        ReflectionHelpers.callConstructor(RankingMap::class.java,
+            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, sbns.map { sbn ->
+                Ranking().also {
+                    ReflectionHelpers.setField(it, "mKey", sbn.key)
+                    ReflectionHelpers.setField(it, "mImportance", NotificationManager.IMPORTANCE_HIGH)
+                    ReflectionHelpers.setField(it, "mOverrideGroupKey", group)
+                }
+            }.toTypedArray()))
 
     @Suppress("DEPRECATION")
-    private fun post(id: Int, group: String = "town-square", summary: Boolean = false, ongoing: Boolean = false,
+    private fun post(id: Int, group: String? = "town-square", summary: Boolean = false, ongoing: Boolean = false,
         channel: String = "messages"): StatusBarNotification {
         val n = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -113,6 +115,22 @@ class EmptiedGroupTest {
         post(5, group = "design", summary = true)
         clear(card)
         assertEquals(setOf(2, 3, 4, 5), active())
+    }
+
+    @GoodTest("clearing one chat cancelling every other chat of its app, which Android had grouped itself")
+    @Test fun `cards Android grouped after they were posted keep their summary`() {
+        val maya = post(1, group = null)
+        val leo = post(2, group = null)
+        val summary = post(3, group = "Aggregate", summary = true)
+        // Only the ranking says that the two cards now belong to the summary's group.
+        listener.onNotificationRankingUpdate(map(maya, leo, summary, group = summary.groupKey))
+        assertEquals(setOf(1, 2), shown())
+        listener.cancelNotification(maya.key)
+        listener.onNotificationRemoved(maya, map(leo, summary, group = summary.groupKey), NotificationListenerService.REASON_LISTENER_CANCEL)
+        assertEquals(setOf(2, 3), active())
+        listener.cancelNotification(leo.key)
+        listener.onNotificationRemoved(leo, map(summary, group = summary.groupKey), NotificationListenerService.REASON_LISTENER_CANCEL)
+        assertEquals("With both gone the summary goes too", emptySet<Int>(), active())
     }
 
     @Test fun `a card the app takes away itself leaves the summary to the app`() {
