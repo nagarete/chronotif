@@ -93,9 +93,12 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
 
         chevron.setImageResource(R.drawable.ic_chevron)
         chevron.imageTintList = ColorStateList.valueOf(pal.textSecondary)
-        chevron.contentDescription = context.getString(R.string.expand)
         chevron.setPadding(dp(4), dp(2), 0, dp(2))
-        chevron.setOnClickListener { entry?.let { cb.onToggleExpand(it, id) } }
+        // On a collapsed stack the chevron opens the stack, as the rest of the card does.
+        chevron.setOnClickListener {
+            val tap = tapOverride
+            if (tap != null) tap() else entry?.let { cb.onToggleExpand(it, id) }
+        }
 
         val head = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -224,11 +227,12 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
     ) {
         val keyChanged = this.id != id
+        // A repost may bring something not seen yet, so it stops a slide that would clear it.
+        if (keyChanged || entry !== e) swipe.reset(this, fresh = true)
         entry = e
         this.id = id
         this.at = at
         current = c
-        if (keyChanged) swipe.reset(this)
 
         if (this.style != style) {
             this.style = style
@@ -258,6 +262,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         val canExpand = c.expandable || acts.isNotEmpty()
         chevron.visibility = if (canExpand) VISIBLE else GONE
         chevron.rotation = if (expanded) 180f else 0f
+        chevron.contentDescription = context.getString(if (expanded) R.string.show_less else R.string.expand)
 
         val conversationExpanded = expanded && c.lines.size > 1 && c.text == c.lines.last()
         val newMessages = if (expanded) emptyList() else c.messagesSince(newSince)
@@ -402,7 +407,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
                 setImageDrawable(Apps.actionIcon(context, a))
                 imageTintList = ColorStateList.valueOf(pal.text)
                 setPadding(dp(14), dp(7), dp(14), dp(7))
-                contentDescription = a.title
+                contentDescription = context.getString(R.string.open_in_app)
             }
         }
         chip.background = Ui.pressable(pal.chip, dp(17).toFloat(), pal.ripple)

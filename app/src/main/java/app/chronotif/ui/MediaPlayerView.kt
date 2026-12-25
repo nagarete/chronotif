@@ -203,7 +203,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     }
 
     fun bind(e: Entry, c: Content) {
-        if (entry?.key != e.key) swipe.reset(this)
+        if (entry?.key != e.key) swipe.reset(this, fresh = true)
         if (entry?.n !== e.n) playSignal = null
         entry = e
         content = c
@@ -290,20 +290,33 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
         if (playing() && listening) postDelayed(ticker, 1000)
     }
 
+    /** Whether [controls] holds the session's buttons rather than the notification's actions. */
+    private var sessionControls = false
+
+    /**
+     * Updates the buttons in place: this runs on every session update and list render, and a button
+     * taken out and put back would lose TalkBack's focus and a tap in progress.
+     */
     private fun bindControls(e: Entry) {
-        controls.removeAllViews()
         val ctl = controller
+        if (sessionControls != (ctl != null)) {
+            sessionControls = ctl != null
+            controls.removeAllViews()
+            if (sessionControls) {
+                controls.addView(prev, Ui.lp(dp(44), dp(44)))
+                controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
+                controls.addView(next, Ui.lp(dp(44), dp(44)))
+            }
+        }
         if (ctl == null) {
             // No session to drive: offer the notification's own actions, as icons.
-            e.n.actions.orEmpty().take(5).forEachIndexed { i, a ->
-                controls.addView(ImageView(context).apply {
-                    setImageDrawable(Apps.actionIcon(context, a))
-                    imageTintList = ColorStateList.valueOf(pal.text)
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
-                    contentDescription = a.title
-                    setOnClickListener { cb.onAction(e, e.key, i) }
-                }, Ui.lp(dp(44), dp(44)).apply { marginStart = dp(8); marginEnd = dp(8) })
+            val actions = e.n.actions.orEmpty().take(5)
+            while (controls.childCount > actions.size) controls.removeViewAt(controls.childCount - 1)
+            actions.forEachIndexed { i, a ->
+                val button = controls.getChildAt(i) as ImageView? ?: actionButton()
+                button.setImageDrawable(Apps.actionIcon(context, a))
+                button.contentDescription = a.title
+                button.setOnClickListener { cb.onAction(e, e.key, i) }
             }
             controls.visibility = if (controls.childCount > 0) VISIBLE else GONE
             return
@@ -320,9 +333,13 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
         next.setOnClickListener { ctl.transportControls.skipToNext() }
         enable(prev, actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
         enable(next, actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
-        controls.addView(prev, Ui.lp(dp(44), dp(44)))
-        controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
-        controls.addView(next, Ui.lp(dp(44), dp(44)))
+    }
+
+    private fun actionButton() = ImageView(context).apply {
+        imageTintList = ColorStateList.valueOf(pal.text)
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
+        controls.addView(this, Ui.lp(dp(44), dp(44)).apply { marginStart = dp(8); marginEnd = dp(8) })
     }
 
     /** Moves the seek bar along without re-reading everything else. */

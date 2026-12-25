@@ -48,6 +48,8 @@ class SwipeDismiss(
     private var downY = 0f
     private var dragging = false
     private var resisting = false
+    /** The drag under way was stopped because the view can no longer be swiped away. */
+    private var refused = false
     private var drawn: BandDrawable? = null
     private var left: Plan? = null
     private var right: Plan? = null
@@ -61,13 +63,26 @@ class SwipeDismiss(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, e: MotionEvent): Boolean {
-        if (dismissing || !canDismiss()) return false
+        if (dismissing) return false
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            dragging = false
+            refused = false
+        }
+        // The rest of a refused drag does nothing: it isn't a tap, and it doesn't pick the view up again.
+        if (refused) return true
+        if (!canDismiss()) {
+            if (!dragging) return false
+            // Refused with the finger still down, such as when a paused player starts to play.
+            dragging = false
+            refused = true
+            springBack(v)
+            return true
+        }
         val cfg = ViewConfiguration.get(v.context)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.rawX
                 downY = e.rawY
-                dragging = false
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain()
                 track(e)
@@ -113,11 +128,9 @@ class SwipeDismiss(
                 val side = sign(dx).toInt()
                 val going = towards(dx)
                 val b = going?.band
-                current = null
-                left = null
-                right = null
                 if (!resisting && b?.springs != true && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
+                    settle()
                     // Over a band the card stays solid, so the band's word reads beside it to the end.
                     v.animate().translationX(side * v.width.toFloat()).alpha(if (b != null) 1f else 0f).setDuration(Motion.ms(160))
                         .setUpdateListener { drawn?.invalidateSelf() }
@@ -128,17 +141,29 @@ class SwipeDismiss(
                             going?.run?.invoke()
                         }.start()
                 } else {
-                    v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160))
-                        .setUpdateListener { drawn?.invalidateSelf() }
-                        .withEndAction {
-                            v.animate().setUpdateListener(null)
-                            hideBand(v)
-                        }.start()
+                    springBack(v)
                 }
                 return true
             }
         }
         return dragging
+    }
+
+    /** The drag is over: the next one asks for its own plans. */
+    private fun settle() {
+        current = null
+        left = null
+        right = null
+    }
+
+    private fun springBack(v: View) {
+        settle()
+        v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160))
+            .setUpdateListener { drawn?.invalidateSelf() }
+            .withEndAction {
+                v.animate().setUpdateListener(null)
+                hideBand(v)
+            }.start()
     }
 
     private fun towards(dx: Float): Plan? = if (dx < 0) left else if (dx > 0) right else null
@@ -152,9 +177,13 @@ class SwipeDismiss(
     var swept = false
         private set
 
-    /** The view is being reused for fresh content: forget any finished dismissal. */
-    fun reset(v: View) {
+    /**
+     * The list drew the view again: a card swiped away that is still listed goes back in place. One
+     * still sliding off carries on and clears as it ends, unless it now shows something [fresh].
+     */
+    fun reset(v: View, fresh: Boolean = false) {
         if (dismissing) {
+            if (!swept && !fresh) return
             dismissing = false
             swept = false
             v.animate().cancel()

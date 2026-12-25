@@ -428,6 +428,8 @@ class PanelView(
                 t?.recycle()
                 tracker = null
                 if (atBottomOnDown && downY - ev.rawY > dp(90) && vy < -dp(600)) {
+                    // A card dragged sideways by the same finger goes back in place.
+                    cancelChildren(ev)
                     close()
                     return true
                 }

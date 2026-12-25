@@ -2615,13 +2615,14 @@ class NotificationBehaviorTest {
     fun onTheLockScreenTheClockOpensAlarmsAndTheDateTheCalendarAfterTheUnlock() {
         plain("Lunch?", 4000, 1, "example.chat")
         withLockView { activity ->
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
             val clock = views(activity.window.decorView).filterIsInstance<TextClock>().maxBy { it.textSize }
             assertTrue(clock.performClick())
             assertNull("Nothing opens before the unlock", shadowOf(activity).nextStartedActivity)
             unlockSucceeds()
             assertEquals(android.provider.AlarmClock.ACTION_SHOW_ALARMS, shadowOf(activity).nextStartedActivity.action)
             assertTrue(activity.isFinishing)
-            assertEquals("The unlock checks New", 0, NotifStore.newCount())
+            assertEquals("The unlock checks what was up for a moment", 0, NotifStore.newCount())
         }
         ShadowKeyguardManager.reset()
         plain("Meeting", 5000, 2, "example.calendar")
@@ -3020,6 +3021,7 @@ class NotificationBehaviorTest {
             list.render()
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
             ReflectionHelpers.setField(card.swipe, "dismissing", true)
+            ReflectionHelpers.setField(card.swipe, "swept", true)
             card.translationX = 300f
             card.alpha = 0f
             list.onDismiss(entry)
@@ -4362,6 +4364,9 @@ class NotificationBehaviorTest {
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()
             assertNotNull(finished)
+            // Android sends this after every unlock.
+            context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+            shadowOf(Looper.getMainLooper()).idle()
             assertFalse("Still up for the share sheet to start from", activity.isFinishing)
             finished!!(true)
             assertTrue(activity.isFinishing)
@@ -4489,6 +4494,132 @@ class NotificationBehaviorTest {
                 "app.chronotif.ui.SearchActivity", shadowOf(activity).nextStartedActivity?.component?.className)
         }
     }
+
+    // --- Back as a key ---
+
+    private fun Activity.pressBack() {
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+    }
+
+    private fun Activity.overlays() = views(window.decorView).filterIsInstance<app.chronotif.ui.Overlay>()
+
+    private fun LockActivity.holdACard() {
+        views(window.decorView).filterIsInstance<app.chronotif.ui.CardView>().first { it.isShownInTree() }.performLongClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals("The Preview is open", 1, overlays().size)
+    }
+
+    // --- Hidden content's Preview ---
+
+    // --- Chevrons and icon buttons ---
+
+    private fun chevron(card: View) = views(card).filterIsInstance<android.widget.ImageView>()
+        .single { it.contentDescription == context.getString(R.string.expand) }
+
+    @Test
+    fun theChevronOnACollapsedStackOpensIt() {
+        chat("one", "two", from = 1000)
+        withPanelList { list, container ->
+            list.render()
+            assertFalse("one" in shownTexts(container))
+            chevron(views(container).filterIsInstance<app.chronotif.ui.StackView>().single()).performClick()
+            assertTrue("one" in shownTexts(container))
+        }
+    }
+
+    @Test
+    fun talkBackNamesAnIconOnlyButtonAndWhatTheChevronDoes() {
+        val pending = android.app.PendingIntent.getBroadcast(context, 0, Intent("example.go"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        post(Notification.Builder(context, "updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Parcel")
+            .addAction(Notification.Action.Builder(null, " ", pending).build()).build(), pkg = "example.shop")
+        withPanelList { list, container ->
+            list.render()
+            chevron(container).performClick()
+            val said = views(container).filterIsInstance<android.widget.ImageView>().mapNotNull { it.contentDescription }
+            assertTrue("$said", context.getString(R.string.open_in_app) in said)
+            assertTrue("$said", context.getString(R.string.show_less) in said)
+            assertFalse("$said", context.getString(R.string.expand) in said)
+        }
+    }
+
+    // --- Swipes cut short ---
+
+    @Test
+    fun aSwipedStackClearsThoughTheListIsDrawnWhileItSlides() {
+        val e = chat("one", "two", from = 1000)
+        withClearingPanelList { list, container, dismissed ->
+            list.render()
+            val card = views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card
+            measure(card, 1000)
+            // Real frames, or the slide would be over at once.
+            org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+            try {
+                fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+                touch(MotionEvent.ACTION_DOWN, 100f)
+                touch(MotionEvent.ACTION_MOVE, 700f)
+                touch(MotionEvent.ACTION_UP, 700f)
+                repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+                assertTrue("Still sliding", card.swipe.dismissing && !card.swipe.swept)
+                plain("Download 41%", 5000, 9, "example.browser")
+                list.render()
+                repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+            } finally {
+                org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+            }
+            assertEquals(listOf(e.key), dismissed)
+        }
+    }
+
+    @Test
+    fun aDragThatStopsBeingAllowedSpringsBackAndIsNoTap() {
+        val v = View(context).apply { layout(0, 0, 1000, 100) }
+        var allowed = true
+        var ran = false
+        val swipe = app.chronotif.ui.SwipeDismiss({ allowed }) { app.chronotif.ui.SwipeDismiss.Plan(band = null) { ran = true } }
+        fun touch(action: Int, x: Float) = swipe.onTouch(v, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+        touch(MotionEvent.ACTION_DOWN, 100f)
+        touch(MotionEvent.ACTION_MOVE, 700f)
+        assertEquals(600f, v.translationX)
+        allowed = false
+        assertTrue(touch(MotionEvent.ACTION_MOVE, 710f))
+        assertTrue("The end of the drag isn't a tap", touch(MotionEvent.ACTION_UP, 710f))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals(0f, v.translationX)
+        assertEquals(1f, v.alpha)
+        assertFalse(ran)
+    }
+
+    @Test
+    fun aCardDraggedByTheFlingThatClosesThePanelGoesBackInPlace() {
+        plain("Parcel", 1000, 1, "example.shop")
+        withPanelView { panel ->
+            panel.shown()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            val card = views(panel).filterIsInstance<app.chronotif.ui.CardView>().single()
+            val at = IntArray(2).also { card.getLocationInWindow(it) }
+            val x = at[0] + 60f
+            val y = at[1] + card.height / 2f
+            val start = SystemClock.uptimeMillis()
+            fun touch(action: Int, dx: Float, dy: Float, after: Long) =
+                panel.dispatchTouchEvent(MotionEvent.obtain(start, start + after, action, x + dx, y + dy, 0))
+            touch(MotionEvent.ACTION_DOWN, 0f, 0f, 0)
+            touch(MotionEvent.ACTION_MOVE, 80f, 0f, 20)
+            assertTrue("The card follows the finger", card.translationX > 0f)
+            for (i in 1..5) touch(MotionEvent.ACTION_MOVE, 80f, -60f * i, 20L + 8 * i)
+            touch(MotionEvent.ACTION_UP, 80f, -300f, 61)
+            assertTrue(panel.isClosing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertEquals(0f, card.translationX)
+            assertEquals(1f, card.alpha)
+            panel.dismissed()
+        }
+    }
+
+    // --- The Pile ---
 
     // --- What's new ---
 
