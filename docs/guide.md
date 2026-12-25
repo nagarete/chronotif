@@ -417,12 +417,17 @@ so losing it means every user has to uninstall and reinstall.
 ### Releasing on GitHub
 
 `.github/workflows/build.yml` builds and tests pushes to main and pull requests, except those
-that only touch `website/` (`website.yml` builds and deploys those; see `website/README.md`). Published
+that only touch `website/` (`website.yml` builds and deploys those; see `website/README.md`) or text
+no build reads, such as `docs/` and Markdown files. Published
 APKs require these repository secrets: `KEYSTORE_B64` (`base64 -w0 release.jks`),
 `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Both channels use this same signing key.
 Each release includes an APK and its SHA-256 checksum, named `chronotif-<tag>.apk` and
 `chronotif-<tag>.apk.sha256`. The in-app updater builds the download URLs from the tag, so keep
 these names.
+
+A pull request runs its checks side by side, each on its own runner: the tests, lint, the stable
+and nightly release builds, and a debug APK for testers, under *test APK* in the Checks tab. Pushes
+to main run them in one job, which saves the Gradle cache that publishes reuse.
 
 `versionName` in `app/build.gradle.kts` is the next stable version. Nightlies append
 `-nightly.<build>` and use tags `nightly-<version>-<build>`. Their version codes increase with
