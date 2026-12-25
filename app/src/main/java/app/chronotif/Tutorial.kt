@@ -249,7 +249,7 @@ object Tutorial {
         r = if (previous != null) {
             Run(part, previous.startedAt, previous.source).also { previous.source.onEvent = { e -> onEvent(r, e) } }
         } else {
-            Run(part, now, samples(app, part, now) { onEvent(r, it) })
+            Run(part, now, samples(app, now) { onEvent(r, it) })
         }
         r.finished = finished
         r.step = if (finished) r.steps.lastIndex else if (fromStart) 0 else placeOf(part) ?: 0
@@ -584,30 +584,26 @@ object Tutorial {
      * to them changes only these samples, and nothing waits on it.
      */
     fun sampleSource(context: Context): TutorialSource =
-        samples(context.applicationContext, Part.NOTIFICATIONS, System.currentTimeMillis()) {}
+        samples(context.applicationContext, System.currentTimeMillis()) {}
 
     /** Every part shows the same samples: Search opens over them, and the lock-screen stand-in rests them as its Pile. */
-    private fun samples(app: Context, part: Part, now: Long, onEvent: (Event) -> Unit): TutorialSource {
-        return when (part) {
-            Part.NOTIFICATIONS, Part.HANDLE, Part.SEARCH, Part.ACTIONS, Part.LOCK_SCREEN -> TutorialSource(listOf(
-                // Checked already: Earlier.
-                Samples.entry(app, Samples.stride, 1, now - 180 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_stride_title)).setContentText(app.getString(R.string.sample_stride_text))
-                },
-                Samples.entry(app, Samples.fernbank, 2, now - 120 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_fernbank_title)).setContentText(app.getString(R.string.sample_fernbank_text))
-                },
-                // Since the last check: New.
-                Samples.entry(app, Samples.daybook, 3, now - 40 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_daybook_title)).setContentText(app.getString(R.string.sample_daybook_text))
-                },
-                Samples.entry(app, Samples.parcelly, 4, now - 25 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_parcelly_title)).setContentText(app.getString(R.string.sample_parcelly_text))
-                },
-                maya(app, now),
-            ), lastCheck = now - 90 * MINUTE, onEvent = onEvent)
-        }
-    }
+    private fun samples(app: Context, now: Long, onEvent: (Event) -> Unit): TutorialSource = TutorialSource(listOf(
+        // Checked already: Earlier.
+        Samples.entry(app, Samples.stride, 1, now - 180 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_stride_title)).setContentText(app.getString(R.string.sample_stride_text))
+        },
+        Samples.entry(app, Samples.fernbank, 2, now - 120 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_fernbank_title)).setContentText(app.getString(R.string.sample_fernbank_text))
+        },
+        // Since the last check: New.
+        Samples.entry(app, Samples.daybook, 3, now - 40 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_daybook_title)).setContentText(app.getString(R.string.sample_daybook_text))
+        },
+        Samples.entry(app, Samples.parcelly, 4, now - 25 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_parcelly_title)).setContentText(app.getString(R.string.sample_parcelly_text))
+        },
+        maya(app, now),
+    ), lastCheck = now - 90 * MINUTE, onEvent = onEvent)
 
     /** Parcelly writes again, for the step that makes it a Priority app. */
     private fun parcellyAgain(app: Context, at: Long) = Samples.entry(app, Samples.parcelly, 6, at) {
