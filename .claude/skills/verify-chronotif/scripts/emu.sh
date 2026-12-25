@@ -303,7 +303,12 @@ cmd_chat() {
   echo "posted chat $tag"
 }
 
-cmd_logs() { need_serial; adb -s "$SERIAL" logcat -d -s Chronotif:V AndroidRuntime:E | tail -n "${1:-80}"; }
+cmd_logs() {
+  need_serial
+  # Many classes log under their own name, so the tags come from the source.
+  local tags; mapfile -t tags < <(grep -rhoP '(\bTAG = |\bLog\.\w+\()"\K\w+' "$REPO/app/src/main/java" | sort -u)
+  adb -s "$SERIAL" logcat -d -s "${tags[@]/%/:V}" AndroidRuntime:E | tail -n "${1:-80}"
+}
 
 # evidence NAME: create and print a fresh evidence directory for this run.
 cmd_evidence() {

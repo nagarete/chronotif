@@ -62,7 +62,7 @@ The `emulator` and `worktree` lines name the instance this worktree drives; anot
 - Act by text: `$AD press 'text="Open panel now"' --settle` taps and prints the diff; `$AD find text "…"` taps the first node containing the text. Take refs (`@e12`) from `$AD snapshot -i` when text repeats. Coordinates only for the edge handle, which has no accessibility node.
 - `$AD back --settle` closes the Panel, Search and Settings pages. `$AD home` goes to the launcher.
 - Confirm a state with the snapshot text (`"NEW 2"`, `"EARLIER"`, `"12*3, = 36, Tap to copy"`), then screenshot it.
-- `emu.sh logs [N]` prints the last N lines of the `Chronotif` log tag and crashes. The lock view logs `lock? enabled=… mode=… connected=… locked=… system=… busy=… new=…` each time it decides; every condition must hold for it to show.
+- `emu.sh logs [N]` prints the last N lines the app logged, under any of its tags, and crashes. The lock view logs `lock? enabled=… mode=… connected=… locked=… system=… busy=… new=…` each time it decides; every condition must hold for it to show.
 
 ## Evidence
 
