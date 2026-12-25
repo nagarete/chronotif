@@ -79,19 +79,9 @@ object SearchSetup {
     }
 
     /** Asks Android (13 and newer) to add the Search tile to Quick Settings, then calls [answered]. */
-    fun addTile(ctx: Context, answered: () -> Unit = {}) {
-        if (android.os.Build.VERSION.SDK_INT < 33) return
-        ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-            ComponentName(ctx, SearchTile::class.java),
-            ctx.getString(R.string.search_tile_label),
-            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_search),
-            ctx.mainExecutor,
-        ) { result ->
-            if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                Prefs.searchTileAdded = true
-            }
+    fun addTile(ctx: Context, answered: () -> Unit = {}) =
+        askToAddTile(ctx, SearchTile::class.java, R.string.search_tile_label, R.drawable.ic_search) { added ->
+            if (added) Prefs.searchTileAdded = true
             answered()
         }
-    }
 }

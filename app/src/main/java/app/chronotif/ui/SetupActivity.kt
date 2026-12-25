@@ -3,8 +3,6 @@
 package app.chronotif.ui
 
 import android.app.Activity
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -13,7 +11,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.Icon
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
@@ -50,6 +47,7 @@ import app.chronotif.Tutorial
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
 import app.chronotif.UsageData
+import app.chronotif.askToAddTile
 import app.chronotif.core.Appearance
 import app.chronotif.core.CardSize
 import app.chronotif.core.HandleCount
@@ -1037,10 +1035,7 @@ class SetupActivity : Activity() {
                 Panel.open(this, from = Usage.PanelFrom.SETTINGS)
             })
             if (Build.VERSION.SDK_INT >= 33) item(null, getString(R.string.tile_hint), trailing = button(getString(R.string.add), filled = false) {
-                getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(this, PanelTile::class.java), getString(R.string.app_name),
-                    Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
-                ) {}
+                askToAddTile(this, PanelTile::class.java, R.string.app_name, R.drawable.ic_tile)
             })
         }
     }
@@ -1419,17 +1414,8 @@ class SetupActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33 && !Prefs.superpowersTileAdded) {
                 item(null, getString(R.string.superpowers_tile_hint), content = LinearLayout(this).apply {
                     addView(button("+ " + getString(R.string.superpowers_service_label), filled = false) {
-                        getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(context, app.chronotif.SuperpowersTile::class.java),
-                            getString(R.string.superpowers_service_label),
-                            Icon.createWithResource(context, R.drawable.ic_superpowers),
-                            mainExecutor,
-                        ) { result ->
-                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
-                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                                Prefs.superpowersTileAdded = true
-                            }
+                        askToAddTile(context, app.chronotif.SuperpowersTile::class.java, R.string.superpowers_service_label, R.drawable.ic_superpowers) { added ->
+                            if (added) Prefs.superpowersTileAdded = true
                             body.post { if (current == Section.SUPERPOWERS) reshow() }
                         }
                     })
@@ -1790,17 +1776,8 @@ class SetupActivity : Activity() {
             } else if (Build.VERSION.SDK_INT >= 33 && !Prefs.qrTileAdded) {
                 item(null, getString(R.string.qr_tile_hint), content = LinearLayout(this).apply {
                     addView(button("+ " + getString(R.string.qr_tile_label), filled = false) {
-                        getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(context, app.chronotif.QrTile::class.java),
-                            getString(R.string.qr_tile_label),
-                            Icon.createWithResource(context, R.drawable.ic_qr),
-                            mainExecutor,
-                        ) { result ->
-                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
-                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                                Prefs.qrTileAdded = true
-                            }
+                        askToAddTile(context, app.chronotif.QrTile::class.java, R.string.qr_tile_label, R.drawable.ic_qr) { added ->
+                            if (added) Prefs.qrTileAdded = true
                             body.post { if (current == Section.LOCK) reshow() }
                         }
                     })

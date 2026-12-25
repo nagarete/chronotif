@@ -346,13 +346,7 @@ object Tutorial {
     private val canAddTile: (Context) -> Boolean = { android.os.Build.VERSION.SDK_INT >= 33 }
 
     private val panelTile = Extra(R.string.tutorial_add_tile, R.string.tutorial_add_tile_manual, canAddTile, aside = true) { ctx ->
-        if (android.os.Build.VERSION.SDK_INT < 33) return@Extra
-        ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-            android.content.ComponentName(ctx, PanelTile::class.java),
-            ctx.getString(R.string.app_name),
-            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_tile),
-            ctx.mainExecutor,
-        ) {}
+        askToAddTile(ctx, PanelTile::class.java, R.string.app_name, R.drawable.ic_tile)
     }
 
     /** The first edge-handle gesture set to [action], which a step names, or null when none is. */
