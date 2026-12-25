@@ -4564,6 +4564,20 @@ class NotificationBehaviorTest {
         }
     }
 
+    @Test
+    @Config(sdk = [30, 32, 34], application = Application::class)
+    fun backAsAKeyClosesThePreviewBeforeTheLockScreenView() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            activity.holdACard()
+            activity.pressBack()
+            assertTrue("The Preview closed", activity.overlays().isEmpty())
+            assertFalse("The view stayed", activity.isFinishing)
+            activity.pressBack()
+            assertTrue(activity.isFinishing)
+        }
+    }
+
     /** Android 16's way in: one layer per Back, never two. */
     @Test
     fun backAsACallbackClosesWhatsNewThenThePanelActivity() = withPredictiveBack {
