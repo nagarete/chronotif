@@ -530,18 +530,17 @@ q {
   }
 }
 
-/* Feedback page: one column of fields, styled like the app's rounded setting rows. */
-.feedback {
+/* The pages beside the homepage: release notes, feedback and page not found. */
+.page {
   padding-block: clamp(3rem, 8vw, 6rem) var(--section);
 }
-.feedback h1 {
+.page h1 {
   margin-top: 1rem;
   font-size: clamp(2.25rem, 5vw, 3.5rem);
   line-height: 1.05;
 }
-.feedback .lede {
-  margin-top: 1.25rem;
-}
+
+/* Feedback page: one column of fields, styled like the app's rounded setting rows. */
 .feedback__form {
   display: grid;
   gap: 1.5rem;
@@ -639,19 +638,8 @@ q {
 }
 
 /* Release notes page. Each release is a row: version and notes, with its video beside them. */
-.releases {
-  padding-block: clamp(3rem, 8vw, 6rem) var(--section);
-}
 .releases .section__head {
   margin-bottom: clamp(2rem, 4vw, 3rem);
-}
-.releases h1 {
-  margin-top: 1rem;
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
-  line-height: 1.05;
-}
-.releases .lede {
-  margin-top: 1.25rem;
 }
 .releases .cta {
   margin-top: 1.75rem;

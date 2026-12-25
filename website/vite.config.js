@@ -149,7 +149,7 @@ export default defineConfig(async () => {
   let outDir;
   return {
     build: {
-      rollupOptions: { input: { main: "index.html", releases: "releases.html", feedback: "feedback.html" } },
+      rollupOptions: { input: { main: "index.html", releases: "releases.html", feedback: "feedback.html", missing: "404.html" } },
     },
     plugins: [
       {

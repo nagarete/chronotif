@@ -18,6 +18,7 @@ releases.mjs             renders src/releases.json into /releases and the homepa
 worker/index.js          the Worker: www redirect, security headers, video Range requests, /feedback
 worker/feedback.js       checks a Feedback post and writes its email (tested by `npm test`)
 feedback.html, src/feedback.js   the site's feedback form
+404.html                 what an unknown address shows (`not_found_handling` in wrangler.jsonc)
 src/main.js              masthead + scroll reveal (skipped with reduced motion)
 src/demo.js              the interactive NEW / EARLIER illustration, modelled on core/Attention.kt
 public/                  copied as-is: favicons, og.png, robots.txt, sitemap.xml
