@@ -13,6 +13,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +49,8 @@ object Files {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val thumbnails = LruCache<Uri, Drawable>(32)
+    /** Thumbnails still wanted by a row. Only touched on the main thread. */
+    private val loads = HashMap<Uri, Load>()
 
     /** The most files one query finds; three show before Show more. */
     const val MAX = 20
@@ -160,18 +163,42 @@ object Files {
 
     private fun like(w: String) = w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-    /** A photo's or video's thumbnail, or a song's cover, delivered on the main thread; nothing for a document or on failure. */
-    fun thumbnail(context: Context, f: FoundFile, px: Int, done: (Drawable) -> Unit) {
-        if (f.kind == FoundFile.Kind.DOCUMENT) return
-        thumbnails.get(f.uri)?.let { return done(it) }
-        val app = context.applicationContext
-        io.execute {
-            val bitmap = runCatching { app.contentResolver.loadThumbnail(f.uri, Size(px, px), null) }.getOrNull() ?: return@execute
-            val d = BitmapDrawable(app.resources, bitmap)
-            main.post {
-                thumbnails.put(f.uri, d)
-                done(d)
-            }
+    /** A thumbnail on its way, and every row waiting for it. */
+    private class Load {
+        val signal = CancellationSignal()
+        val waiting = ArrayList<(Drawable) -> Unit>()
+    }
+
+    /**
+     * A photo's or video's thumbnail, or a song's cover, delivered on the main thread; nothing for a
+     * document or on failure. Returns what to call once the row is gone, which says whether that
+     * stopped a load, or null when nothing is loading. Rows showing the same file share one load,
+     * which stops when the last of them is gone. Main thread only.
+     */
+    fun thumbnail(context: Context, f: FoundFile, px: Int, done: (Drawable) -> Unit): (() -> Boolean)? {
+        if (f.kind == FoundFile.Kind.DOCUMENT) return null
+        thumbnails.get(f.uri)?.let {
+            done(it)
+            return null
+        }
+        val load = loads.getOrPut(f.uri) { Load().also { start(context.applicationContext, f.uri, px, it) } }
+        load.waiting += done
+        return {
+            load.waiting -= done
+            // A finished load has left [loads], so a late call can't stop a newer one for the same file.
+            (load.waiting.isEmpty() && loads.remove(f.uri, load)).also { if (it) load.signal.cancel() }
+        }
+    }
+
+    private fun start(app: Context, uri: Uri, px: Int, load: Load) = io.execute {
+        if (load.signal.isCanceled) return@execute
+        // A load stopped too late to matter may have left the picture here already.
+        val d = thumbnails.get(uri)
+            ?: runCatching { app.contentResolver.loadThumbnail(uri, Size(px, px), load.signal) }.getOrNull()
+                ?.let { BitmapDrawable(app.resources, it) }?.also { thumbnails.put(uri, it) }
+        main.post {
+            // Without a picture nothing is remembered, so the next row for this file asks again.
+            if (loads.remove(uri, load) && d != null) load.waiting.forEach { it(d) }
         }
     }
 
