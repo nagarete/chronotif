@@ -40,7 +40,7 @@ import app.chronotif.core.LockShortcut
 @SuppressLint("ViewConstructor")
 class LockClockPreview(
     context: Context,
-    private val widthDp: Int = WIDTH_DP,
+    private val widthDp: Int,
     /** Where the phone's wallpaper comes from; previews side by side share one decode (see [SharedWallpaper]). */
     private val phoneWallpaper: (maxPx: Int, done: (android.graphics.Bitmap?) -> Unit) -> Unit =
         { px, done -> PreviewWallpaper.load(context, px, done) },
@@ -142,11 +142,8 @@ class LockClockPreview(
         Ui.clipOval(this)
     }
 
-    /**
-     * Shows the setup's own picture, else the picked picture or the lock wallpaper, read again:
-     * after a pick, or once Chronotif may read it.
-     */
-    fun loadWallpaper() {
+    /** Shows the setup's own picture, else the picked picture or the lock wallpaper. */
+    private fun loadWallpaper() {
         val l = look()
         // The preview's own size is enough; the stand-in stays until the picture is decoded.
         val maxW = dp(widthDp)
@@ -233,11 +230,6 @@ class LockClockPreview(
         screen.layout(0, 0, screenW, screenH)
         screen.scaleX = scale
         screen.scaleY = scale
-    }
-
-    companion object {
-        /** About a third of a phone's width: big enough to read, small enough to keep the sliders in view. */
-        const val WIDTH_DP = 150
     }
 }
 

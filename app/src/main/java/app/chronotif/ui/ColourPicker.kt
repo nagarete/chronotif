@@ -307,8 +307,6 @@ class ColourPicker(
             return true
         }
 
-        override fun performClick(): Boolean = super.performClick()
-
         private fun set(h: Int, v: Int) {
             if (h == hue && v == vividness) return
             show(h, v)
@@ -398,8 +396,6 @@ class ColourPicker(
             }
             return true
         }
-
-        override fun performClick(): Boolean = super.performClick()
 
         private fun set(v: Int) {
             val n = v.coerceIn(0, max)
