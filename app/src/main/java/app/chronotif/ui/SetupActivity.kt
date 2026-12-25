@@ -21,7 +21,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -2312,13 +2311,8 @@ class SetupActivity : Activity() {
     }
 
     private fun openListenerSettings() {
-        // Granted but not connected (process killed and never rebound): ask for a rebind first.
-        if (Prefs.enabled && ListenerService.isEnabled(this) && ListenerService.instance == null) {
-            try {
-                NotificationListenerService.requestRebind(ComponentName(this, ListenerService::class.java))
-            } catch (_: RuntimeException) {
-            }
-        }
+        // Granted but not connected (process killed and never rebound): ask to reconnect first.
+        if (Prefs.enabled && ListenerService.instance == null) ListenerService.follow(this)
         listenerAsked = !ListenerService.isEnabled(this)
         val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
             Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
