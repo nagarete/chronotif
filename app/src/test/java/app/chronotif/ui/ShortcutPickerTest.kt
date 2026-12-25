@@ -5,11 +5,12 @@ package app.chronotif.ui
 import android.app.Application
 import android.content.Context
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.core.LockShortcut
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,17 +31,11 @@ class ShortcutPickerTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     private fun clickText(root: View, s: String) {
-        var v: View = all(root).filterIsInstance<TextView>().last { it.text.toString() == s }
+        var v: View = views(root).filterIsInstance<TextView>().last { it.text.toString() == s }
         while (!v.isClickable) v = v.parent as View
         v.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -56,13 +51,13 @@ class ShortcutPickerTest {
 
     @Test fun aCornerOffersTheActionsWithIconsAndApps() {
         val sheet = openSheet(R.string.lock_shortcut_left).window!!.decorView
-        val texts = all(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        val texts = views(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_flashlight)))
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_dnd)))
         assertFalse("Camera is in the other corner", texts.contains(context.getString(R.string.lock_shortcut_camera)))
         assertTrue("Video mode is a choice of its own", texts.contains(context.getString(R.string.lock_shortcut_camera_video)))
         assertTrue(texts.contains(context.getString(R.string.lock_shortcut_apps)))
-        assertTrue(all(sheet).any { it is android.widget.EditText })
+        assertTrue(views(sheet).any { it is android.widget.EditText })
     }
 
     @Test fun pickingATileSetsTheCornerAndCloses() {
@@ -79,7 +74,7 @@ class ShortcutPickerTest {
         try {
             val dialog = openSheet(R.string.lock_shortcut_left)
             val sheet = dialog.window!!.decorView
-            val texts = all(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+            val texts = views(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
             assertTrue(texts.contains(context.getString(R.string.setup_actions)))
             clickText(sheet, "Server status")
             assertEquals(LockShortcut.ACTION, Prefs.lockShortcutLeft)
@@ -92,8 +87,8 @@ class ShortcutPickerTest {
 
     @Test fun clearingTheAppSearchTakesItsClearButtonAway() {
         val sheet = openSheet(R.string.lock_shortcut_left).window!!.decorView
-        val clear = all(sheet).single { it.contentDescription == context.getString(R.string.close) }
-        all(sheet).first { it is android.widget.EditText }.requestFocus()
+        val clear = views(sheet).single { it.contentDescription == context.getString(R.string.close) }
+        views(sheet).first { it is android.widget.EditText }.requestFocus()
         assertEquals(View.VISIBLE, clear.visibility)
         clear.performClick()
         assertEquals(View.GONE, clear.visibility)

@@ -6,14 +6,14 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.idleUntil
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -23,7 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 
@@ -33,9 +32,6 @@ import java.util.concurrent.CountDownLatch
 class ActionEditorTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     // Saving before the library is read would write the one action over all the others.
     @Test fun saveWaitsUntilTheLibraryIsRead() {
         Prefs.init(context)
@@ -44,15 +40,11 @@ class ActionEditorTest {
         CustomActions.beforeRead = { held.await() }
         try {
             val activity = Robolectric.buildActivity(ActionEditorActivity::class.java).setup().get()
-            val save = all(activity.window.decorView).filterIsInstance<TextView>()
+            val save = views(activity.window.decorView).filterIsInstance<TextView>()
                 .first { it.text == activity.getString(R.string.save) }
             assertFalse("Save is off while the library is being read", save.isEnabled)
             held.countDown()
-            repeat(200) {
-                shadowOf(Looper.getMainLooper()).idle()
-                if (save.isEnabled) return@repeat
-                Thread.sleep(10)
-            }
+            idleUntil { save.isEnabled }
             assertTrue("Save comes on once it's read", save.isEnabled)
         } finally {
             held.countDown()
@@ -62,12 +54,9 @@ class ActionEditorTest {
     }
 
     private fun ready(c: org.robolectric.android.controller.ActivityController<ActionEditorActivity>): ActionEditorActivity {
-        repeat(300) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (fields(c.get()).isNotEmpty()) return c.get()
-            Thread.sleep(10)
-        }
-        throw AssertionError("The editor never filled in")
+        idleUntil { fields(c.get()).isNotEmpty() }
+        assertTrue("The editor filled in", fields(c.get()).isNotEmpty())
+        return c.get()
     }
 
     private fun editor(): org.robolectric.android.controller.ActivityController<ActionEditorActivity> {
@@ -77,11 +66,11 @@ class ActionEditorTest {
         return Robolectric.buildActivity(ActionEditorActivity::class.java).setup().also(::ready)
     }
 
-    private fun fields(a: ActionEditorActivity) = all(a.window.decorView).filterIsInstance<EditText>()
+    private fun fields(a: ActionEditorActivity) = views(a.window.decorView).filterIsInstance<EditText>()
     private fun field(a: ActionEditorActivity, hint: Int) = fields(a).first { it.hint == a.getString(hint) }
-    private fun leave(a: ActionEditorActivity) = all(a.window.decorView).first { it.contentDescription == a.getString(R.string.close) }.performClick()
+    private fun leave(a: ActionEditorActivity) = views(a.window.decorView).first { it.contentDescription == a.getString(R.string.close) }.performClick()
     private fun press(a: ActionEditorActivity, label: Int) =
-        all(a.window.decorView).first { it is TextView && it.text.toString() == a.getString(label) }.let {
+        views(a.window.decorView).first { it is TextView && it.text.toString() == a.getString(label) }.let {
             var v = it
             while (!v.hasOnClickListeners()) v = v.parent as View
             v.performClick()
@@ -124,10 +113,7 @@ class ActionEditorTest {
     }
 
     private fun name(a: ActionEditorActivity): EditText {
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (fields(a).isEmpty()) Thread.sleep(10)
-        }
+        idleUntil { fields(a).isNotEmpty() }
         return fields(a).first { it.hint?.toString() == a.getString(R.string.action_name_hint) }
     }
 

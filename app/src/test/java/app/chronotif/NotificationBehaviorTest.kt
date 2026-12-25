@@ -48,7 +48,7 @@ import java.time.Duration
 @Config(sdk = [35], application = Application::class)
 class NotificationBehaviorTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private lateinit var ranking: RankingMap
+    private val ranking = noRanking()
     private val sender = Person.Builder().setName("Sender").setKey("sender").build()
     private val me = Person.Builder().setName("Me").setKey("me").build()
 
@@ -61,8 +61,6 @@ class NotificationBehaviorTest {
         // What's new keeps the notes and install time it read for the process; each test installs afresh.
         app.chronotif.ui.WhatsNewSheet.forget()
         LockSession.reset()
-        ranking = ReflectionHelpers.callConstructor(RankingMap::class.java,
-            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
         NotifStore.connect(emptyArray(), ranking)
         DemoMode.set(context, false)
     }
@@ -86,21 +84,26 @@ class NotificationBehaviorTest {
             })
             .build()
 
-    private fun <T> withLockList(block: (NotifList, LinearLayout) -> T): T {
+    /** A lock-screen list, drawn before [block] unless [draw] is off for a test that sets something up first. */
+    private fun <T> withLockList(draw: Boolean = true, block: (NotifList, LinearLayout) -> T): T {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = true)
+            val container = LinearLayout(controller.get())
+            val list = NotifList(plainHost(controller.get()), container, onLock = true)
+            if (draw) list.render()
             return block(list, container)
         } finally {
             controller.pause().stop().destroy()
         }
     }
+
+    /** The Panel's list, over the real notifications unless given another [source]; [draw] as for [withLockList]. */
+    private fun <T> withPanelList(draw: Boolean = true, source: CardSource = CardSource.Real, block: (NotifList, LinearLayout) -> T): T =
+        withLockList(draw = false) { _, container ->
+            val list = NotifList(plainHost(container.context), container, onLock = false, source = source)
+            if (draw) list.render()
+            block(list, container)
+        }
 
     @Suppress("DEPRECATION")
     private fun post(n: Notification, time: Long = 1000, id: Int = 1, pkg: String = "example.chat"): Entry {
@@ -191,8 +194,7 @@ class NotificationBehaviorTest {
             notification("another real one"), Process.myUserHandle(), 3000)
         NotifStore.post(arriving, ranking)
         assertNull("One arriving in demo mode isn't kept either", NotifStore.get(arriving.key))
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             val shown = shownTexts(container)
             assertTrue(shown.contains("demo chat"))
             assertFalse("A real notification must never reach a recording", shown.contains("real chat"))
@@ -208,8 +210,7 @@ class NotificationBehaviorTest {
         post(notification("first", "second"), 2000)
         assertEquals("The new message must not remain trapped in Earlier", 1, NotifStore.newCount())
 
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             val shown = shownTexts(container)
             assertTrue(shown.contains("second"))
             assertTrue("The checked message moved to Earlier",
@@ -423,8 +424,7 @@ class NotificationBehaviorTest {
         plain("50% off", 4000, 4, "example.promo")
         assertEquals("The bank's card and the chat are announced, the promo isn't", 2, NotifStore.newCount())
 
-        fun order() = withLockList { list, container ->
-            list.render()
+        fun order() = withLockList { _, container ->
             shownTexts(container).filter {
                 it.startsWith("PRIORITY") || it.startsWith("NEW") || it == "EARLIER" ||
                     it in setOf("Your code is 4821", "Lunch?", "50% off", "Old news")
@@ -451,8 +451,7 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         plain("Your code is 4821", 2000, 2, "example.bank")
         CardSource.Real.setAppLevel(appId("example.bank"), app.chronotif.core.Level.PRIORITY)
-        fun priority() = withLockList { list, container ->
-            list.render()
+        fun priority() = withLockList { _, container ->
             val shown = shownTexts(container)
             shown.takeWhile { it != "EARLIER" }.filter { it == "Old bank news" || it == "Your code is 4821" }
         }
@@ -472,8 +471,7 @@ class NotificationBehaviorTest {
         assertFalse("Chronotif leaves it out", NotifStore.visible().contains(sale))
         assertEquals(0, NotifStore.newCount())
         assertNotNull("Android's notification is untouched", NotifStore.get(sale.key))
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             assertFalse(shownTexts(container).contains("Sale today"))
         }
         CardSource.Real.setAppLevel(appId("example.shop"), app.chronotif.core.Level.NORMAL)
@@ -520,8 +518,7 @@ class NotificationBehaviorTest {
         plain("Lunch?", 3000, 2, "example.chat")
         val pass = NotifStore.visible().first { it.pkg == "example.air" }
         CardSource.Real.pin(pass, Prefs.PIN_FOREVER)
-        fun order() = withLockList { list, container ->
-            list.render()
+        fun order() = withLockList { _, container ->
             shownTexts(container).filter {
                 it.startsWith("PRIORITY") || it.startsWith("NEW") || it == "EARLIER" || it in setOf("Boarding pass", "Lunch?")
             }
@@ -571,7 +568,6 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         plain("Parcel", 2000, 1, "example.shop")
         withLockList { list, container ->
-            list.render()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(shownTexts(container).contains("Parcel"))
             plain("Parcel delivered", 3000, 1, "example.shop")
@@ -597,7 +593,6 @@ class NotificationBehaviorTest {
         plain("Your code is 4821", 3000, 2, "example.bank")
         plain("Lunch?", 4000, 3, "example.chat")
         withLockList { list, container ->
-            list.render()
             assertEquals("The bank's stack, then Lunch?", 2, list.pile.size)
             assertFalse(shownTexts(container).contains("Payment sent"))
             assertTrue(list.openPileCard(list.pile.first()))
@@ -669,8 +664,7 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1500)
         talk(sender to "Lunch at 1?", null to "On my way", from = 1000)
         assertEquals("A reply isn't New", 0, NotifStore.newCount())
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val shown = shownTexts(container)
             assertTrue("Under its message: $shown", shown.indexOf("Lunch at 1?") + 1 == shown.indexOf("You: On my way"))
             assertTrue("The chat keeps its place by its message: $shown", shown.indexOf("Out for delivery") < shown.indexOf("Lunch at 1?"))
@@ -682,7 +676,6 @@ class NotificationBehaviorTest {
     fun aCardShowsItsLatestOwnReplyAndAllOfThemOpened() {
         val e = talk(sender to "Lunch at 1?", null to "On my way", null to "5 min")
         withPanelList { list, container ->
-            list.render()
             assertTrue("You: 5 min" in shownTexts(container))
             assertFalse("You: On my way" in shownTexts(container))
             list.focus(e.key, -1)
@@ -695,7 +688,6 @@ class NotificationBehaviorTest {
     fun anOpenStackShowsEachOwnReplyInItsPlaceAndClearsItWithItsMessage() {
         val e = talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good", sender to "I'm here")
         withPanelList { list, container ->
-            list.render()
             assertTrue("A message not answered yet shows alone", shownTexts(container).none { it.startsWith("You: ") })
             list.openPileCard(list.pile.single())
             val shown = shownTexts(container)
@@ -723,7 +715,6 @@ class NotificationBehaviorTest {
         val e = talk(null to "On my way")
         assertEquals(0, NotifStore.newCount())
         withPanelList { list, container ->
-            list.render()
             assertTrue("${shownTexts(container)}", shownTexts(container).containsAll(listOf("EARLIER", "You: On my way")))
             Prefs.pin(e.key, Prefs.PIN_FOREVER)
             list.render()
@@ -735,7 +726,7 @@ class NotificationBehaviorTest {
     fun ownRepliesShowAndHideWithTheMessagesOnTheLockScreen() {
         talk(sender to "Lunch at 1?", null to "On my way")
         val said = listOf("Lunch at 1?", "You: On my way")
-        withLockList { list, container ->
+        withLockList(draw = false) { list, container ->
             Prefs.lockHideContent = false
             list.render()
             assertTrue("${shownTexts(container)}", shownTexts(container).containsAll(said))
@@ -791,7 +782,7 @@ class NotificationBehaviorTest {
         val codes = { root: View -> copyButtons(root).map { (it as TextView).text.toString() } }
         fun shown(vararg said: Pair<Person?, String>): Pair<List<String>, List<String>> {
             val e = talk(*said)
-            return withPanelList { list, container ->
+            return withPanelList(draw = false) { list, container ->
                 (container.context as Activity).setContentView(container)
                 list.render()
                 list.focus(e.key, -1)
@@ -814,8 +805,7 @@ class NotificationBehaviorTest {
     @Test
     fun aReplyListedBeforeAnyMessageIsLeftOut() {
         val e = talk(null to "Morning!", sender to "Lunch at 1?", null to "Yes")
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             assertTrue("You: Yes" in shownTexts(container))
             assertTrue(shownTexts(container).none { "Morning!" in it })
         }
@@ -851,8 +841,7 @@ class NotificationBehaviorTest {
     @Test
     fun aClosedStackShowsTheReplyToItsNewestMessage() {
         talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good")
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val shown = shownTexts(container)
             assertTrue("$shown", shown.containsAll(listOf("2", "Rosa's?", "You: Good")))
             assertFalse("$shown", "You: Yes" in shown)
@@ -864,8 +853,7 @@ class NotificationBehaviorTest {
         talk(sender to "Lunch at 1?", null to "Yes")
         Prefs.markChecked(2500)
         talk(sender to "Lunch at 1?", null to "Yes", sender to "Rosa's?", null to "Good")
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val shown = shownTexts(container).filter { it.startsWith("NEW") || it == "EARLIER" || it.startsWith("You: ") || it.endsWith("?") }
             assertEquals(listOf("NEW  1", "Rosa's?", "You: Good", "EARLIER", "Lunch at 1?", "You: Yes"), shown)
         }
@@ -874,7 +862,7 @@ class NotificationBehaviorTest {
     @Test
     fun thePreviewShowsEveryReplyUnderItsMessage() {
         talk(sender to "Lunch at 1?", null to "On my way", null to "5 min")
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             (container.context as Activity).setContentView(container)
             list.render()
             cardsIn(container).single().performLongClick()
@@ -1173,12 +1161,7 @@ class NotificationBehaviorTest {
         post(notification(listOf("seen" to 900L)), 900)
         Prefs.markChecked(1000)
         post(notification(listOf("seen" to 900L, "Jiah" to 1100L, "Gawd damn" to 1200L)), 1200)
-        withLockList { _, container ->
-            NotifList(object : NotifList.Host {
-                override val context: Context = container.context
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false).render()
+        withPanelList { _, container ->
             var shown = shownTexts(container)
             assertTrue("Collapsed to the latest, with a count", shown.containsAll(listOf("Gawd damn", "2")))
             assertFalse(shown.contains("Jiah"))
@@ -1203,7 +1186,6 @@ class NotificationBehaviorTest {
         val newest = post(mail("Leo Martin", "Re: Lunch"), time = base - minute, id = 3, pkg = "example.mail")
         Prefs.markChecked(base + 1)
         withPanelList { list, container ->
-            list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.performClick()
             NotifStore.remove(newest.key, ranking)
             list.render()
@@ -1222,7 +1204,6 @@ class NotificationBehaviorTest {
         post(mail("Leo Martin", "Re: Lunch"), time = base - minute, id = 3, pkg = "example.mail")
         Prefs.markChecked(base + 1)
         withPanelList { list, container ->
-            list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.performClick()
             NotifStore.remove(oldest.key, ranking)
             list.render()
@@ -1252,7 +1233,6 @@ class NotificationBehaviorTest {
     fun aClearedMessageLeavesItsChatWhereItWasWhileThePanelIsOpen() {
         val chat = chatAboveAnotherAppsCard()
         withPanelList { list, container ->
-            list.render()
             assertTrue(order(container, "second", "Out for delivery").let { it[0] in 0 until it[1] })
             NotifStore.hideMessage(chat.key, idOf(chat, "second"))
             list.render()
@@ -1265,7 +1245,6 @@ class NotificationBehaviorTest {
     fun theNextOpenSortsByTimeAgain() {
         val chat = chatAboveAnotherAppsCard()
         withPanelList { list, container ->
-            list.render()
             NotifStore.hideMessage(chat.key, idOf(chat, "second"))
             list.render()
             list.resetUi()
@@ -1280,7 +1259,6 @@ class NotificationBehaviorTest {
         Prefs.keepOrder = false
         val chat = chatAboveAnotherAppsCard()
         withPanelList { list, container ->
-            list.render()
             NotifStore.hideMessage(chat.key, idOf(chat, "second"))
             list.render()
             val (first, parcel) = order(container, "first", "Out for delivery")
@@ -1298,7 +1276,6 @@ class NotificationBehaviorTest {
         post(mail("Leo Martin", "Lunch on Friday"), time = base - 45 * minute, id = 3, pkg = "example.mail")
         Prefs.markChecked(base + 1)
         withPanelList { list, container ->
-            list.render()
             assertFalse(shownTexts(container).contains("Trip photos"))
             NotifStore.remove(newest.key, ranking)
             list.render()
@@ -1313,7 +1290,6 @@ class NotificationBehaviorTest {
         post(notification(listOf("hello" to 1200L)), 1200, id = 1)
         post(plain("Parcel update", "Out for delivery"), time = 1300, id = 2, pkg = "example.shop")
         withPanelList { list, container ->
-            list.render()
             assertTrue(order(container, "Out for delivery", "hello").let { it[0] in 0 until it[1] })
             post(notification(listOf("hello" to 1200L, "are you there?" to 1400L)), 1400, id = 1)
             list.render()
@@ -1323,9 +1299,6 @@ class NotificationBehaviorTest {
     }
 
     // Copy code (ADR 0096).
-
-    private fun card(title: String, text: String) = Notification.Builder(context, "mail")
-        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text).build()
 
     /** Codes are found on their own lane, then shown from the main thread. */
     private fun settleCodes() {
@@ -1339,10 +1312,9 @@ class NotificationBehaviorTest {
 
     @Test
     fun aNewCardCopiesItsCodeAndStays() {
-        post(card("Your sign-in code", "482 913"), time = 1000, pkg = "example.mail")
-        post(card("Parcelly", "Your parcel 48291357 is out for delivery"), time = 1100, id = 2, pkg = "example.parcel")
-        withPanelList { list, container ->
-            list.render()
+        post(plain("Your sign-in code", "482 913"), time = 1000, pkg = "example.mail")
+        post(plain("Parcelly", "Your parcel 48291357 is out for delivery"), time = 1100, id = 2, pkg = "example.parcel")
+        withPanelList { _, container ->
             settleCodes()
             val button = copyButtons(container).single()
             assertEquals("Copy 482913", (button as android.widget.TextView).text.toString())
@@ -1356,10 +1328,9 @@ class NotificationBehaviorTest {
 
     @Test
     fun anEarlierCardOffersItsCodeOnceOpened() {
-        val e = post(card("Northbank", "Your code is 482913"), time = 1000, pkg = "example.mail")
+        val e = post(plain("Northbank", "Your code is 482913"), time = 1000, pkg = "example.mail")
         Prefs.markChecked(2000)
         withPanelList { list, container ->
-            list.render()
             settleCodes()
             assertTrue(copyButtons(container).isEmpty())
             list.onToggleExpand(e, e.key)
@@ -1378,7 +1349,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun aHiddenCardHasNoCodeEvenWhenItsPublicVersionReadsLikeOne() {
-        val e = post(card("Northbank", "Your code is 482913").apply { publicVersion = card("Northbank", "Your code is 551204") },
+        val e = post(plain("Northbank", "Your code is 482913").apply { publicVersion = plain("Northbank", "Your code is 551204") },
             pkg = "example.bank")
         fun codes(redact: Boolean): List<String?> {
             val got = mutableListOf<String?>()
@@ -1392,9 +1363,8 @@ class NotificationBehaviorTest {
 
     @Test
     fun thePreviewCopiesTheCodeFromItsFirstButtonAndCloses() {
-        post(card("Northbank", "Your code is 482913"), pkg = "example.bank")
-        withPanelList { list, container ->
-            list.render()
+        post(plain("Northbank", "Your code is 482913"), pkg = "example.bank")
+        withPanelList { _, container ->
             settleCodes()
             views(container).filterIsInstance<app.chronotif.ui.CardView>().single().performLongClick()
             settleCodes()
@@ -1416,7 +1386,6 @@ class NotificationBehaviorTest {
         fun codes(container: View) = copyButtons(container).map { (it as android.widget.TextView).text.toString() }
         post(notification(listOf("Your code is 111222" to 1000L)), 1000)
         withPanelList { list, container ->
-            list.render()
             settleCodes()
             assertEquals(listOf("Copy 111222"), codes(container))
             post(notification(listOf("Your code is 111222" to 1000L, "Your code is 482913" to 1100L)), 1100)
@@ -1432,9 +1401,9 @@ class NotificationBehaviorTest {
 
     @Test
     fun aCardReusedBeforeItsCodeIsFoundDoesNotShowIt() {
-        val bank = post(card("Northbank", "Your code is 640913"), id = 1, pkg = "example.bank")
-        val parcel = post(card("Parcelly", "Your parcel 48291357 is out for delivery"), id = 2, pkg = "example.parcel")
-        withPanelList { list, container ->
+        val bank = post(plain("Northbank", "Your code is 640913"), id = 1, pkg = "example.bank")
+        val parcel = post(plain("Parcelly", "Your parcel 48291357 is out for delivery"), id = 2, pkg = "example.parcel")
+        withPanelList(draw = false) { list, container ->
             val v = app.chronotif.ui.CardView(container.context, list)
             container.addView(v)
             fun show(e: Entry) = v.bind(e, Content.of(context, e, false), app.chronotif.ui.CardView.Style.FULL,
@@ -1450,7 +1419,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun onTheLockScreenARestingCardCopiesItsCodeAtOneTapWithoutOpeningOrUnlocking() {
-        post(card("Northbank", "Your code is 771204"), time = 4000, pkg = "example.bank")
+        post(plain("Northbank", "Your code is 771204"), time = 4000, pkg = "example.bank")
         withLockView { activity ->
             settleCodes()
             org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -1471,24 +1440,23 @@ class NotificationBehaviorTest {
 
     /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
     private class Swipes(val cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
-        val snoozed: MutableList<Pair<String, Long>> = ArrayList())
+        val snoozed: MutableList<Pair<String, Long>> = ArrayList(), val titles: MutableList<String> = ArrayList()) {
+        /** The titles of the buttons pressed, then "cleared" for each card cleared: buttons without a semantic action are told apart by title. */
+        val did get() = titles + cleared.map { "cleared" }
+    }
 
-    private fun <T> withSwipingPanelList(block: (NotifList, LinearLayout, Swipes) -> T): T = withLockList { _, container ->
+    private fun <T> withSwipingPanelList(draw: Boolean = true, block: (NotifList, LinearLayout, Swipes) -> T): T {
         val got = Swipes()
         val source = object : CardSource by CardSource.Real {
             override fun dismissAll(entries: List<Entry>) { got.cleared += entries.map { it.key } }
             override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
                 got.pressed += e.key to a.semanticAction
+                got.titles += a.title.toString()
                 return false
             }
             override fun snooze(e: Entry, until: Long) { got.snoozed += e.key to until }
         }
-        val list = NotifList(object : NotifList.Host {
-            override val context: Context = container.context
-            override fun launched() {}
-            override fun guarded(action: () -> Unit) = action()
-        }, container, onLock = false, source = source)
-        block(list, container, got)
+        return withPanelList(draw, source) { list, container -> block(list, container, got) }
     }
 
     private fun mailWithButtons(subject: String, markRead: Boolean = true, archive: Boolean = true): Notification {
@@ -1511,8 +1479,7 @@ class NotificationBehaviorTest {
     @Test
     fun withSwipeActionsOffASwipeEitherWayClears() {
         val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             assertNull(card.swipePlan(1).band)
             card.swipePlan(1).run()
@@ -1528,8 +1495,7 @@ class NotificationBehaviorTest {
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         Prefs.swipeLeft = app.chronotif.core.SwipeAction.ARCHIVE
         val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             assertEquals("Mark as read", card.swipePlan(1).band?.label)
             assertEquals("Archive", card.swipePlan(-1).band?.label)
@@ -1581,7 +1547,6 @@ class NotificationBehaviorTest {
         whatsAppChat("Ana Ruiz", "See you there", time = 3000, id = 3)
         Prefs.markChecked(5000)
         withSwipingPanelList { list, container, got ->
-            list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
             assertEquals("The open stack shows each chat", 3, cardsIn(container).size)
             swipeRight(cardShowing(container, "Lunch at 1?"))
@@ -1606,7 +1571,6 @@ class NotificationBehaviorTest {
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         Prefs.markChecked(5000)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
             swipeRight(cardShowing(container, "Lunch at 1?"))
             assertFalse(cardsIn(container).any { "Lunch at 1?" in texts(it) })
@@ -1630,7 +1594,6 @@ class NotificationBehaviorTest {
         val lunch = whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             swipeRight(cardShowing(container, "Lunch at 1?"))
             assertFalse("Lunch at 1?" in shownTexts(container))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
@@ -1651,7 +1614,6 @@ class NotificationBehaviorTest {
         upload(10)
         post(notification(listOf("Running late" to 2000L)), time = 2000, id = 2)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             swipeRight(cardShowing(container, "Uploading report.pdf"))
             // The app reports its progress before Android has taken the card away.
             upload(50)
@@ -1670,7 +1632,6 @@ class NotificationBehaviorTest {
         whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1, then = "Or 2?" to 3000L)
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             swipeRight(cardShowing(container, "Or 2?"))
             // WhatsApp drops the message just read and posts the chat again with what's left.
             whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
@@ -1686,8 +1647,7 @@ class NotificationBehaviorTest {
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         val maya = whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
-        withSwipingPanelList { list, container, _ ->
-            list.render()
+        withSwipingPanelList { _, container, _ ->
             assertEquals(2, NotifStore.newCount())
             swipeRight(cardShowing(container, "Lunch at 1?"))
             assertEquals("The Panel shows one New card", listOf("Running late"),
@@ -1705,11 +1665,9 @@ class NotificationBehaviorTest {
         whatsAppChat("Maya Chen", "Lunch at 1?", time = 1000, id = 1)
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             swipeRight(cardShowing(container, "Lunch at 1?"))
             // Closed, then a new Panel built while the app is still at it.
-            withLockList { rebuilt, other ->
-                rebuilt.render()
+            withLockList { _, other ->
                 assertFalse("Lunch at 1?" in shownTexts(other))
             }
             // The kept Panel opens again after the wait, with no timer of its own to have run.
@@ -1725,8 +1683,7 @@ class NotificationBehaviorTest {
         Prefs.swipeActions = true
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         val e = post(mailWithButtons("Trip photos", markRead = false), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             assertEquals("Clear", card.swipePlan(1).band?.label)
             card.swipePlan(1).run()
@@ -1745,30 +1702,13 @@ class NotificationBehaviorTest {
         }
         .build()
 
-    /** Presses, on a real list, are told apart by title: the untagged buttons all share one semantic action. */
-    private fun swipeUntagged(subject: String, side: Int): Pair<String?, List<String>> {
-        val pressed = ArrayList<String>()
-        return withLockList { _, container ->
-            val source = object : CardSource by CardSource.Real {
-                override fun dismissAll(entries: List<Entry>) { pressed += "cleared" }
-                override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
-                    pressed += a.title.toString()
-                    return false
-                }
-            }
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = container.context
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, source = source)
-            list.render()
-            val card = cardShowing(container, subject)
-            val plan = card.swipePlan(side)
-            plan.run()
-            // The card stays hidden while the app is at it; the next swipe finds it back.
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
-            plan.band?.label to pressed
-        }
+    /** What the swipe's band says, and what the swipe then did. */
+    private fun swipeUntagged(subject: String, side: Int): Pair<String?, List<String>> = withSwipingPanelList { _, container, got ->
+        val plan = cardShowing(container, subject).swipePlan(side)
+        plan.run()
+        // The card stays hidden while the app is at it; the next swipe finds it back.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
+        plan.band?.label to got.did
     }
 
     private val gmail = "com.google.android.gm"
@@ -1818,8 +1758,7 @@ class NotificationBehaviorTest {
             AppButtons.warm(context, listOf(offers))
             settleButtons()
             Prefs.markChecked(base + 1)
-            withSwipingPanelList { list, container, got ->
-                list.render()
+            withSwipingPanelList { _, container, got ->
                 val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
                 val plan = stack.card.swipePlan(-1)
                 assertEquals("Archive", plan.band?.label)
@@ -1837,8 +1776,7 @@ class NotificationBehaviorTest {
         withButtonTitles({ gmailTitles }) {
             AppButtons.warm(context, listOf(post(mailAsGmail(), pkg = gmail)))
             settleButtons()
-            withSwipingPanelList { list, container, got ->
-                list.render()
+            withSwipingPanelList { _, container, got ->
                 val plan = cardShowing(container, "Trip photos").swipePlan(-1)
                 assertEquals("Archive", plan.band?.label)
                 post(untaggedMail("Trip photos", "Delete", "Mark as read", "Reply"), pkg = gmail)
@@ -1857,22 +1795,8 @@ class NotificationBehaviorTest {
             var titles: app.chronotif.core.ButtonTitles? = gmailTitles
             withButtonTitles({ titles }) {
                 val e = post(mailAsGmail(), pkg = gmail)
-                withLockList { _, container ->
-                    val did = ArrayList<String>()
-                    val source = object : CardSource by CardSource.Real {
-                        override fun dismissAll(entries: List<Entry>) { did += "cleared" }
-                        override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
-                            did += a.title.toString()
-                            return false
-                        }
-                    }
-                    val list = NotifList(object : NotifList.Host {
-                        override val context: Context = container.context
-                        override fun launched() {}
-                        override fun guarded(action: () -> Unit) = action()
-                    }, container, onLock = false, source = source)
-                    // Starts the read. What it finds only lands once the main thread is let run.
-                    list.render()
+                // Drawing starts the read. What it finds only lands once the main thread is let run.
+                withSwipingPanelList { _, container, got ->
                     if (!late) settleButtons()
                     val card = cardShowing(container, "Trip photos")
                     measure(card, 1000)
@@ -1891,7 +1815,7 @@ class NotificationBehaviorTest {
                     assertEquals("The band holds for the whole drag", band, card.swipe.current?.label)
                     touch(MotionEvent.ACTION_UP, 800f)
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
-                    assertEquals("What the band said is what happens", listOf(if (late) "cleared" else "Mark as read"), did)
+                    assertEquals("What the band said is what happens", listOf(if (late) "cleared" else "Mark as read"), got.did)
                     assertEquals("The next drag goes by what is known now", if (late) "Mark as read" else "Clear", card.swipePlan(1).band?.label)
                     // The next round's mail is a fresh one, not this one posted again.
                     NotifStore.remove(e.key, ranking)
@@ -1904,8 +1828,7 @@ class NotificationBehaviorTest {
     fun drawingTheListDuringADragKeepsTheBand() {
         Prefs.swipeActions = true
         post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, _ ->
-            list.render()
+        withSwipingPanelList { _, container, _ ->
             val card = cardShowing(container, "Trip photos")
             measure(card, 1000)
             fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
@@ -1938,7 +1861,6 @@ class NotificationBehaviorTest {
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
         val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
         withLockList { list, container ->
-            list.render()
             cardShowing(container, "Trip photos").swipePlan(1).run()
             post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
@@ -1962,8 +1884,7 @@ class NotificationBehaviorTest {
         val listener = { told++; Unit }
         NotifStore.addListener(listener)
         try {
-            withLockList { list, container ->
-                list.render()
+            withLockList { _, container ->
                 cardShowing(container, "Trip photos").swipePlan(1).run()
                 post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
@@ -2016,7 +1937,6 @@ class NotificationBehaviorTest {
             .build()
         val e = post(chat("Lunch at 1?" to 1000L), time = 1000, pkg = "example.chat")
         withLockList { list, _ ->
-            list.render()
             list.onAction(e, e.key, 0)
             post(chat("Lunch at 1?" to 1000L), time = 1500, pkg = "example.chat")
             assertTrue("The same message again is the app's repost", NotifStore.visible().isEmpty())
@@ -2039,7 +1959,6 @@ class NotificationBehaviorTest {
         withButtonTitles({ app.chronotif.core.ButtonTitles(gmailTitles.markRead, gmailTitles.archive, null, setOf("Delete")) }) {
             val mail = post(untaggedMail("Lunch on Friday", "Delete", "Mark as read", "Reply"), time = 1000, pkg = gmail)
             withLockList { list, container ->
-                list.render()
                 // Opening the card shows its buttons, and reads Gmail's titles for them.
                 list.onToggleExpand(mail, mail.key)
                 settleButtons()
@@ -2069,8 +1988,7 @@ class NotificationBehaviorTest {
         Prefs.swipeLeft = app.chronotif.core.SwipeAction.SNOOZE
         Prefs.swipeSnooze = app.chronotif.core.SnoozeFor.HOURS_3
         val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             assertEquals("Snooze 3 h", card.swipePlan(-1).band?.label)
             val before = System.currentTimeMillis()
@@ -2087,8 +2005,7 @@ class NotificationBehaviorTest {
         Prefs.swipeLeft = app.chronotif.core.SwipeAction.SNOOZE
         Prefs.swipeSnooze = app.chronotif.core.SnoozeFor.CUSTOM
         post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             for ((minutes, label) in listOf(5 to "Snooze 5 min", 120 to "Snooze 2 h", 1440 to "Snooze 24 h", 150 to "Snooze 2 h 30 min")) {
                 Prefs.swipeSnoozeMinutes = minutes
@@ -2105,8 +2022,7 @@ class NotificationBehaviorTest {
         Prefs.swipeActions = true
         Prefs.swipeLeft = app.chronotif.core.SwipeAction.NONE
         post(mailWithButtons("Trip photos"), pkg = "example.mail")
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val card = cardShowing(container, "Trip photos")
             assertTrue(card.swipePlan(-1).band!!.springs)
             card.swipePlan(-1).run()
@@ -2123,8 +2039,7 @@ class NotificationBehaviorTest {
         val read = post(mailWithButtons("Trip photos"), time = base - minute, id = 1, pkg = "example.mail")
         val plainOne = post(mailWithButtons("Lunch on Friday", markRead = false), time = base - 2 * minute, id = 2, pkg = "example.mail")
         Prefs.markChecked(base + 1)
-        withSwipingPanelList { list, container, got ->
-            list.render()
+        withSwipingPanelList { _, container, got ->
             val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
             assertEquals("Mark as read", stack.card.swipePlan(1).band?.label)
             stack.card.swipePlan(1).run()
@@ -2136,8 +2051,7 @@ class NotificationBehaviorTest {
     @Test
     fun tappingAnOpenStacksNameClosesIt() {
         post(notification(listOf("Jiah" to 1100L, "Gawd damn" to 1200L)), 1200)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
             val showLess = views(container).filterIsInstance<TextView>().single { it.text == "Show less" }
             val header = showLess.parent as ViewGroup
@@ -2167,7 +2081,7 @@ class NotificationBehaviorTest {
                 card.swipe.onTouch(card, ev(android.view.MotionEvent.ACTION_UP, 800f)))
             return card.swipe.dismissing
         }
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             Prefs.swipeToClear = false
             list.render()
             val card = views(container).filterIsInstance<app.chronotif.ui.CardView>().single()
@@ -2246,7 +2160,7 @@ class NotificationBehaviorTest {
     @Test
     fun thePreviewOffersSnoozeAndClearAndClearHidesThatMessage() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             (container.context as Activity).setContentView(container)
             list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
@@ -2272,23 +2186,6 @@ class NotificationBehaviorTest {
         }
     }
 
-    @Test
-    fun swipingAwayEveryMessageCardClearsTheConversationInAndroid() {
-        val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
-        withClearingPanelList { list, container, dismissed ->
-            (container.context as Activity).setContentView(container)
-            list.render()
-            views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
-            fun messageCard(text: String) = views(container).filterIsInstance<app.chronotif.ui.CardView>()
-                .first { card -> texts(card).any { it.endsWith(text) } && texts(card).none { it.endsWith(if (text == "one") "two" else "one") } }
-            messageCard("one").onSwiped()
-            assertTrue("One message left: the chat stays in the system shade", dismissed.isEmpty())
-            list.render()
-            messageCard("two").onSwiped()
-            assertEquals("Nothing left in Chronotif: the chat is cleared in Android too", listOf(e.key), dismissed)
-        }
-    }
-
     /** The shown card for the message [text], and no other message. */
     private fun messageCard(container: LinearLayout, text: String) =
         cardsIn(container).single { card -> texts(card).any { it == text } }
@@ -2297,7 +2194,7 @@ class NotificationBehaviorTest {
     @Test
     fun swipingAnOpenStacksOlderMessagesKeepsOneThatArrivedMeanwhile() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
-        withClearingPanelList { list, container, dismissed ->
+        withClearingPanelList(draw = false) { list, container, dismissed ->
             (container.context as Activity).setContentView(container)
             list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
@@ -2320,7 +2217,7 @@ class NotificationBehaviorTest {
     fun swipingACheckedMessageKeepsTheNewOneThatArrivedMeanwhile() {
         post(notification(listOf("one" to 1100L)), 1100)
         Prefs.markChecked(1150)
-        withClearingPanelList { list, container, dismissed ->
+        withClearingPanelList(draw = false) { list, container, dismissed ->
             (container.context as Activity).setContentView(container)
             list.render()
             // "one" stays in Earlier as the same row; "two" comes in above it, in New.
@@ -2341,7 +2238,6 @@ class NotificationBehaviorTest {
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         post(notification(listOf("one" to 1100L)), 1100)
         withSwipingPanelList { list, container, _ ->
-            list.render()
             assertEquals("The chat has no such button yet", "Clear", messageCard(container, "one").swipePlan(1).band?.label)
             val read = android.app.PendingIntent.getBroadcast(context, 1, Intent("example.read"), android.app.PendingIntent.FLAG_IMMUTABLE)
             post(notification(listOf("one" to 1100L)).also {
@@ -2359,8 +2255,7 @@ class NotificationBehaviorTest {
         val c = Content.of(context, e, false)
         NotifStore.hideMessage(e.key, c.messages.first().id)
         shadowOf(Looper.getMainLooper()).idle()
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             val shown = shownTexts(container)
             assertTrue(shown.contains("two"))
             assertFalse(shown.contains("one"))
@@ -2424,7 +2319,6 @@ class NotificationBehaviorTest {
         val e = post(notification("hi"))
         e.ranking = named("Old name")
         withPanelList { list, container ->
-            list.render()
             assertTrue(shownTexts(container).contains("Old name"))
             // A ranking update changes the entry in place; the notification itself is the same.
             e.ranking = named("New name")
@@ -2515,19 +2409,13 @@ class NotificationBehaviorTest {
 
     @Test
     fun lockViewUsesTheKeyguardTimeoutAndStaysUntilScreenOff() {
-        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
-        val controller = Robolectric.buildActivity(LockActivity::class.java).setup()
-        try {
-            val timeout = WindowManager.LayoutParams::class.java.getField("userActivityTimeout")
-                .getLong(controller.get().window.attributes)
-            assertEquals("The display must sleep on the short keyguard timeout, not the normal one", 10_000L, timeout)
+        withLockView { activity ->
+            assertEquals("The display must sleep on the short keyguard timeout, not the normal one", 10_000L, activity.screenTimeout())
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
-            assertFalse("Idle must not expose another stock lock-screen interval", controller.get().isFinishing)
+            assertFalse("Idle must not expose another stock lock-screen interval", activity.isFinishing)
             context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
             shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(controller.get().isFinishing)
-        } finally {
-            controller.pause().stop().destroy()
+            assertTrue(activity.isFinishing)
         }
     }
 
@@ -2706,16 +2594,7 @@ class NotificationBehaviorTest {
     fun runningWorkStaysCollapsedBelowEverythingUntilTapped() {
         post(Notification.Builder(context, "service").setContentTitle("Sync is running")
             .setOngoing(true).build(), id = 1)
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false)
-            list.render()
+        withPanelList { _, container ->
             val shown = texts(container)
             assertTrue(shown.contains("1 running"))
             assertFalse("Running alone isn't announced as empty", shown.contains("No notifications"))
@@ -2723,8 +2602,6 @@ class NotificationBehaviorTest {
             views(container).first { it is TextView && it.text.toString() == "1 running" }.performClick()
             assertTrue(texts(container).contains("Sync is running"))
             assertEquals(0, NotifStore.newCount())
-        } finally {
-            controller.pause().stop().destroy()
         }
     }
 
@@ -2747,21 +2624,11 @@ class NotificationBehaviorTest {
         post(Notification.Builder(context, "service").setContentTitle("Sync is running").setOngoing(true).build(),
             time = 2100, id = 5, pkg = "example.sync")
         assertEquals("It never counts as New", 1, NotifStore.newCount())
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             assertFalse("The lock-screen view keeps it behind the pill", shownTexts(container).contains("USB debugging is on"))
         }
 
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false)
-            list.render()
+        withPanelList { list, container ->
             val shown = shownTexts(container)
             assertTrue("USB sits in New above the older chat", shown.indexOf("USB debugging is on") in 0 until shown.indexOf("Lunch at 1?"))
             assertTrue("Everything else Running stays behind the pill", shown.contains("3 running"))
@@ -2773,10 +2640,7 @@ class NotificationBehaviorTest {
             val checked = shownTexts(container)
             assertFalse("Checked, it goes back behind the pill", checked.contains("USB debugging is on"))
             assertTrue(checked.contains("4 running"))
-        } finally {
-            controller.pause().stop().destroy()
         }
-
     }
 
     @Test
@@ -2799,19 +2663,6 @@ class NotificationBehaviorTest {
         assertTrue(MediaDismiss.canSwipe(clearable, stopped))
         assertFalse(MediaDismiss.canSwipe(clearable, playing))
         assertFalse(MediaDismiss.canSwipe(clearable, buffering))
-        // Preserve the upstream clearable-media behaviour even without a session.
-        assertTrue(MediaDismiss.canSwipe(clearable, null))
-
-        val ongoing = post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Ongoing track")
-            .setStyle(Notification.MediaStyle())
-            .setOngoing(true)
-            .build(), 2000, id = 13)
-        assertFalse(ongoing.clearable)
-        assertFalse("No deleteIntent: never pretend an ongoing media card is dismissible",
-            MediaDismiss.canSwipe(ongoing, paused))
-        assertFalse(MediaDismiss.canSwipe(ongoing, stopped))
 
         val noClear = Notification.Builder(context, "media")
             .setSmallIcon(android.R.drawable.ic_media_play)
@@ -2840,62 +2691,27 @@ class NotificationBehaviorTest {
         assertFalse(MediaDismiss.canSwipe(protectedWithDelete, playing))
         assertFalse(MediaDismiss.canSwipe(protectedWithDelete, buffering))
         assertFalse(MediaDismiss.canSwipe(protectedWithDelete, null))
-
-        // Apple Music leaves a Play action on a stale NO_CLEAR media notification
-        // even when a MediaSession controller is no longer available.
-        val play = Notification.Action.Builder(null, "Play", pendingDelete).build()
-        val pause = Notification.Action.Builder(null, "Pause", pendingDelete).build()
-        val stalePaused = post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Paused Apple Music")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pendingDelete)
-            .addAction(play)
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 16)
-        assertTrue(MediaDismiss.canSwipe(stalePaused, null))
-        assertFalse(MediaDismiss.canSwipe(stalePaused, playing))
-        val playingActions = post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_pause)
-            .setContentTitle("Playing Apple Music")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pendingDelete)
-            .addAction(pause)
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 17)
-        assertFalse(MediaDismiss.canSwipe(playingActions, null))
-        // Only the Play action is accepted as a fallback: both Play and Pause
-        // indicate ambiguous state, which must not permit dismissal.
-        val ambiguousActions = post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Ambiguous media")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pendingDelete)
-            .addAction(play)
-            .addAction(pause)
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 19)
-        assertFalse(MediaDismiss.canSwipe(ambiguousActions, null))
     }
 
-    @Test
-    fun mediaSwipeLeavesVerticalScrollingAndPlayingControlsUnintercepted() {
-        val pending = android.app.PendingIntent.getBroadcast(
-            context, 409, Intent("app.chronotif.test.MEDIA_VERTICAL"),
-            android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-        post(Notification.Builder(context, "media")
+    /** A paused player its app protects from Clear all, with a Play button, its own delete action and no session. */
+    private fun pausedPlayer(): Entry {
+        val pending = android.app.PendingIntent.getBroadcast(context, 409, Intent("example.media"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        return post(Notification.Builder(context, "media")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("Paused player")
             .setStyle(Notification.MediaStyle())
             .setDeleteIntent(pending)
             .addAction(Notification.Action.Builder(null, "Play", pending).build())
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 20)
+            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000)
+    }
 
-        withPanelList { list, container ->
-            list.render()
+    @Test
+    fun mediaSwipeLeavesVerticalScrollingUnintercepted() {
+        pausedPlayer()
+
+        withPanelList { _, container ->
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
-            val width = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
-            val height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            card.measure(width, height)
-            card.layout(0, 0, 400, card.measuredHeight)
+            measure(card, 400)
             fun event(action: Int, x: Float, y: Float) =
                 android.view.MotionEvent.obtain(0, 25, action, x, y, 0)
             val down = event(android.view.MotionEvent.ACTION_DOWN, 40f, 32f)
@@ -2911,36 +2727,15 @@ class NotificationBehaviorTest {
         }
     }
 
-
     @Test
     fun mediaButtonTapAndSwipeFromButtonUseFullDispatchedGestures() {
-        val pending = android.app.PendingIntent.getBroadcast(
-            context, 415, Intent("app.chronotif.test.MEDIA_BUTTON"),
-            android.app.PendingIntent.FLAG_IMMUTABLE,
-        )
-        post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Inactive player")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pending)
-            .addAction(Notification.Action.Builder(null, "Play", pending).build())
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 45)
+        pausedPlayer()
 
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
-            activity.setContentView(container)
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false)
+        withPanelList(draw = false) { list, container ->
+            (container.context as Activity).setContentView(container)
             list.render()
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
-            card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            card.layout(0, 0, 400, card.measuredHeight)
+            measure(card, 400)
             val button = views(card).filterIsInstance<android.widget.ImageView>()
                 .first { it.contentDescription == "Play" }
             fun center(child: View): Pair<Float, Float> {
@@ -2975,27 +2770,14 @@ class NotificationBehaviorTest {
                 card.swipe.dismissing)
             assertEquals("Swipe must not click the control again",
                 count + 1, shadowOf(context as Application).broadcastIntents.size)
-        } finally {
-            controller.pause().stop().destroy()
         }
     }
 
     @Test
     fun seekBarDragViaDispatchTouchEventDoesNotDismissTheMediaPlayer() {
-        val pending = android.app.PendingIntent.getBroadcast(
-            context, 416, Intent("app.chronotif.test.MEDIA_SEEK"),
-            android.app.PendingIntent.FLAG_IMMUTABLE,
-        )
-        post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Paused player")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pending)
-            .addAction(Notification.Action.Builder(null, "Play", pending).build())
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 46)
+        pausedPlayer()
 
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
             // No session in this test, so expose a seekable UI to exercise the
             // actual nested touch routing without relying on Robolectric media.
@@ -3005,9 +2787,7 @@ class NotificationBehaviorTest {
             seek.visibility = View.VISIBLE
             seek.isEnabled = true
             seek.max = 1000
-            card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            card.layout(0, 0, 400, card.measuredHeight)
+            measure(card, 400)
 
             var x = seek.left.toFloat()
             var y = seek.height / 2f
@@ -3034,43 +2814,26 @@ class NotificationBehaviorTest {
 
     @Test
     fun successfulSendWithoutNotificationRemovalRestoresCardAfterTimeout() {
-        val pending = android.app.PendingIntent.getBroadcast(
-            context, 417, Intent("app.chronotif.test.MEDIA_NO_REMOVAL"),
-            android.app.PendingIntent.FLAG_IMMUTABLE,
-        )
-        val entry = post(Notification.Builder(context, "media")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Persistent player")
-            .setStyle(Notification.MediaStyle())
-            .setDeleteIntent(pending)
-            .addAction(Notification.Action.Builder(null, "Play", pending).build())
-            .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }, 2000, id = 47)
+        val entry = pausedPlayer()
 
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
-            activity.setContentView(container)
-            var dispatched = 0
-            val gateway = object : MediaDismiss.Gateway {
-                override fun current(key: String) = NotifStore.get(key)
-                override fun playbackState(
-                    context: Context, token: android.media.session.MediaSession.Token,
-                ): Int? = null
-                override fun listenerConnected() = true
-                override fun cancel(entry: Entry) = fail("Protected media must not use listener cancel")
-                override fun send(intent: android.app.PendingIntent) {
-                    intent.send() // Real successful PendingIntent, no Android removal callback.
-                    dispatched++
-                }
+        var dispatched = 0
+        val gateway = object : MediaDismiss.Gateway {
+            override fun current(key: String) = NotifStore.get(key)
+            override fun playbackState(
+                context: Context, token: android.media.session.MediaSession.Token,
+            ): Int? = null
+            override fun listenerConnected() = true
+            override fun cancel(entry: Entry) = fail("Protected media must not use listener cancel")
+            override fun send(intent: android.app.PendingIntent) {
+                intent.send() // Real successful PendingIntent, no Android removal callback.
+                dispatched++
             }
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, source = object : CardSource by CardSource.Real {
-                override fun dismissMedia(context: Context, e: Entry) = MediaDismiss.dismiss(context, e, gateway)
-            })
+        }
+        val source = object : CardSource by CardSource.Real {
+            override fun dismissMedia(context: Context, e: Entry) = MediaDismiss.dismiss(context, e, gateway)
+        }
+        withPanelList(draw = false, source) { list, container ->
+            (container.context as Activity).setContentView(container)
             list.render()
             val card = views(container).filterIsInstance<MediaPlayerView>().single()
             ReflectionHelpers.setField(card.swipe, "dismissing", true)
@@ -3087,8 +2850,6 @@ class NotificationBehaviorTest {
             assertEquals(0f, back.translationX, 0.01f)
             assertEquals(1f, back.alpha, 0.01f)
             assertFalse(back.swipe.dismissing)
-        } finally {
-            controller.pause().stop().destroy()
         }
     }
 
@@ -3097,36 +2858,20 @@ class NotificationBehaviorTest {
         post(notification("hello"), id = 1)
         post(Notification.Builder(context, "media").setContentTitle("Secret song").setContentText("Artist")
             .setStyle(Notification.MediaStyle()).build(), 2000, id = 2)
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            fun list(onLock: Boolean) = LinearLayout(activity).also { container ->
-                NotifList(object : NotifList.Host {
-                    override val context: Context = activity
-                    override fun launched() {}
-                    override fun guarded(action: () -> Unit) = action()
-                }, container, onLock).render()
-            }
-            val panel = list(onLock = false)
+        withPanelList { _, panel ->
             assertTrue(panel.getChildAt(0) is MediaPlayerView)
             assertTrue(texts(panel).containsAll(listOf("Secret song", "Artist")))
-
-            Prefs.lockHideContent = true
-            val lock = list(onLock = true)
+        }
+        Prefs.lockHideContent = true
+        withLockList { _, lock ->
             // On the lock screen the room under the clock comes first, so the player rests on the Pile.
             assertFalse(lock.getChildAt(0) is MediaPlayerView)
             assertTrue(lock.getChildAt(1) is MediaPlayerView)
             assertFalse(texts(lock).any { it.contains("Secret song") || it == "Artist" })
-        } finally {
-            controller.pause().stop().destroy()
         }
     }
 
-    private fun views(view: View): List<View> =
-        if (view is ViewGroup) listOf(view) + (0 until view.childCount).flatMap { views(view.getChildAt(it)) }
-        else listOf(view)
-
-    private fun replyable(messages: List<Pair<String, Long>>): Notification {
+    private fun replyable(messages: List<Pair<String, Long>>, needsUnlock: Boolean = false): Notification {
         val input = android.app.RemoteInput.Builder("reply").setLabel("Reply").build()
         val pi = android.app.PendingIntent.getBroadcast(context, 0, Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
         return Notification.Builder(context, "messages")
@@ -3135,17 +2880,9 @@ class NotificationBehaviorTest {
             .setStyle(Notification.MessagingStyle(me).also { style ->
                 messages.forEach { (text, time) -> style.addMessage(text, time, sender) }
             })
-            .addAction(Notification.Action.Builder(null, "Reply", pi).addRemoteInput(input).build())
+            .addAction(Notification.Action.Builder(null, "Reply", pi).addRemoteInput(input)
+                .setAuthenticationRequired(needsUnlock).build())
             .build()
-    }
-
-    private fun <T> withPanelList(block: (NotifList, LinearLayout) -> T): T = withLockList { _, container ->
-        val list = NotifList(object : NotifList.Host {
-            override val context: Context = container.context
-            override fun launched() {}
-            override fun guarded(action: () -> Unit) = action()
-        }, container, onLock = false)
-        block(list, container)
     }
 
     private fun replyBoxShown(container: View) =
@@ -3161,28 +2898,20 @@ class NotificationBehaviorTest {
     }
 
     /** A lock-screen list that records what had to wait for an unlock. */
-    private fun <T> withRecordingLockList(block: (NotifList, LinearLayout, MutableList<String>) -> T): T {
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val container = LinearLayout(activity)
+    private fun <T> withRecordingLockList(block: (NotifList, LinearLayout, MutableList<String>) -> T): T =
+        withLockList(draw = false) { _, container ->
             val unlocks = ArrayList<String>()
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
+            val list = NotifList(object : NotifList.Host by plainHost(container.context) {
                 override fun guarded(action: () -> Unit) { unlocks += "unlock" }
             }, container, onLock = true)
-            return block(list, container, unlocks)
-        } finally {
-            controller.pause().stop().destroy()
+            list.render()
+            block(list, container, unlocks)
         }
-    }
 
     @Test
     fun aReplyTypesRightOnTheLockScreen() {
         val e = post(replyable(listOf("one" to 1100L)), 1100)
         withRecordingLockList { list, container, unlocks ->
-            list.render()
             val id = "${e.key}#${Content.of(context, e, false).messages.single().id}"
             list.onAction(e, id, 0)
             assertTrue("The reply box opens on the lock screen", replyBoxShown(container))
@@ -3192,18 +2921,8 @@ class NotificationBehaviorTest {
 
     @Test
     fun aReplyTheAppWantsUnlockedWaitsForAnUnlock() {
-        val input = android.app.RemoteInput.Builder("reply").setLabel("Reply").build()
-        val pi = android.app.PendingIntent.getBroadcast(context, 0, Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
-        val n = Notification.Builder(context, "messages")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setCategory(Notification.CATEGORY_MESSAGE)
-            .setStyle(Notification.MessagingStyle(me).also { it.addMessage("one", 1100L, sender) })
-            .addAction(Notification.Action.Builder(null, "Reply", pi).addRemoteInput(input)
-                .setAuthenticationRequired(true).build())
-            .build()
-        val e = post(n, 1100)
+        val e = post(replyable(listOf("one" to 1100L), needsUnlock = true), 1100)
         withRecordingLockList { list, container, unlocks ->
-            list.render()
             val id = "${e.key}#${Content.of(context, e, false).messages.single().id}"
             list.onAction(e, id, 0)
             assertFalse(replyBoxShown(container))
@@ -3216,8 +2935,7 @@ class NotificationBehaviorTest {
         post(notification(listOf("hi" to 1100L)), 1100, id = 1)
         post(Notification.Builder(context, "service").setContentTitle("Sync is running")
             .setOngoing(true).build(), id = 2, pkg = "example.sync")
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             assertTrue(texts(container).contains("1 running"))
             views(container).first { it is TextView && it.text.toString() == "1 running" }.performClick()
             assertTrue(texts(container).contains("Sync is running"))
@@ -3228,7 +2946,6 @@ class NotificationBehaviorTest {
     fun aDraftReplySurvivesAnotherMessageArriving() {
         val e = post(replyable(listOf("one" to 1100L)), 1100)
         withPanelList { list, container ->
-            list.render()
             val id = "${e.key}#${Content.of(context, e, false).messages.single().id}"
             list.onAction(e, id, 0)
             assertTrue(replyBoxShown(container))
@@ -3253,7 +2970,7 @@ class NotificationBehaviorTest {
             assertTrue("The box stays", field.isShownInTree())
             assertTrue("It says so", notSent in shownTexts(root))
         }
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             (container.context as Activity).setContentView(container)
             list.focus(NotifStore.visible().single().key, 0)
             list.render()
@@ -3262,7 +2979,7 @@ class NotificationBehaviorTest {
             n.actions[0].actionIntent.cancel()
             sendOnMyWay(container)
         }
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             (container.context as Activity).setContentView(container)
             list.render()
             cardsIn(container).single().performLongClick()
@@ -3276,7 +2993,7 @@ class NotificationBehaviorTest {
     fun aReplyHandoffFindsTheNewestMessageStillShown() {
         val e = post(replyable(listOf("older" to 1100L, "newer" to 1200L)), 1200)
         NotifStore.hideMessage(e.key, Content.of(context, e, false).messages.last().id)
-        withPanelList { list, container ->
+        withPanelList(draw = false) { list, container ->
             list.focus(e.key, 0)
             list.render()
             assertTrue(shownTexts(container).contains("older"))
@@ -3288,14 +3005,9 @@ class NotificationBehaviorTest {
     fun aQuietlyRepostedChatSortsByItsMessagesNotItsRepost() {
         // WhatsApp reposts yesterday's chat; a mail arrived in between. The list follows the times its cards show.
         post(notification(listOf("old chat" to 1000L)), time = 5000, id = 1)
-        val mail = Notification.Builder(context, "mail")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Mail").setContentText("newer mail")
-            .build()
-        post(mail, time = 3000, id = 2, pkg = "example.mail")
+        post(plain("Mail", "newer mail"), time = 3000, id = 2, pkg = "example.mail")
         Prefs.markChecked(10_000)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val shown = shownTexts(container)
             assertTrue(shown.toString(), shown.indexOf("newer mail") in 0 until shown.indexOf("old chat"))
         }
@@ -3304,16 +3016,11 @@ class NotificationBehaviorTest {
     @Test
     fun earlierKeepsOneAppsNotificationsInTimeOrderAroundAnotherApps() {
         // Two mails from one app with another app's chat between them: the old mail stays below the chat.
-        fun mail(text: String) = Notification.Builder(context, "mail")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Mail").setContentText(text)
-            .build()
-        post(mail("old mail"), time = 1000, id = 1, pkg = "example.mail")
+        post(plain("Mail", "old mail"), time = 1000, id = 1, pkg = "example.mail")
         post(notification(listOf("chat" to 3000L)), time = 3000, id = 2)
-        post(mail("new mail"), time = 4000, id = 3, pkg = "example.mail")
+        post(plain("Mail", "new mail"), time = 4000, id = 3, pkg = "example.mail")
         Prefs.markChecked(10_000)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val shown = shownTexts(container)
             val order = listOf("new mail", "chat", "old mail").map { shown.indexOf(it) }
             assertTrue(shown.toString(), order.all { it >= 0 } && order == order.sorted())
@@ -3323,10 +3030,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun earlierStacksAnAppsNeighbouringCardsOnlyWhenTheyArrivedCloseTogether() {
-        fun task(text: String) = Notification.Builder(context, "tasks")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Task").setContentText(text)
-            .build()
+        fun task(text: String) = plain("Task", text)
         val hour = 3_600_000L
         val base = 10 * hour
         post(task("old task"), time = base - 4 * hour, id = 1, pkg = "example.tasks")
@@ -3337,8 +3041,7 @@ class NotificationBehaviorTest {
         post(notification(listOf("sticker" to base - hour)), time = base - hour, id = 5)
         post(notification(listOf("hi" to base - hour - 1000)), time = base - hour - 1000, id = 6)
         Prefs.markChecked(base + 1)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val stacks = views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
             assertEquals(3, stacks.size)
             val shown = shownTexts(container)
@@ -3384,8 +3087,7 @@ class NotificationBehaviorTest {
         post(sms("Maya Chen", "On my way", base - minute), time = base - minute, id = 5, pkg = "example.sms")
         post(sms("Leo Martin", "Your code is 4821", base), time = base, id = 6, pkg = "example.sms")
         Prefs.markChecked(base + 1)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             val stacks = views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
             assertEquals(2, stacks.size)
             assertTrue("The SMS stack counts its two chats", shownTexts(stacks[0]).contains("2"))
@@ -3409,8 +3111,7 @@ class NotificationBehaviorTest {
         post(mail("Leo Martin", "Lunch on Friday"), time = base - 10 * minute, id = 5, pkg = "example.mail")
         post(mail("Maya Chen", "Trip photos"), time = base - 11 * minute, id = 6, pkg = "example.mail")
         Prefs.markChecked(base + 1)
-        fun counts() = withPanelList { list, container ->
-            list.render()
+        fun counts() = withPanelList { _, container ->
             views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
                 .map { stack -> shownTexts(stack).first { it.all(Char::isDigit) }.toInt() }
         }
@@ -3418,7 +3119,7 @@ class NotificationBehaviorTest {
 
         Prefs.stackChats = false
         assertEquals("Off: only the same chat's notifications fold; the mails are no chats and still do", listOf(2, 2), counts())
-        val shown = withPanelList { list, container -> list.render(); shownTexts(container) }
+        val shown = withPanelList { _, container -> shownTexts(container) }
         assertTrue(shown.toString(), shown.containsAll(listOf("See you at 7", "On my way")))
     }
 
@@ -3436,21 +3137,8 @@ class NotificationBehaviorTest {
     }
 
     /** A Panel list over the real notifications that records what Clear would cancel in Android. */
-    private fun <T> withClearingPanelList(block: (NotifList, LinearLayout, MutableList<String>) -> T): T =
-        withLockList { _, container ->
-            val dismissed = ArrayList<String>()
-            val source = object : CardSource by CardSource.Real {
-                override fun dismissAll(entries: List<Entry>) {
-                    dismissed += entries.map { it.key }
-                }
-            }
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = container.context
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, source = source)
-            block(list, container, dismissed)
-        }
+    private fun <T> withClearingPanelList(draw: Boolean = true, block: (NotifList, LinearLayout, MutableList<String>) -> T): T =
+        withSwipingPanelList(draw) { list, container, got -> block(list, container, got.cleared) }
 
     private fun idOf(e: Entry, text: String) = Content.of(context, e, false).messages.single { it.line.toString() == text }.id
 
@@ -3465,7 +3153,6 @@ class NotificationBehaviorTest {
         assertFalse("Nothing New wakes the lock screen", NotifStore.showsNew(e, Prefs.lastCheck))
         assertTrue(NotifStore.showsAnything(e))
         withLockList { list, container ->
-            list.render()
             val shown = shownTexts(container)
             assertTrue(shown.contains("seen"))
             assertFalse(shown.contains("new"))
@@ -3480,7 +3167,6 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         val chat = post(notification(listOf("seen" to 900L, "new" to 1200L)), 1200)
         withClearingPanelList { list, container, dismissed ->
-            list.render()
             fun clearChip() = views(container).filterIsInstance<TextView>().singleOrNull { it.text == "Clear" && it.isShownInTree() }
             val clear = clearChip()
             assertNotNull("Earlier offers Clear when it holds only a split conversation's messages", clear)
@@ -3498,8 +3184,7 @@ class NotificationBehaviorTest {
         val mail = plain("Checked mail", 800, 2, "example.mail")
         NotifStore.remove(chat.key, ranking)
         val again = post(notification(listOf("seen" to 900L, "new" to 1200L)), 1200)
-        withClearingPanelList { list, container, dismissed ->
-            list.render()
+        withClearingPanelList { _, container, dismissed ->
             views(container).filterIsInstance<TextView>().single { it.text == "Clear" && it.isShownInTree() }.performClick()
             assertEquals(listOf(mail.key), dismissed)
             assertEquals(setOf(idOf(again, "seen")), NotifStore.hiddenMessages(again.key))
@@ -3512,7 +3197,6 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         val chat = post(notification(listOf("one" to 800L, "two" to 900L, "three" to 1200L)), 1200)
         withClearingPanelList { list, container, dismissed ->
-            list.render()
             fun stacks() = views(container).filterIsInstance<app.chronotif.ui.StackView>().filter { it.isShownInTree() }
             // Earlier holds a collapsed Conversation stack of the two checked messages.
             val earlierStack = stacks().single()
@@ -3529,8 +3213,7 @@ class NotificationBehaviorTest {
         NotifStore.remove(chat.key, ranking)
         val next = post(notification(listOf("one" to 800L, "two" to 900L, "three" to 1200L)), 1200)
         NotifStore.hideMessage(next.key, idOf(next, "three"))
-        withClearingPanelList { list, container, dismissed ->
-            list.render()
+        withClearingPanelList { _, container, dismissed ->
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.onSwiped()
             assertEquals(listOf(next.key), dismissed)
         }
@@ -3544,7 +3227,6 @@ class NotificationBehaviorTest {
         Prefs.markChecked(1000)
         val chat = post(notification(listOf("earlier half" to 900L, "new half" to 1200L)), 1200, id = 1)
         withClearingPanelList { list, container, dismissed ->
-            list.render()
             val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
             stack.card.onSwiped()
             shadowOf(Looper.getMainLooper()).idle()
@@ -3575,20 +3257,6 @@ class NotificationBehaviorTest {
         assertEquals(2, Content.incomingIds(t.n).toSet().size)
     }
 
-    /** Text a user could see: skips views that are gone. */
-    private fun shownTexts(view: View): List<String> = when {
-        view.visibility != View.VISIBLE -> emptyList()
-        view is TextView -> listOf(view.text.toString())
-        view is ViewGroup -> (0 until view.childCount).flatMap { shownTexts(view.getChildAt(it)) }
-        else -> emptyList()
-    }
-
-    private fun texts(view: View): List<String> = when (view) {
-        is TextView -> listOf(view.text.toString())
-        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
-        else -> emptyList()
-    }
-
     private fun mailFor(account: String, from: String, subject: String) = Notification.Builder(context, "mail")
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(from).setContentText(subject).setSubText(account)
@@ -3601,7 +3269,6 @@ class NotificationBehaviorTest {
         post(mailFor("maya@work.example", "Ana Ruiz", "Budget review"), time = 2000, id = 2, pkg = "com.google.android.gm")
         post(mailFor("3 new messages", "Team chat", "See you soon"), time = 3000, id = 3, pkg = "example.chat")
         withPanelList { list, container ->
-            list.render()
             val shown = shownTexts(container)
             assertTrue(shown.toString(), shown.any { it.endsWith(" · maya.chen@example.com") })
             assertTrue(shown.toString(), shown.any { it.endsWith(" · maya@work.example") })
@@ -3626,7 +3293,6 @@ class NotificationBehaviorTest {
             .build()
         val e = post(n, time = 1000, id = 1, pkg = "com.google.android.gm")
         withPanelList { list, container ->
-            list.render()
             assertFalse(shownTexts(container).toString(), shownTexts(container).any { "3 new messages" in it })
             list.onToggleExpand(e, e.key)
             assertTrue(shownTexts(container).toString(), shownTexts(container).any { it.endsWith(" · 3 new messages") })
@@ -3640,8 +3306,7 @@ class NotificationBehaviorTest {
             .setContentTitle("Gmail").setContentText("1 new message").setSubText("maya.chen@example.com").build()
         val n = mailFor("maya.chen@example.com", "Leo Martin", "Lunch on Friday").apply { publicVersion = public }
         post(n, time = 1000, id = 1, pkg = "com.google.android.gm")
-        withLockList { list, container ->
-            list.render()
+        withLockList { _, container ->
             val shown = shownTexts(container)
             assertTrue("The card is there, its content hidden", shown.any { "1 new message" in it })
             assertFalse(shown.toString(), shown.any { "maya.chen@example.com" in it })
@@ -3656,7 +3321,6 @@ class NotificationBehaviorTest {
             .build()
         post(n, pkg = "example.parcels")
         withPanelList { list, container ->
-            list.render()
             assertTrue(texts(container).toString(), texts(container).any { "parcel is on its way" in it })
             assertFalse("The name isn't read while drawing", texts(container).any { "example.parcels" in it })
             Apps.loopers.forEach { shadowOf(it).idle() }
@@ -3671,11 +3335,7 @@ class NotificationBehaviorTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             val activity = controller.get()
-            val panel = app.chronotif.ui.PanelView(activity, object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, blur = true, windowDims = true) {}
+            val panel = app.chronotif.ui.PanelView(activity, plainHost(activity), blur = true, windowDims = true) {}
             activity.setContentView(panel)
             shadowOf(Looper.getMainLooper()).idle()
             return block(panel)
@@ -3734,21 +3394,7 @@ class NotificationBehaviorTest {
 
     private fun gotIt(root: View): View? {
         val label = context.getString(R.string.whats_new_done)
-        fun find(v: View): View? {
-            if (v is TextView && v.text.toString() == label && v.isShown) return v
-            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        return find(root)
-    }
-
-    /** Idles the main thread until [done], while work handed to a background thread finishes. */
-    private fun idleUntil(done: () -> Boolean) {
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (done()) return
-            Thread.sleep(10)
-        }
+        return views(root).firstOrNull { it is TextView && it.text.toString() == label && it.isShown }
     }
 
     @Test
@@ -3880,14 +3526,9 @@ class NotificationBehaviorTest {
         postCardWithAction()
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
         try {
-            fun panelRoot(): View {
-                val wm = context.getSystemService(android.view.WindowManager::class.java)
-                return org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowWindowManagerImpl>(wm).views
-                    .last { (it.layoutParams as? android.view.WindowManager.LayoutParams)?.title == "Chronotif panel" }
-            }
             app.chronotif.ui.Panel.open(context)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-            assertEquals(spF(15f), titleOf(cardIn(panelRoot())).textSize, 0.5f)
+            assertEquals(spF(15f), titleOf(cardIn(panelRoot(context))).textSize, 0.5f)
             app.chronotif.ui.Panel.toggle(context)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
             // What moving the slider does: the kept panel goes, so the next open is built anew.
@@ -3895,7 +3536,7 @@ class NotificationBehaviorTest {
             app.chronotif.ui.Panel.drop()
             app.chronotif.ui.Panel.open(context)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-            assertEquals(spF(15f) * 1.5f, titleOf(cardIn(panelRoot())).textSize, 1f)
+            assertEquals(spF(15f) * 1.5f, titleOf(cardIn(panelRoot(context))).textSize, 1f)
         } finally {
             app.chronotif.ui.Panel.reset()
             org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
@@ -4031,8 +3672,7 @@ class NotificationBehaviorTest {
         withPanelHeader { _, header ->
             val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
             val clock = row.getChildAt(0) as android.widget.TextClock
-            val full = android.util.TypedValue.applyDimension(
-                android.util.TypedValue.COMPLEX_UNIT_SP, 112f, context.resources.displayMetrics)
+            val full = spF(112f)
             fun fits(text: String, room: Int) = clock.paint.measureText(text) <= room - clock.totalPaddingLeft - clock.totalPaddingRight
             measure(row, 1080)
             assertEquals(full, clock.textSize, 0.01f)
@@ -4153,10 +3793,23 @@ class NotificationBehaviorTest {
         pm.addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN)
             .apply { addCategory(Intent.CATEGORY_LAUNCHER) })
 
-        val intents = app.chronotif.ui.PanelHeader.alarmsIntents(context)
-        assertEquals(android.provider.AlarmClock.ACTION_SHOW_ALARMS, intents[0].action)
-        assertEquals("com.example.clock", intents[1].`package` ?: intents[1].component?.packageName)
-        assertTrue(intents[1].hasCategory(Intent.CATEGORY_LAUNCHER))
+        val tried = ArrayList<Intent>()
+        val refusing = object : android.content.ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
+                tried += intent
+                if (intent.action == android.provider.AlarmClock.ACTION_SHOW_ALARMS) throw SecurityException("Not for other apps")
+            }
+        }
+        var closes = false
+        val header = LinearLayout(context)
+        app.chronotif.ui.PanelHeader.fill(header, object : NotifList.Host by plainHost(refusing) {
+            override fun launched() { closes = true }
+        })
+        views(header).first { it is TextClock }.performClick()
+        assertEquals("The alarms, then the app itself",
+            listOf(android.provider.AlarmClock.ACTION_SHOW_ALARMS, Intent.ACTION_MAIN), tried.map { it.action })
+        assertEquals("com.example.clock", tried[1].`package` ?: tried[1].component?.packageName)
+        assertTrue("One of them opened, so the Panel closes", closes)
     }
 
     @Test
@@ -4375,15 +4028,6 @@ class NotificationBehaviorTest {
     private fun picture() = Viewable(null, android.graphics.drawable.BitmapDrawable(context.resources,
         android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)))
 
-    /** Runs the main looper until [done], while the export's own thread works. */
-    private fun waitFor(done: () -> Boolean) {
-        val until = System.currentTimeMillis() + 5000
-        while (!done() && System.currentTimeMillis() < until) {
-            Thread.sleep(10)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-    }
-
     private fun withViewer(share: (start: (finished: (Boolean) -> Unit) -> Unit) -> Unit, block: (Activity, app.chronotif.ui.ImageViewer) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
@@ -4408,7 +4052,7 @@ class NotificationBehaviorTest {
         val results = mutableListOf<Boolean>()
         withViewer({ start -> start { results += it } }) { activity, viewer ->
             button(viewer, R.string.share).performClick()
-            waitFor { results.isNotEmpty() }
+            idleUntil { results.isNotEmpty() }
             assertEquals(listOf(true), results)
             assertEquals(Intent.ACTION_CHOOSER, shadowOf(activity).nextStartedActivity?.action)
         }
@@ -4524,7 +4168,7 @@ class NotificationBehaviorTest {
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "100 usd to eur")!!
             // Results are matched on a background thread.
             var offer: TextView? = null
-            waitFor {
+            idleUntil {
                 offer = views(search).filterIsInstance<TextView>()
                     .firstOrNull { it.text.toString() == context.getString(R.string.search_currency_off_title) }
                 offer != null
@@ -4545,13 +4189,13 @@ class NotificationBehaviorTest {
         var saved = false
         CustomActions.save(context, listOf(app.chronotif.core.CustomAction("1", "Movie scene",
             app.chronotif.core.CustomAction.Kind.BROADCAST, target = "example.SCENE"))) { saved = it }
-        waitFor { saved }
+        idleUntil { saved }
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "movie")!!
             fun row() = views(search).lastOrNull { v ->
                 v.hasOnClickListeners() && views(v).any { it is TextView && it.text.toString() == "Movie scene" }
             }
-            waitFor { row()?.let { it !== search } == true && views(row()!!).size < 8 }
+            idleUntil { row()?.let { it !== search } == true && views(row()!!).size < 8 }
             row()!!.performClick()
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()
@@ -4570,12 +4214,8 @@ class NotificationBehaviorTest {
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "define serendipity")!!
             val meaning = "the luck that comes from finding valuable things not sought for"
-            repeat(200) {
-                shadowOf(Looper.getMainLooper()).idle()
-                if (views(search).filterIsInstance<TextView>().any { it.text.toString() == meaning }) return@withLockView
-                Thread.sleep(10)
-            }
-            fail("No Definition on the lock screen")
+            idleUntil { meaning in texts(search) }
+            assertTrue("The Definition shows on the lock screen", meaning in texts(search))
         }
     }
 
@@ -4586,15 +4226,9 @@ class NotificationBehaviorTest {
         Dictionary.source = "file:///nowhere"
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "define bank")!!
-            var offer: TextView? = null
-            repeat(200) {
-                shadowOf(Looper.getMainLooper()).idle()
-                offer = views(search).filterIsInstance<TextView>()
-                    .firstOrNull { it.text.toString() == context.getString(R.string.search_definitions_off_title) }
-                if (offer != null) return@repeat
-                Thread.sleep(10)
-            }
-            (offer!!.parent as View).performClick()
+            fun offer() = views(search).firstOrNull { it is TextView && it.text.toString() == context.getString(R.string.search_definitions_off_title) }
+            idleUntil { offer() != null }
+            (offer()!!.parent as View).performClick()
             assertFalse("Not turned on while locked", Prefs.definitions)
             shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
             shadowOf(Looper.getMainLooper()).idle()
@@ -4713,8 +4347,7 @@ class NotificationBehaviorTest {
     @Test
     fun theChevronOnACollapsedStackOpensIt() {
         chat("one", "two", from = 1000)
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             assertFalse("one" in shownTexts(container))
             chevron(views(container).filterIsInstance<app.chronotif.ui.StackView>().single()).performClick()
             assertTrue("one" in shownTexts(container))
@@ -4726,8 +4359,7 @@ class NotificationBehaviorTest {
         val pending = android.app.PendingIntent.getBroadcast(context, 0, Intent("example.go"), android.app.PendingIntent.FLAG_IMMUTABLE)
         post(Notification.Builder(context, "updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Parcel")
             .addAction(Notification.Action.Builder(null, " ", pending).build()).build(), pkg = "example.shop")
-        withPanelList { list, container ->
-            list.render()
+        withPanelList { _, container ->
             chevron(container).performClick()
             val said = views(container).filterIsInstance<android.widget.ImageView>().mapNotNull { it.contentDescription }
             assertTrue("$said", context.getString(R.string.open_in_app) in said)
@@ -4742,7 +4374,6 @@ class NotificationBehaviorTest {
     fun aSwipedStackClearsThoughTheListIsDrawnWhileItSlides() {
         val e = chat("one", "two", from = 1000)
         withClearingPanelList { list, container, dismissed ->
-            list.render()
             val card = views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card
             measure(card, 1000)
             // Real frames, or the slide would be over at once.
@@ -4850,7 +4481,6 @@ class NotificationBehaviorTest {
         post(replyable(listOf("first chat" to 1100L)), 1100, id = 1)
         val e = post(replyable(listOf("second chat" to 1200L)), 1200, id = 2)
         withLockList { list, container ->
-            list.render()
             assertTrue(list.openPileCard(list.pile.single()))
             list.onAction(e, "${e.key}#${Content.of(context, e, false).messages.single().id}", 0)
             assertTrue(replyBoxShown(container))

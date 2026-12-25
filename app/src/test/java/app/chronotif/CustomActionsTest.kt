@@ -56,18 +56,10 @@ class CustomActionsTest {
 
     private fun prefs() = context.getSharedPreferences("custom_actions", Context.MODE_PRIVATE)
 
-    private fun idleFor(done: () -> Boolean) {
-        repeat(300) {
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            if (done()) return
-            Thread.sleep(10)
-        }
-    }
-
     private fun saveAndWait(list: List<CustomAction>): Boolean? {
         var result: Boolean? = null
         CustomActions.save(context, list) { result = it }
-        idleFor { result != null }
+        idleUntil { result != null }
         return result
     }
 
@@ -124,7 +116,7 @@ class CustomActionsTest {
         val bookmark = CustomAction("4", "Bookmark", CustomAction.Kind.LINK, target = "https://b.example/?u={url}")
         assertEquals(true, saveAndWait(listOf(bookmark)))
         CustomActions.startAlone(context, "4")
-        idleFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        idleUntil { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
         assertEquals(context.getString(R.string.action_needs_text), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         assertEquals("Nothing opened", null, org.robolectric.Shadows.shadowOf(context as Application).nextStartedActivity)
         saveAndWait(emptyList())
@@ -214,7 +206,7 @@ class CustomActionsTest {
             run("https://a.example")
             run("https://b.example")
             answer.countDown()
-            idleFor { heard.size == 3 }
+            idleUntil { heard.size == 3 }
             assertEquals(listOf("https://a.example", "https://b.example"), sent.toList())
             assertEquals(listOf("https://a.example true", "https://a.example true", "https://b.example true"), heard)
         } finally {
@@ -234,7 +226,7 @@ class CustomActionsTest {
                 org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
                 var ran: CustomActions.Ran? = null
                 CustomActions.run(context, CustomAction("7", "Online?", CustomAction.Kind.NETWORK, check = CustomAction.Check.ONLINE), "") { ran = it }
-                idleFor { ran != null }
+                idleUntil { ran != null }
                 return (ran as CustomActions.Ran.Answer).text
             }
             assertEquals("Connected to mobile data, but no internet", said(android.net.NetworkCapabilities.TRANSPORT_CELLULAR))

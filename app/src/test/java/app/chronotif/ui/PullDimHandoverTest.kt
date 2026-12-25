@@ -7,11 +7,11 @@ import android.content.Context
 import android.animation.ValueAnimator
 import android.os.Looper
 import android.view.Choreographer
-import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AnimationUtils
 import app.chronotif.Prefs
+import app.chronotif.panelRoot
+import app.chronotif.views
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -24,12 +24,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /**
  * Without a blur, a settled pull hands its dim from the panel to the window as a cross-fade, so
@@ -68,23 +66,13 @@ class PullDimHandoverTest {
         ValueAnimator::class.java, "setDurationScale", ClassParameter(Float::class.javaPrimitiveType, scale),
     )
 
-    private fun root(): ViewGroup {
-        val wm = context.getSystemService(WindowManager::class.java)
-        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
-            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
-    }
-
-    private fun panelIn(v: View): PanelView? = when (v) {
-        is PanelView -> v
-        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { panelIn(v.getChildAt(it)) }
-        else -> null
-    }
+    private fun root() = panelRoot(context)
 
     /** Opens a pull with a flick and returns each frame's window dim and panel dim. */
     private fun openPull(): List<Pair<Float, Float>> {
         val pull = Panel.pull(context)!!
         val root = root()
-        val panel = panelIn(root)!!
+        val panel = views(root).filterIsInstance<PanelView>().single()
         val params = root.layoutParams as WindowManager.LayoutParams
         // Robolectric runs every frame in one go, so each frame is looked at as it's drawn.
         val frames = mutableListOf<Pair<Float, Float>>()

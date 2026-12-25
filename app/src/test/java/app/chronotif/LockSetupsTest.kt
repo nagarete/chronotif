@@ -153,7 +153,7 @@ class LockSetupsTest {
         val f = LockPicture.file(context, 2)
         f.writeBytes(byteArrayOf(1, 2, 3))
         LockSetups.remove(context, 2)
-        idleLane { !f.exists() }
+        idleUntil { !f.exists() }
         assertFalse("Its picture went with it", f.exists())
     }
 
@@ -162,18 +162,9 @@ class LockSetupsTest {
         LockPicture.file(context, 1).writeBytes(byteArrayOf(1, 2, 3))
         LockSetups.add(context)
         assertFalse("No picture to point at yet", Prefs.lockPicture)
-        idleLane { Prefs.lockPicture }
+        idleUntil { Prefs.lockPicture }
         assertTrue(LockPicture.file(context, 2).exists())
         assertTrue("Turned on once copied", Prefs.lockPicture)
-    }
-
-    /** Runs the main looper until [done], while the picture lane works. */
-    private fun idleLane(done: () -> Boolean) {
-        repeat(200) {
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            if (done()) return
-            Thread.sleep(10)
-        }
     }
 
     @Test fun anUnreadableListIsTreatedAsNone() {

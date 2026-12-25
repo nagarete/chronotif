@@ -3,21 +3,21 @@
 package app.chronotif.ui
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
-import app.chronotif.ListenerService
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.allowSetup
 import app.chronotif.core.SupportAsk
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowToast
 
 /** The Support sheet: over Settings now and then, leading to the Support section. */
 @RunWith(RobolectricTestRunner::class)
@@ -37,13 +37,9 @@ class SupportSheetTest {
     private val sp get() = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
 
     @Before fun setup() {
-        sp.edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
-        Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
-            ComponentName(context, ListenerService::class.java).flattenToString())
-        ShadowSettings.setCanDrawOverlays(true)
+        pastFirstRun(context)
+        allowSetup(context)
+        ShadowToast.reset()
     }
 
     /** Pretends this install first ran a version with Support [ago] milliseconds back. */
@@ -55,15 +51,12 @@ class SupportSheetTest {
         Robolectric.buildActivity(SetupActivity::class.java).create(state).start().resume().visible().get()
             .also { shadowOf(Looper.getMainLooper()).idle() }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     private fun SetupActivity.shown(text: Int) =
-        all(window.decorView).any { it is TextView && it.isShown && it.text == getString(text) }
+        views(window.decorView).any { it is TextView && it.isShown && it.text == getString(text) }
 
     /** Taps the topmost [text]: the sheet's button over the section list's row of the same name. */
     private fun SetupActivity.tap(text: Int) {
-        all(window.decorView).last { it is TextView && it.isShown && it.text == getString(text) }.performClick()
+        views(window.decorView).last { it is TextView && it.isShown && it.text == getString(text) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -99,6 +92,7 @@ class SupportSheetTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(activity.shown(R.string.support_ask_title))
         assertFalse(activity.isFinishing)
+        assertNull("Not asked for a second Back", ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `not while setup is unfinished`() {

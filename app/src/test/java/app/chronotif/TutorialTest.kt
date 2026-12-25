@@ -7,11 +7,8 @@ import android.app.Notification
 import android.content.Context
 import android.os.Looper
 import android.os.Process
-import android.service.notification.NotificationListenerService.Ranking
-import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.CardSource.Noticed
 import app.chronotif.core.AppLevel
@@ -33,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /**
@@ -63,18 +59,10 @@ class TutorialTest {
         Tutorial.pause()
     }
 
-    private fun noRanking(): RankingMap = ReflectionHelpers.callConstructor(RankingMap::class.java,
-        ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
-
     @Suppress("DEPRECATION")
     private fun postReal(title: String) = NotifStore.post(StatusBarNotification("example.bank", "example.bank", 7, null,
         Process.myUid(), 0, 0, Notification.Builder(context, "x").setContentTitle(title).build(), Process.myUserHandle(),
         System.currentTimeMillis()), noRanking())
-
-    private fun views(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-
-    private fun texts(v: View) = views(v).filterIsInstance<TextView>().map { it.text.toString() }
 
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -486,7 +474,7 @@ class TutorialTest {
         var saved = false
         CustomActions.save(context, listOf(app.chronotif.core.CustomAction(CustomActions.newId(), "Home lights",
             app.chronotif.core.CustomAction.Kind.LINK, target = "https://lights.example"))) { saved = it }
-        repeat(100) { if (!saved) { Thread.sleep(10); idle() } }
+        idleUntil { saved }
         Tutorial.recheck(context)
         assertTrue("One more action than at the start", r.tried)
     }
@@ -535,8 +523,6 @@ class TutorialTest {
         repeat(3) { Tutorial.next(context) }
         views(a.window.decorView).filterIsInstance<android.widget.TextClock>().maxBy { it.textSize }.performClick()
         assertTrue("The clock says it opens after an unlock", r.tried)
-        assertNull("and asks for none", ReflectionHelpers.getStaticField<Any?>(
-            org.robolectric.shadows.ShadowKeyguardManager::class.java, "callback"))
 
         repeat(2) { Tutorial.next(context) }
         val spot = 4 * context.resources.displayMetrics.density

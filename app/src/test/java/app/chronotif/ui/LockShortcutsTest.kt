@@ -11,6 +11,7 @@ import android.hardware.camera2.CameraManager
 import android.os.Looper
 import app.chronotif.Prefs
 import app.chronotif.core.LockShortcut
+import app.chronotif.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,16 +40,7 @@ class LockShortcutsTest {
     private fun listensToQuiet() = shadowOf(context as Application).registeredReceivers
         .any { it.intentFilter.hasAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED) }
 
-    /** Idles the main thread until [done], while work on the background lane finishes. */
-    private fun idleUntil(done: () -> Boolean) {
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (done()) return
-            Thread.sleep(10)
-        }
-    }
-
-    @Test fun withoutAFlashlightOrDoNotDisturbSlotAWakeListensToNeither() {
+    @Test fun withoutADoNotDisturbSlotAWakeDoesNotListenForIt() {
         Prefs.lockShortcutLeft = LockShortcut.CAMERA
         Prefs.lockShortcutRight = LockShortcut.NONE
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

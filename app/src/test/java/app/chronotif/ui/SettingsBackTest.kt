@@ -8,8 +8,10 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.allowSetup
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowToast
 import java.time.Duration
 
@@ -36,26 +37,20 @@ class SettingsBackTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
         ShadowToast.reset()
-        // Setup done, so Settings open on the list rather than on General.
-        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
-            android.content.ComponentName(context, app.chronotif.ListenerService::class.java).flattenToString())
-        ShadowSettings.setCanDrawOverlays(true)
+        allowSetup(context)
     }
 
     private fun open() = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         .also { shadowOf(Looper.getMainLooper()).idle() }
 
     private fun SetupActivity.shown(text: Int) =
-        all(window.decorView).any { it is android.widget.TextView && it.isShown && it.text == getString(text) }
+        views(window.decorView).any { it is android.widget.TextView && it.isShown && it.text == getString(text) }
 
     /** Taps the section list's row for [title]. */
     private fun SetupActivity.openSection(title: Int) {
-        all(window.decorView).first {
+        views(window.decorView).first {
             it is android.widget.TextView && it.isShown && it.text == getString(title) && (it.parent as View).isClickable
         }.let { (it.parent as View).performClick() }
         shadowOf(Looper.getMainLooper()).idle()
@@ -72,14 +67,11 @@ class SettingsBackTest {
 
     private val again get() = context.getString(R.string.settings_back_again)
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     @Test fun `Settings open on the section list, with no page built behind it`() {
         val activity = open()
         assertTrue(activity.shown(R.string.setup_tips))
         assertTrue(activity.shown(R.string.setup_support))
-        assertFalse(all(activity.window.decorView).any { it is android.widget.TextView && it.text == activity.getString(tipsRow) })
+        assertFalse(views(activity.window.decorView).any { it is android.widget.TextView && it.text == activity.getString(tipsRow) })
     }
 
     @Test fun `a section's page takes the list's place, and Back returns to the list`() {
@@ -95,7 +87,7 @@ class SettingsBackTest {
     }
 
     @Test @Config(qualifiers = "ar-ldrtl") fun `a section's arrow points left in a right-to-left language`() {
-        val row = all(open().window.decorView).first { it is android.widget.TextView && it.text == context.getString(R.string.setup_tips) }.parent as ViewGroup
+        val row = views(open().window.decorView).first { it is android.widget.TextView && it.text == context.getString(R.string.setup_tips) }.parent as ViewGroup
         assertEquals(90f, row.getChildAt(row.childCount - 1).rotation)
     }
 
@@ -103,7 +95,7 @@ class SettingsBackTest {
         val activity = open()
         activity.openSection(R.string.setup_search)
         activity.back()
-        fun row() = all(activity.window.decorView).first {
+        fun row() = views(activity.window.decorView).first {
             it is android.widget.TextView && it.isShown && it.text == activity.getString(R.string.setup_tips)
         }
         val before = row()
@@ -118,7 +110,7 @@ class SettingsBackTest {
         shadowOf(Looper.getMainLooper()).idle()
         activity.openSection(R.string.superpowers_title)
         // Off to Android's Accessibility page, and back without turning it on.
-        all(activity.window.decorView).filterIsInstance<android.widget.TextView>()
+        views(activity.window.decorView).filterIsInstance<android.widget.TextView>()
             .first { it.isShown && it.text == activity.getString(R.string.grant) }.performClick()
         activity.back()
         activity.openSection(R.string.handle_enabled)
@@ -140,7 +132,7 @@ class SettingsBackTest {
     @Test fun `the bar's arrow returns from a page to the list`() {
         val activity = open()
         activity.openSection(R.string.setup_tips)
-        all(activity.window.decorView).first { it.contentDescription == activity.getString(R.string.settings_sections) }.performClick()
+        views(activity.window.decorView).first { it.contentDescription == activity.getString(R.string.settings_sections) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.shown(R.string.setup_support))
     }
@@ -192,7 +184,7 @@ class SettingsBackTest {
     @Test fun `Back closes search before it counts toward leaving`() {
         val activity = open()
         val hint = activity.getString(R.string.settings_search_hint)
-        all(activity.window.decorView).first { it.contentDescription == hint && it.isClickable }.performClick()
+        views(activity.window.decorView).first { it.contentDescription == hint && it.isClickable }.performClick()
         activity.back()
         assertFalse(activity.isFinishing)
         assertNull(ShadowToast.getTextOfLatestToast())

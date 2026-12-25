@@ -5,7 +5,6 @@ package app.chronotif
 import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -192,26 +191,8 @@ class HandleActionsTest {
 
     /** Sets Swipe up to a Clock app that LauncherApps lists, and runs it. */
     private fun runClock() {
-        val user = Process.myUserHandle()
-        val info = android.content.pm.ActivityInfo().apply {
-            packageName = clock.packageName
-            name = clock.className
-            nonLocalizedLabel = "Clock"
-            applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = clock.packageName }
-        }
-        val internal = org.robolectric.util.ReflectionHelpers.callConstructor(
-            Class.forName("android.content.pm.LauncherActivityInfoInternal"),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.pm.ActivityInfo::class.java, info),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(UserHandle::class.java, user),
-        )
-        val launcherInfo = org.robolectric.util.ReflectionHelpers.callConstructor(
-            android.content.pm.LauncherActivityInfo::class.java,
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Context::class.java, context),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.LauncherActivityInfoInternal"), internal),
-        )
-        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addActivity(user, launcherInfo)
-        val serial = context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(user)
+        launcherApp(context, "Clock")
+        val serial = context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(Process.myUserHandle())
         Prefs.setHandleAction(HandleGesture.SWIPE_UP, HandleAction.APP, "${clock.flattenToString()}#$serial")
         HandleActions.run(context, HandleGesture.SWIPE_UP, { _, text, _ -> notes += text })
     }

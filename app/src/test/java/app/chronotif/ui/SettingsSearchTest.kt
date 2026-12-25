@@ -11,6 +11,8 @@ import android.widget.EditText
 import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,18 +31,12 @@ class SettingsSearchTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
     }
-
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
     private val View.hint: CharSequence? get() = (this as? TextView)?.hint
 
-    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun texts(v: View) = views(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
 
     private class Opened(val activity: SetupActivity, val root: View, val field: EditText)
 
@@ -48,8 +44,8 @@ class SettingsSearchTest {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val root = activity.window.decorView
         val hint = activity.getString(R.string.settings_search_hint)
-        all(root).first { it.contentDescription == hint && it.isClickable }.performClick()
-        val field = all(root).filterIsInstance<EditText>().single()
+        views(root).first { it.contentDescription == hint && it.isClickable }.performClick()
+        val field = views(root).filterIsInstance<EditText>().single()
         return Opened(activity, root, field)
     }
 
@@ -110,7 +106,7 @@ class SettingsSearchTest {
         o.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
         Prefs.headerClockSize = 77
         val hint = o.activity.getString(R.string.settings_search_hint)
-        all(o.root).first { it.contentDescription == hint && it.isClickable && it.isShown }.performClick()
+        views(o.root).first { it.contentDescription == hint && it.isClickable && it.isShown }.performClick()
         // At once, as words said by voice arrive.
         o.field.setText("clock size")
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_clock_size, 77)))
@@ -119,7 +115,7 @@ class SettingsSearchTest {
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")
-        val row = all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }
+        val row = views(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }
         row.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val shown = texts(o.root)
@@ -135,18 +131,18 @@ class SettingsSearchTest {
         Prefs.lockClockPosition = 40
         val o = open()
         o.field.setText("clock middle")
-        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        views(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("LOCK", Prefs.settingsSection)
         assertTrue(texts(o.root).contains("Clock position"))
         assertTrue(texts(o.root).contains("40%"))
-        assertTrue(all(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
+        assertTrue(views(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
     }
 
     @Test fun `the lock clock preview offers to pick a wallpaper, then to remove it`() {
         val o = open()
         o.field.setText("wallpaper behind")
-        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        views(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("LOCK", Prefs.settingsSection)
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.lock_preview_wallpaper_pick)))
@@ -155,14 +151,14 @@ class SettingsSearchTest {
         java.io.File(o.activity.noBackupFilesDir, "lock-preview-wallpaper.jpg").writeBytes(byteArrayOf(0))
         val again = open()
         again.field.setText("wallpaper behind")
-        all(again.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        views(again.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(texts(again.root).contains(again.activity.getString(R.string.lock_preview_wallpaper_remove)))
     }
 
     /** What a page row is set to, read from its views: a switch's On or Off, or the picked option's name. */
     private fun shownValue(activity: SetupActivity, row: View): String? {
-        val views = all(row)
+        val views = views(row)
         views.filterIsInstance<M3Switch>().firstOrNull()?.let {
             return activity.getString(if (it.isChecked) R.string.value_on else R.string.value_off)
         }
@@ -175,7 +171,7 @@ class SettingsSearchTest {
     }
 
     /** The chips of the open section's Tab row, in order. */
-    private fun tabChips(root: View) = all(root).filter { it.getTag(R.id.settings_tab) != null && it.isShown }
+    private fun tabChips(root: View) = views(root).filter { it.getTag(R.id.settings_tab) != null && it.isShown }
 
     /**
      * Opens every page from the section list, and each of its Tabs, and holds search's index to it: each
@@ -191,7 +187,7 @@ class SettingsSearchTest {
         fun name(id: Int?) = id?.let { activity.resources.getResourceEntryName(it) }
         // The section list's rows: 52 dp beside a page, 56 dp in a phone's cards.
         val listHeights = listOf(52, 56).map { (it * activity.resources.displayMetrics.density).toInt() }
-        fun listRows() = all(root).filter {
+        fun listRows() = views(root).filter {
             it is android.widget.LinearLayout && it.minimumHeight in listHeights && it.hasOnClickListeners() &&
                 it.getChildAt(0) is android.widget.ImageView
         }
@@ -203,7 +199,7 @@ class SettingsSearchTest {
             for (tab in tabs) {
                 if (tab != 0) tabChips(root).first { it.getTag(R.id.settings_tab) == tab }.performClick()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
-                val rows = all(root).filter { it.tag is Int && it.visibility == View.VISIBLE }.toMutableList()
+                val rows = views(root).filter { it.tag is Int && it.visibility == View.VISIBLE }.toMutableList()
                 if (section == "SEARCH" && tab == R.string.settings_tab_general) {
                     for (step in listOf(R.string.search_find_contacts, R.string.search_calls, R.string.search_currency_rates, R.string.search_definitions, R.string.search_find_calendar, R.string.search_find_files)) {
                         rows.remove(rows.first { it.tag == step })
@@ -254,7 +250,7 @@ class SettingsSearchTest {
     private fun openSection(section: Int): View {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(section)
-        all(activity.window.decorView).filterIsInstance<TextView>()
+        views(activity.window.decorView).filterIsInstance<TextView>()
             .first { it.text.toString() == name && (it.parent as View).isClickable }
             .let { (it.parent as View).performClick() }
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -268,18 +264,18 @@ class SettingsSearchTest {
             chips.map { it.getTag(R.id.settings_tab) })
         assertTrue(chips[0].isSelected)
         // Look opens first, its shapes under the handle's own switch, which every Tab shows.
-        assertTrue(all(root).any { it.tag == R.string.handle_use && it.isShown })
-        assertTrue(all(root).any { it.tag == R.string.handle_shape && it.isShown })
-        assertTrue(all(root).none { it.tag == R.string.handle_position })
+        assertTrue(views(root).any { it.tag == R.string.handle_use && it.isShown })
+        assertTrue(views(root).any { it.tag == R.string.handle_shape && it.isShown })
+        assertTrue(views(root).none { it.tag == R.string.handle_position })
         chips[3].performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertTrue(all(root).any { it.tag == R.string.handle_position && it.isShown })
-        assertTrue(all(root).any { it.tag == R.string.handle_use && it.isShown })
-        assertTrue(all(root).none { it.tag == R.string.handle_shape })
+        assertTrue(views(root).any { it.tag == R.string.handle_position && it.isShown })
+        assertTrue(views(root).any { it.tag == R.string.handle_use && it.isShown })
+        assertTrue(views(root).none { it.tag == R.string.handle_shape })
         assertTrue(tabChips(root)[3].isSelected)
         // Opened again, Settings come back to the same Tab.
         val again = openSection(R.string.handle_enabled)
-        assertTrue(all(again).any { it.tag == R.string.handle_position && it.isShown })
+        assertTrue(views(again).any { it.tag == R.string.handle_position && it.isShown })
     }
 
     @Test fun `App levels is a Tab of the Panel, with its list in place of the page`() {
@@ -288,25 +284,25 @@ class SettingsSearchTest {
             tabChips(root).map { it.getTag(R.id.settings_tab) })
         tabChips(root)[2].performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        val list = all(root).filterIsInstance<AppLevelsView>().single()
+        val list = views(root).filterIsInstance<AppLevelsView>().single()
         assertTrue(list.isShown)
         // The page's name stays in the bar above, once, and the time limit is the list's first row.
         assertEquals(1, texts(root).count { it == context.getString(R.string.setup_panel) })
-        assertTrue(all(list).any { it.tag == R.string.priority_limit && it.isShown })
-        assertTrue(all(root).any { it.hint == context.getString(R.string.app_levels_search) })
+        assertTrue(views(list).any { it.tag == R.string.priority_limit && it.isShown })
+        assertTrue(views(root).any { it.hint == context.getString(R.string.app_levels_search) })
         // Back on General, the page returns.
         tabChips(root)[0].performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertTrue(all(root).none { it is AppLevelsView })
-        assertTrue(all(root).any { it.tag == R.string.swipe_to_clear && it.isShown })
+        assertTrue(views(root).none { it is AppLevelsView })
+        assertTrue(views(root).any { it.tag == R.string.swipe_to_clear && it.isShown })
     }
 
     @Test fun `searching for app levels finds its Tab`() {
         val o = open()
         o.field.setText("app levels")
-        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        views(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertTrue(all(o.root).filterIsInstance<AppLevelsView>().single().isShown)
+        assertTrue(views(o.root).filterIsInstance<AppLevelsView>().single().isShown)
     }
 
     @Test fun `a section without much in it has no Tab row`() {
@@ -317,9 +313,9 @@ class SettingsSearchTest {
     @Test fun `picking a result opens the Tab it's on`() {
         val o = open()
         o.field.setText("hide in landscape")
-        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        views(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertTrue(all(o.root).any { it.tag == R.string.handle_landscape && it.isShown })
+        assertTrue(views(o.root).any { it.tag == R.string.handle_landscape && it.isShown })
         assertTrue(tabChips(o.root).single { it.isSelected }.getTag(R.id.settings_tab) == R.string.handle_placement)
     }
 
@@ -331,21 +327,21 @@ class SettingsSearchTest {
 
     @Test fun `Count is its own row beside Style, set aside on the thin line`() {
         val root = openSection(R.string.handle_enabled)
-        val count = all(root).first { it.tag == R.string.handle_count && it.isShown }
+        val count = views(root).first { it.tag == R.string.handle_count && it.isShown }
         assertTrue(count.isEnabled)
-        all(count).filterIsInstance<android.widget.TextView>()
+        views(count).filterIsInstance<android.widget.TextView>()
             .first { it.text.toString() == context.getString(R.string.handle_count_all) }.performClick()
         assertEquals("Picked with Subtle, and Bold can have it too (ADR 0045, ADR 0055)", Prefs.COUNT_ALL, Prefs.handleCount)
 
         Prefs.handleShape = Prefs.SHAPE_LINE
         val line = openSection(R.string.handle_enabled)
-        assertTrue(all(line).any { it.tag == R.string.handle_count && it.isShown && !it.isEnabled })
-        assertTrue(all(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
+        assertTrue(views(line).any { it.tag == R.string.handle_count && it.isShown && !it.isEnabled })
+        assertTrue(views(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
     }
 
     @Test fun `a slider moved by a keyboard counts as let go once it rests`() {
         val root = openSection(R.string.handle_enabled)
-        fun bar() = all(all(root).first { it.tag == R.string.handle_opacity }).filterIsInstance<android.widget.SeekBar>().single()
+        fun bar() = views(views(root).first { it.tag == R.string.handle_opacity }).filterIsInstance<android.widget.SeekBar>().single()
         val before = bar()
         before.progress = 1
         before.requestFocus()
@@ -359,8 +355,8 @@ class SettingsSearchTest {
 
     @Test @Config(qualifiers = "w411dp-h891dp") fun `a set-aside option is greyed, not the note that says why`() {
         Prefs.handleShape = Prefs.SHAPE_LINE
-        val row = all(openSection(R.string.handle_enabled)).first { it.tag == R.string.handle_fill } as ViewGroup
-        val note = all(row).first { it is TextView && it.text == context.getString(R.string.handle_line_plain) }
+        val row = views(openSection(R.string.handle_enabled)).first { it.tag == R.string.handle_fill } as ViewGroup
+        val note = views(row).first { it is TextView && it.text == context.getString(R.string.handle_line_plain) }
         assertEquals(1f, note.alpha)
         assertTrue("the options", (0 until row.childCount).any { row.getChildAt(it).alpha < 1f })
     }
@@ -376,7 +372,7 @@ class SettingsSearchTest {
     @Test fun `the section list leads with the edge handle and keeps Search and Actions apart`() {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         // The list is built whether or not it's in front, which a phone that isn't set up yet decides.
-        val shown = all(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        val shown = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
         fun at(id: Int) = shown.indexOf(activity.getString(id))
         val notifications = listOf(R.string.settings_group_notifications, R.string.handle_enabled, R.string.setup_panel,
             R.string.setup_appearance, R.string.superpowers_title, R.string.setup_lock,
@@ -386,11 +382,11 @@ class SettingsSearchTest {
 
     @Test fun `Superpowers lead to the handle's gestures`() {
         val root = openSection(R.string.superpowers_title)
-        all(root).first { it.tag == R.string.superpowers_handle && it.isShown }.performClick()
+        views(root).first { it.tag == R.string.superpowers_handle && it.isShown }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("HANDLE", Prefs.settingsSection)
         assertTrue(tabChips(root).single { it.isSelected }.getTag(R.id.settings_tab) == R.string.handle_gestures)
-        assertTrue(all(root).any { it.tag == R.string.handle_gesture_tap && it.isShown })
+        assertTrue(views(root).any { it.tag == R.string.handle_gesture_tap && it.isShown })
     }
 
     @Test fun `the Panel's clock size shows on a preview of its header`() {
@@ -398,14 +394,15 @@ class SettingsSearchTest {
         val root = openSection(R.string.setup_panel)
         tabChips(root).first { it.getTag(R.id.settings_tab) == R.string.header_title }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        val preview = all(root).filterIsInstance<PanelHeaderPreview>().single()
+        val preview = views(root).filterIsInstance<PanelHeaderPreview>().single()
         assertTrue(preview.isShown)
-        assertTrue(all(preview).any { it is android.widget.TextClock })
+        val clock = views(preview).filterIsInstance<android.widget.TextClock>().maxBy { it.textSize }
+        assertEquals(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 64f, context.resources.displayMetrics), clock.textSize, 0.01f)
     }
 
     /** Taps the option [label] in the row for [title]. */
     private fun tapOption(root: View, title: Int, label: Int) =
-        all(all(root).first { it.tag == title && it.isShown }).filterIsInstance<TextView>()
+        views(views(root).first { it.tag == title && it.isShown }).filterIsInstance<TextView>()
             .first { it.text.toString() == context.getString(label) && it.hasOnClickListeners() }.performClick()
 
     @Test fun `Weekday is one row over the two settings it had, and Off keeps how it was written`() {
@@ -429,12 +426,12 @@ class SettingsSearchTest {
     @Test fun `on a phone a page's bar has its name, search and the edge handle's own switch`() {
         val root = openSection(R.string.handle_enabled)
         val on = Prefs.handleEnabled
-        all(root).first { it.tag == R.string.handle_use && it.isShown }.performClick()
+        views(root).first { it.tag == R.string.handle_use && it.isShown }.performClick()
         assertEquals(!on, Prefs.handleEnabled)
-        all(root).first { it.contentDescription == context.getString(R.string.settings_search_hint) && it.isShown }.performClick()
-        assertTrue(all(root).filterIsInstance<android.widget.EditText>().any { it.isShown })
+        views(root).first { it.contentDescription == context.getString(R.string.settings_search_hint) && it.isShown }.performClick()
+        assertTrue(views(root).filterIsInstance<android.widget.EditText>().any { it.isShown })
         // Another page has no switch of its own.
-        assertTrue(all(openSection(R.string.setup_panel)).none { it.tag == R.string.handle_use })
+        assertTrue(views(openSection(R.string.setup_panel)).none { it.tag == R.string.handle_use })
     }
 
     @Test @Config(qualifiers = "w900dp-h700dp") fun `on a wide screen the edge handle keeps its switch bar`() {

@@ -17,7 +17,7 @@ import android.view.View
 import android.widget.FrameLayout
 import app.chronotif.Content
 import app.chronotif.Entry
-import app.chronotif.Viewable
+import app.chronotif.NoCallbacks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,16 +33,6 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MediaPlayerViewTest {
-    private open class NoCallbacks : CardCallbacks {
-        override fun onTap(e: Entry, c: Content) {}
-        override fun onToggleExpand(e: Entry, id: String) {}
-        override fun onAction(e: Entry, id: String, index: Int) {}
-        override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) = true
-        override fun onDismiss(e: Entry) {}
-        override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {}
-        override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {}
-    }
-
     @Test
     fun aTapOnAButtonCountsThoughThePlayerUpdatesUnderTheFinger() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

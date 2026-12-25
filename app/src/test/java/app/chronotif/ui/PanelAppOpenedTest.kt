@@ -18,11 +18,10 @@ import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import app.chronotif.ListenerService
 import app.chronotif.NotifStore
 import app.chronotif.Prefs
+import app.chronotif.panelRoot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -33,9 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
-import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
@@ -71,11 +68,7 @@ class PanelAppOpenedTest {
         assertOpen(true)
     }
 
-    private fun root(): ViewGroup {
-        val wm = context.getSystemService(WindowManager::class.java)
-        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
-            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
-    }
+    private fun root() = panelRoot(context)
 
     private fun assertOpen(open: Boolean) = assertEquals(if (open) View.VISIBLE else View.INVISIBLE, root().visibility)
 

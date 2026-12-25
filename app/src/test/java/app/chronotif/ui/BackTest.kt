@@ -9,8 +9,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
@@ -18,6 +16,9 @@ import app.chronotif.CustomActions
 import app.chronotif.LockSession
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.allowSetup
+import app.chronotif.idleUntil
+import app.chronotif.views
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,16 +80,13 @@ class BackTest {
         idle(500)
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     private fun shows(a: Activity, text: Int) =
-        all(a.window.decorView).any { it is TextView && it.text.toString() == a.getString(text) }
+        views(a.window.decorView).any { it is TextView && it.text.toString() == a.getString(text) }
 
     @Test fun theActionEditorAsksBeforeDroppingWhatWasTyped() {
         val a = Robolectric.buildActivity(ActionEditorActivity::class.java).setup().get()
-        fun name() = all(a.window.decorView).filterIsInstance<EditText>().firstOrNull { it.hint == a.getString(R.string.action_name_hint) }
-        repeat(300) { if (name() == null) { idle(); Thread.sleep(10) } }
+        fun name() = views(a.window.decorView).filterIsInstance<EditText>().firstOrNull { it.hint == a.getString(R.string.action_name_hint) }
+        idleUntil { name() != null }
         name()!!.setText("Home lights")
         back(a)
         assertFalse("Still open", a.isFinishing)
@@ -97,7 +95,7 @@ class BackTest {
 
     @Test fun firstRunGoesBackAPage() {
         val a = Robolectric.buildActivity(FirstRunActivity::class.java).setup().get()
-        all(a.window.decorView).first { it is TextView && it.text.toString() == a.getString(R.string.first_run_set_up) }.performClick()
+        views(a.window.decorView).first { it is TextView && it.text.toString() == a.getString(R.string.first_run_set_up) }.performClick()
         idle()
         assertTrue(shows(a, R.string.first_run_listener_title))
         back(a)
@@ -108,9 +106,7 @@ class BackTest {
     @Test fun settingsStaysOnTheFirstBack() {
         Prefs.firstRunDone = true
         // Setup done, so Settings open on the section list, which only leaves from there.
-        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
-            android.content.ComponentName(context, app.chronotif.ListenerService::class.java).flattenToString())
-        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        allowSetup(context)
         val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         back(a)
         assertFalse(a.isFinishing)
@@ -137,7 +133,7 @@ class BackTest {
             idle(500)
             back(a)
             assertFalse("The view stays", a.isFinishing)
-            assertEquals("Search closed", 0, all(a.window.decorView).count { it is Overlay })
+            assertEquals("Search closed", 0, views(a.window.decorView).count { it is Overlay })
             back(a)
             assertTrue("Then the view goes", a.isFinishing)
         } finally {

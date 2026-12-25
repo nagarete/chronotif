@@ -8,12 +8,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.core.CustomAction
+import app.chronotif.idleUntil
+import app.chronotif.texts
+import app.chronotif.views
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,20 +41,15 @@ class ShareActivityTest {
     private fun save(actions: List<CustomAction>) {
         var saved = false
         CustomActions.save(context, actions) { saved = it }
-        repeat(300) { if (!saved) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() } }
+        idleUntil { saved }
         assertTrue(saved)
     }
-
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
     private fun share(intent: Intent): View {
         val a = Robolectric.buildActivity(ShareActivity::class.java, intent.setAction(Intent.ACTION_SEND)).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         return a.window.decorView
     }
-
-    private fun texts(v: View) = all(v).filterIsInstance<TextView>().map { it.text.toString() }
 
     private fun file(address: String) = Intent().setType("application/pdf")
         .putExtra(Intent.EXTRA_STREAM, Uri.parse(address)).putExtra(Intent.EXTRA_SUBJECT, "Invoice.pdf")
@@ -81,10 +78,10 @@ class ShareActivityTest {
             CustomAction("$it", "Scene $it", CustomAction.Kind.BROADCAST, target = "example.SCENE", extras = listOf("t" to "{text}"))
         })
         val root = share(Intent().setType("text/plain").putExtra(Intent.EXTRA_TEXT, "movie night"))
-        all(root).last { v -> v.hasOnClickListeners() && "Scene 1" in texts(v) }.performClick()
+        views(root).last { v -> v.hasOnClickListeners() && "Scene 1" in texts(v) }.performClick()
         root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
-        val reply = all(root).filterIsInstance<TextView>().single {
+        val reply = views(root).filterIsInstance<TextView>().single {
             it.text.toString() == context.getString(R.string.action_answer, "Scene 1", context.getString(R.string.action_broadcast_sent))
         }
         val alone = TextView(context).apply {

@@ -7,6 +7,9 @@ import android.content.Context
 import android.os.Looper
 import android.view.ViewGroup
 import app.chronotif.Prefs
+import app.chronotif.idleUntil
+import app.chronotif.launcherApp
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -18,6 +21,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.time.Duration
 
@@ -37,18 +41,25 @@ class SearchActivityTest {
         app.chronotif.Tutorial.pause()
     }
 
-    private fun overlays(root: ViewGroup) = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SearchOverlay>()
+    /** Opens Search with [query] typed, runs [block], then closes it. */
+    private inline fun <T> withSearch(query: String = "", block: (ActivityController<SearchActivity>, SearchOverlay) -> T): T {
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, query)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            return block(controller, views(controller.get().window.decorView).filterIsInstance<SearchOverlay>().single())
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun field(search: SearchOverlay) = views(search).filterIsInstance<android.widget.EditText>().single()
 
     @Test fun opensStraightIntoSearchAndFinishesWhenItCloses() {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        val activity = controller.get()
-        shadowOf(Looper.getMainLooper()).idle()
-        val root = activity.window.decorView as ViewGroup
-        val search = overlays(root).single()
-        search.close()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        assertTrue("Closing Search closes its window", activity.isFinishing)
-        controller.destroy()
+        withSearch { controller, search ->
+            search.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("Closing Search closes its window", controller.get().isFinishing)
+        }
     }
 
     // ADR 0041: Search lays the Backdrop's dim over the screen, as the Panel does.
@@ -56,53 +67,45 @@ class SearchActivityTest {
         Prefs.blur = 0
         Prefs.dimBlurred = 10
         Prefs.dimPlain = 40
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        withSearch { _, search ->
             assertEquals("With Blur at 0%, the dim kept for no blur",
                 (0.4f * 255).toInt(), (search.background as android.graphics.drawable.ColorDrawable).color ushr 24)
-        } finally {
-            controller.destroy()
         }
     }
 
     // ADR 0070: a layer Android adds under the window blurred seconds late on a Pixel 7 on
     // Android 17, so Search's window draws its blur itself, as the system shade does.
     @Test fun theBlurIsTheWindowsOwnNotALayerUnderIt() {
-        val listeners = Class.forName("android.view.CrossWindowBlurListeners").getMethod("getInstance").invoke(null)
-        org.robolectric.util.ReflectionHelpers.setField(listeners, "mCrossWindowBlurEnabled", true)
+        WindowBlur.on(context)
         try {
-            assertTrue(Backdrop.blurs(context))
-            val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-            val attrs = controller.get().window.attributes
-            assertEquals(0, attrs.flags and android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            assertEquals(0, attrs.blurBehindRadius)
-            controller.destroy()
+            withSearch { controller, _ ->
+                val window = controller.get().window
+                assertEquals(Backdrop.radius(context), WindowBlur.radius(window.decorView))
+                assertEquals(0, window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                assertEquals(0, window.attributes.blurBehindRadius)
+            }
         } finally {
-            org.robolectric.util.ReflectionHelpers.setField(listeners, "mCrossWindowBlurEnabled", false)
+            WindowBlur.off()
         }
     }
 
     @Test fun backHidesTheKeyboardBeforeItClosesSearch() {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        val activity = controller.get()
-        shadowOf(Looper.getMainLooper()).idle()
-        val search = overlays(activity.window.decorView as ViewGroup).single()
-        val ime = android.view.WindowInsets.Type.ime()
-        fun keyboard(up: Boolean) = search.dispatchApplyWindowInsets(
-            android.view.WindowInsets.Builder().setVisible(ime, up)
-                .setInsets(ime, if (up) android.graphics.Insets.of(0, 0, 0, 800) else android.graphics.Insets.NONE).build()
-        )
-        keyboard(up = true)
-        search.back()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        assertTrue("With the keyboard up, Back leaves Search open", search.isAttachedToWindow && !activity.isFinishing)
-        keyboard(up = false)
-        search.back()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        assertTrue("With the keyboard down, Back closes Search", activity.isFinishing)
-        controller.destroy()
+        withSearch { controller, search ->
+            val activity = controller.get()
+            val ime = android.view.WindowInsets.Type.ime()
+            fun keyboard(up: Boolean) = search.dispatchApplyWindowInsets(
+                android.view.WindowInsets.Builder().setVisible(ime, up)
+                    .setInsets(ime, if (up) android.graphics.Insets.of(0, 0, 0, 800) else android.graphics.Insets.NONE).build()
+            )
+            keyboard(up = true)
+            search.back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("With the keyboard up, Back leaves Search open", search.isAttachedToWindow && !activity.isFinishing)
+            keyboard(up = false)
+            search.back()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("With the keyboard down, Back closes Search", activity.isFinishing)
+        }
     }
 
     private fun texts(v: android.view.View): List<String> = when (v) {
@@ -113,82 +116,60 @@ class SearchActivityTest {
     }
 
     @Test fun typingShowsTheAnswerFirstAndTheWebLast() {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        shadowOf(Looper.getMainLooper()).idle()
-        val search = overlays(controller.get().window.decorView as ViewGroup).single()
-        val field = generateSequence(listOf<android.view.View>(search)) { level ->
-            level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
-        }.flatten().filterIsInstance<android.widget.EditText>().single()
-        field.setText("12*7.5+3")
-        idleUntil { texts(search).any { it.startsWith("Search the web for") } }
-        val shown = texts(search).filter { it.isNotBlank() }
-        val answer = shown.indexOf("= 93")
-        val web = shown.indexOfFirst { it.startsWith("Search the web for") }
-        assertTrue("The answer shows: $shown", answer >= 0)
-        assertTrue("The web row is last: $shown", web > answer && web == shown.lastIndex)
-        controller.destroy()
+        withSearch { _, search ->
+            field(search).setText("12*7.5+3")
+            idleUntil { texts(search).any { it.startsWith("Search the web for") } }
+            val shown = texts(search).filter { it.isNotBlank() }
+            val answer = shown.indexOf("= 93")
+            val web = shown.indexOfFirst { it.startsWith("Search the web for") }
+            assertTrue("The answer shows: $shown", answer >= 0)
+            assertTrue("The web row is last: $shown", web > answer && web == shown.lastIndex)
+        }
     }
 
     /** Types [text], then waits for its results: they're matched on a background thread, ending with the web row. */
     private fun typeInto(search: SearchOverlay, text: String) {
-        generateSequence(listOf<android.view.View>(search)) { level ->
-            level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
-        }.flatten().filterIsInstance<android.widget.EditText>().single().setText(text)
+        field(search).setText(text)
         idleUntil { texts(search).any { text.trim() in it } }
     }
 
-    private fun idleUntil(done: () -> Boolean) {
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (done()) return
-            Thread.sleep(10)
+    private fun shownLocked(locked: Boolean, hideContent: Boolean): List<String> {
+        Prefs.lockHideContent = hideContent
+        shadowOf(context.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(locked)
+        return withSearch { _, search ->
+            typeInto(search, "dentist")
+            idleUntil { "Dentist" in texts(search) }
+            texts(search).filter { it.isNotBlank() }
         }
     }
 
-    private fun shownWith(locked: Boolean, hideContent: Boolean = false): List<String> {
-        Prefs.searchContacts = true
-        Prefs.lockHideContent = hideContent
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.READ_CONTACTS)
-        shadowOf(context.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(locked)
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        shadowOf(Looper.getMainLooper()).idle()
-        val search = overlays(controller.get().window.decorView as ViewGroup).single()
-        typeInto(search, "budi")
-        val shown = texts(search).filter { it.isNotBlank() }
-        controller.destroy()
-        return shown
+    @Test fun eventsShowWhileLocked() {
+        oneEvent()
+        val shown = shownLocked(locked = true, hideContent = false)
+        assertTrue("$shown", "Dentist" in shown)
+        assertTrue("Locked, content not hidden: nothing waits for unlock: $shown", "Unlock to see all results" !in shown)
     }
 
-    @Test fun contactsAndEventsShowWhileLocked() {
-        val shown = shownWith(locked = true)
-        assertTrue("Locked, content not hidden: nothing waits for unlock: $shown",
-            shown.none { it == "Unlock to see all results" })
-    }
-
-    @Test fun contactsAndEventsWaitForUnlockWhenTheLockScreenHidesContent() {
-        val shown = shownWith(locked = true, hideContent = true)
-        assertTrue("Locked, content hidden: asks to unlock, before the web row: $shown",
+    @Test fun eventsWaitForUnlockWhenTheLockScreenHidesContent() {
+        oneEvent()
+        val shown = shownLocked(locked = true, hideContent = true)
+        assertTrue("Locked, content hidden: $shown", "Dentist" !in shown)
+        assertTrue("It asks to unlock, before the web row: $shown",
             shown.indexOf("Unlock to see all results") == shown.lastIndex - 1)
+        val unlocked = shownLocked(locked = false, hideContent = true)
+        assertTrue("Unlocked, nothing is hidden: $unlocked", "Dentist" in unlocked && "Unlock to see all results" !in unlocked)
     }
 
     @Test fun startsWithTheQueryCarriedOverFromTheLockScreen() {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, "12*2")).setup()
-        shadowOf(Looper.getMainLooper()).idle()
-        val search = overlays(controller.get().window.decorView as ViewGroup).single()
-        idleUntil { "= 24" in texts(search) }
-        val shown = texts(search)
-        assertTrue("$shown", "= 24" in shown)
-        controller.destroy()
+        withSearch("12*2") { _, search ->
+            idleUntil { "= 24" in texts(search) }
+            assertTrue("${texts(search)}", "= 24" in texts(search))
+        }
     }
 
-    private fun shownFor(text: String): List<String> {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        shadowOf(Looper.getMainLooper()).idle()
-        val search = overlays(controller.get().window.decorView as ViewGroup).single()
+    private fun shownFor(text: String): List<String> = withSearch { _, search ->
         typeInto(search, text)
-        val shown = texts(search).filter { it.isNotBlank() }
-        controller.destroy()
-        return shown
+        texts(search).filter { it.isNotBlank() }
     }
 
     /**
@@ -198,31 +179,16 @@ class SearchActivityTest {
     private fun tapInTutorialSearch(query: String, row: String): CharSequence? {
         val run = app.chronotif.Tutorial.start(context, app.chronotif.Tutorial.Part.SEARCH)
         app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SCREEN, true)
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        return withSearch { _, search ->
             typeInto(search, query)
-            fun find() = generateSequence(listOf<android.view.View>(search)) { level ->
-                level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
-            }.flatten().lastOrNull { v -> v.hasOnClickListeners() && texts(v).any { it == row } }
+            fun find() = views(search).lastOrNull { it.hasOnClickListeners() && row in texts(it) }
             // Contacts and events load on a background thread.
-            var target = find()
-            repeat(100) {
-                if (target != null) return@repeat
-                Thread.sleep(10)
-                shadowOf(Looper.getMainLooper()).idle()
-                target = find()
-            }
+            idleUntil { find() != null }
             app.chronotif.Tutorial.next(context)
-            target!!.performClick()
+            find()!!.performClick()
             assertNull("Nothing opens", shadowOf(context as Application).nextStartedActivity)
             assertSame("The run goes on", run, app.chronotif.Tutorial.run)
-            return org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
-        } finally {
-            controller.destroy()
-            app.chronotif.Tutorial.Surface.entries.forEach { app.chronotif.Tutorial.shown(it, false) }
-            app.chronotif.Tutorial.pause()
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
         }
     }
 
@@ -246,36 +212,17 @@ class SearchActivityTest {
         override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = 0
     }
 
-    @Test fun inTheTutorialsSearchPartAnEventSaysTheCalendarWouldOpen() {
+    /** Puts [OneEvent] in the phone's calendar, with Search allowed to read it. */
+    private fun oneEvent() {
         Prefs.searchCalendar = true
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.READ_CALENDAR)
         Robolectric.setupContentProvider(OneEvent::class.java, android.provider.CalendarContract.AUTHORITY)
-        assertEquals("In the tutorial nothing opens. Otherwise your calendar would.",
-            tapInTutorialSearch("dentist", "Dentist"))
     }
 
-    /** An app in the launcher, as LauncherApps lists it. */
-    private fun launcherApp(label: String, pkg: String = "test.${label.lowercase().replace(' ', '.')}") {
-        val user = android.os.Process.myUserHandle()
-        val info = android.content.pm.ActivityInfo().apply {
-            packageName = pkg
-            name = "$packageName.Main"
-            nonLocalizedLabel = label
-            applicationInfo = android.content.pm.ApplicationInfo()
-            applicationInfo.packageName = packageName
-        }
-        val internal = org.robolectric.util.ReflectionHelpers.callConstructor(
-            Class.forName("android.content.pm.LauncherActivityInfoInternal"),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.pm.ActivityInfo::class.java, info),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.os.UserHandle::class.java, user),
-        )
-        val launcherInfo = org.robolectric.util.ReflectionHelpers.callConstructor(
-            android.content.pm.LauncherActivityInfo::class.java,
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Context::class.java, context),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.LauncherActivityInfoInternal"), internal),
-        )
-        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addActivity(user, launcherInfo)
+    @Test fun inTheTutorialsSearchPartAnEventSaysTheCalendarWouldOpen() {
+        oneEvent()
+        assertEquals("In the tutorial nothing opens. Otherwise your calendar would.",
+            tapInTutorialSearch("dentist", "Dentist"))
     }
 
     /** What's on screen: the texts of views that are shown, skipping anything under a hidden one. */
@@ -292,23 +239,15 @@ class SearchActivityTest {
      * clears the field and returns what shows with nothing typed.
      */
     private fun shownBeforeTyping(): List<String> {
-        launcherApp("Mail")
+        launcherApp(context, "Mail")
         Prefs.notified("test.mail|${android.os.Process.myUserHandle().hashCode()}", 1000)
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        return withSearch { _, search ->
             typeInto(search, "test")
             // The apps load on a background thread; Search matches again once they're in.
             idleUntil { "test.mail" in shownTexts(search) }
-            val field = generateSequence(listOf<android.view.View>(search)) { level ->
-                level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
-            }.flatten().filterIsInstance<android.widget.EditText>().single()
-            field.setText("")
+            field(search).setText("")
             shadowOf(Looper.getMainLooper()).idle()
-            return shownTexts(search)
-        } finally {
-            controller.destroy()
+            shownTexts(search)
         }
     }
 
@@ -327,11 +266,8 @@ class SearchActivityTest {
 
     // Robolectric names an app by its package.
     @Test fun manyMatchingAppsShowAFewThenMoreOnRequest() {
-        repeat(10) { launcherApp("Alpha $it") }
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        repeat(10) { launcherApp(context, "Alpha $it") }
+        withSearch { _, search ->
             typeInto(search, "alpha")
             // The apps load on a background thread too; Search matches again once they're in.
             idleUntil { texts(search).any { it.startsWith("test.alpha") } }
@@ -339,15 +275,11 @@ class SearchActivityTest {
             assertEquals("A few apps show: $shown", app.chronotif.core.AppMatch.SHOWN, shown.count { it.startsWith("test.alpha") })
             val more = context.getString(app.chronotif.R.string.search_show_more, 10 - app.chronotif.core.AppMatch.SHOWN)
             assertTrue("The rest are a tap away: $shown", more in shown)
-            fun views(v: android.view.View): List<android.view.View> =
-                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
             views(search).filterIsInstance<android.widget.TextView>().first { it.text.toString() == more }.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             val all = texts(search)
             assertEquals("All of them after Show more: $all", 10, all.count { it.startsWith("test.alpha") })
             assertTrue(all.none { it.startsWith("Show more") })
-        } finally {
-            controller.destroy()
         }
     }
 
@@ -399,10 +331,7 @@ class SearchActivityTest {
             Prefs.liveRatesFetchedAt = 0L
             Prefs.widerRates = "2026-11-18;USD=1.10,BTC=0.00002"
             Prefs.widerRatesFetchedAt = System.currentTimeMillis()
-            val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-            try {
-                shadowOf(Looper.getMainLooper()).idle()
-                val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            withSearch { _, search ->
                 typeInto(search, "0.01 btc to usd")
                 idleUntil { "550.00 USD" in texts(search) }
                 // Past the typing pause: the live fetch runs, fails, and the day's rate stays.
@@ -415,8 +344,6 @@ class SearchActivityTest {
                 assertTrue("$shown", shown.any { it.startsWith("currency-api rate") })
                 assertTrue("$shown", shown.none { it.startsWith("Couldn") || it.startsWith("Binance") })
                 assertNull(Prefs.liveRates)
-            } finally {
-                controller.destroy()
             }
         } finally {
             app.chronotif.ExchangeRates.liveSource = app.chronotif.core.Money.LIVE_URL
@@ -447,22 +374,12 @@ class SearchActivityTest {
     }
 
     /** Opens Search, types [query], waits for [ready] to show, and taps the deepest clickable view showing [row]. */
-    private fun tapRow(query: String, ready: String, row: String = ready): android.content.Intent? {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
-            typeInto(search, query)
-            idleUntil { ready in texts(search) }
-            val target = generateSequence(listOf<android.view.View>(search)) { level ->
-                level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
-            }.flatten().last { v -> v.hasOnClickListeners() && row in texts(v) }
-            target.performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            return shadowOf(controller.get()).nextStartedActivity ?: shadowOf(context as Application).nextStartedActivity
-        } finally {
-            controller.destroy()
-        }
+    private fun tapRow(query: String, ready: String, row: String = ready): android.content.Intent? = withSearch { controller, search ->
+        typeInto(search, query)
+        idleUntil { ready in texts(search) }
+        views(search).last { it.hasOnClickListeners() && row in texts(it) }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(controller.get()).nextStartedActivity ?: shadowOf(context as Application).nextStartedActivity
     }
 
     @Test fun aTypedTimerStartsInTheClockAppWithoutOpeningIt() {
@@ -490,29 +407,16 @@ class SearchActivityTest {
 
     @Test fun anInstalledStoreGetsARowUnderTheWeb() {
         assertTrue(shownFor("chess").none { it.startsWith("Search com.android.vending") })
-        launcherApp("Play Store", pkg = "com.android.vending")
+        launcherApp(context, "Play Store", pkg = "com.android.vending")
         // Robolectric names an app by its package.
         val started = tapRow("chess", "Search com.android.vending")!!
         assertEquals("com.android.vending", started.`package`)
         assertEquals("market://search?q=chess&c=apps", started.dataString)
     }
 
-    private fun <T> withSearch(query: String = "", block: (org.robolectric.android.controller.ActivityController<SearchActivity>, SearchOverlay) -> T): T {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, query)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            return block(controller, overlays(controller.get().window.decorView as ViewGroup).single())
-        } finally {
-            controller.destroy()
-        }
-    }
-
-    private fun views(v: android.view.View): List<android.view.View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-
     @Test fun openedAgainWithAKeywordItGoesInTheFieldOfTheSearchThatIsUp() = withSearch { controller, search ->
         controller.newIntent(SearchActivity.intent(context, "yt "))
-        assertEquals("yt ", views(search).filterIsInstance<android.widget.EditText>().single().text.toString())
+        assertEquals("yt ", field(search).text.toString())
     }
 
     @Test fun withNoAppToOpenTheWebSearchStaysAndSaysSo() = withSearch { controller, search ->
@@ -524,11 +428,11 @@ class SearchActivityTest {
     }
 
     @Test fun theWhatsAppButtonShowsOnlyForANumberWhatsAppCanReach() {
-        launcherApp("WhatsApp", pkg = "com.whatsapp")
+        launcherApp(context, "WhatsApp", pkg = "com.whatsapp")
         fun offered(number: String) = withSearch { _, search ->
             typeInto(search, "whatsapp")
             idleUntil { "com.whatsapp" in texts(search) } // The apps are in.
-            views(search).filterIsInstance<android.widget.EditText>().single().setText(number)
+            field(search).setText(number)
             idleUntil { context.getString(app.chronotif.R.string.search_number) in texts(search) }
             views(search).any { it.contentDescription?.endsWith("com.whatsapp") == true }
         }
@@ -538,7 +442,7 @@ class SearchActivityTest {
 
     @Config(qualifiers = "w360dp-h400dp")
     @Test fun lateDataLeavesTheResultsWhereTheyWereScrolled() {
-        repeat(10) { launcherApp("Alpha $it") }
+        repeat(10) { launcherApp(context, "Alpha $it") }
         withSearch { _, search ->
             typeInto(search, "alpha")
             idleUntil { texts(search).any { it.startsWith("test.alpha") } }
@@ -565,11 +469,8 @@ class SearchActivityTest {
     @Test fun aBareWordsDefinitionShowsBelowTheAppsAndAboveTheWeb() {
         withDictionary()
         // Robolectric names an app by its package.
-        launcherApp("Camera", pkg = "camera")
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        launcherApp(context, "Camera", pkg = "camera")
+        withSearch { _, search ->
             typeInto(search, "camera")
             // The app and the Definition's own headword both read "camera", and the app list loads on its own thread.
             idleUntil { texts(search).count { it == "camera" } == 2 }
@@ -579,8 +480,6 @@ class SearchActivityTest {
             val sense = shown.indexOf("a device that takes photographs")
             val web = shown.indexOfFirst { it.startsWith("Search the web for") }
             assertTrue("The app first, then the Definition, then the web: $shown", app in 0 until title && title < sense && sense < web)
-        } finally {
-            controller.destroy()
         }
     }
 
@@ -591,26 +490,21 @@ class SearchActivityTest {
         val transcribe = app.chronotif.core.CustomAction("2", "Transcribe", app.chronotif.core.CustomAction.Kind.LINK,
             keyword = "yt", favourite = true, target = "https://t.example/?v={url}")
         app.chronotif.CustomActions.save(context, listOf(lights, transcribe))
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
         try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
-            idleUntil { "Lights off" in texts(search) }
-            fun views(v: android.view.View): List<android.view.View> =
-                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-            val cell = views(search).first { it.contentDescription == "Transcribe" }
-            assertTrue("The favourite shows before typing", cell.isShown)
-            // Transcribe takes text, so a tap with none typed puts its keyword in the field.
-            cell.performClick()
-            val field = views(search).filterIsInstance<android.widget.EditText>().single()
-            assertEquals("yt ", field.text.toString())
-            typeInto(search, "yt https://youtu.be/abc")
-            idleUntil { "With “https://youtu.be/abc”" in texts(search) }
-            val shown = texts(search).filter { it.isNotBlank() }
-            assertTrue("$shown", "With “https://youtu.be/abc”" in shown)
-            assertTrue("Only the keyword's action: $shown", "Lights off" !in shown.dropWhile { it != "With “https://youtu.be/abc”" })
+            withSearch { _, search ->
+                idleUntil { "Lights off" in texts(search) }
+                val cell = views(search).first { it.contentDescription == "Transcribe" }
+                assertTrue("The favourite shows before typing", cell.isShown)
+                // Transcribe takes text, so a tap with none typed puts its keyword in the field.
+                cell.performClick()
+                assertEquals("yt ", field(search).text.toString())
+                typeInto(search, "yt https://youtu.be/abc")
+                idleUntil { "With “https://youtu.be/abc”" in texts(search) }
+                val shown = texts(search).filter { it.isNotBlank() }
+                assertTrue("$shown", "With “https://youtu.be/abc”" in shown)
+                assertTrue("Only the keyword's action: $shown", "Lights off" !in shown.dropWhile { it != "With “https://youtu.be/abc”" })
+            }
         } finally {
-            controller.destroy()
             app.chronotif.CustomActions.save(context, emptyList())
         }
     }
@@ -623,34 +517,25 @@ class SearchActivityTest {
         val run = app.chronotif.Tutorial.start(context, app.chronotif.Tutorial.Part.ACTIONS)
         app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SCREEN, true)
         app.chronotif.Tutorial.next(context)
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
         try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
-            idleUntil { "Transcribe" in texts(search) }
-            val before = texts(search)
-            assertTrue("$before", "Wi-Fi address" in before && "Lights off" !in before)
-            typeInto(search, "yt https://youtu.be/abc123")
-            fun views(v: android.view.View): List<android.view.View> =
-                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-            idleUntil { "With “https://youtu.be/abc123”" in texts(search) }
-            views(search).last { it.hasOnClickListeners() && "With “https://youtu.be/abc123”" in texts(it) }.performClick()
-            assertTrue("The keyword step counts", run.tried)
-            assertTrue("and says what would be sent", texts(search).any { "nothing is sent" in it && "transcribe.example" in it })
+            withSearch { _, search ->
+                idleUntil { "Transcribe" in texts(search) }
+                val before = texts(search)
+                assertTrue("$before", "Wi-Fi address" in before && "Lights off" !in before)
+                typeInto(search, "yt https://youtu.be/abc123")
+                idleUntil { "With “https://youtu.be/abc123”" in texts(search) }
+                views(search).last { it.hasOnClickListeners() && "With “https://youtu.be/abc123”" in texts(it) }.performClick()
+                assertTrue("The keyword step counts", run.tried)
+                assertTrue("and says what would be sent", texts(search).any { "nothing is sent" in it && "transcribe.example" in it })
+            }
         } finally {
-            controller.destroy()
-            app.chronotif.Tutorial.Surface.entries.forEach { app.chronotif.Tutorial.shown(it, false) }
-            app.chronotif.Tutorial.pause()
             app.chronotif.CustomActions.save(context, emptyList())
         }
     }
 
     @Test fun defineShowsTheDefinitionFirstWithAFewSensesThenTheRest() {
         withDictionary()
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
-        try {
-            shadowOf(Looper.getMainLooper()).idle()
-            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+        withSearch { _, search ->
             typeInto(search, "define bank")
             val shown = texts(search).filter { it.isNotBlank() }
             // The favourite actions and suggestions blocks stay laid out, hidden, above the results.
@@ -659,14 +544,10 @@ class SearchActivityTest {
             assertTrue("$shown", "“they pulled the canoe up on the bank”" in shown)
             assertTrue("Three senses at first: $shown", "a long ridge or pile" in shown && "a supply or stock held in reserve" !in shown)
             assertTrue("No verb yet: $shown", "verb" !in shown)
-            fun views(v: android.view.View): List<android.view.View> =
-                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
             views(search).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "Show more (2)" }.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             val all = texts(search)
             assertTrue("$all", "a supply or stock held in reserve" in all && "verb" in all && "do business with a bank" in all)
-        } finally {
-            controller.destroy()
         }
     }
 

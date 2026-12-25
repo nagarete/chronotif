@@ -7,11 +7,13 @@ import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import java.time.Duration
 import app.chronotif.Prefs
 import app.chronotif.core.Appearance
+import app.chronotif.panelRoot
+import app.chronotif.plainHost
+import app.chronotif.views
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,9 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /** The Panel's overlay is a Window that blurs its own surface (ADR 0074). */
 @RunWith(RobolectricTestRunner::class)
@@ -50,21 +50,11 @@ class PanelWindowTest {
         Prefs.blur = 50
     }
 
-    private fun root(): ViewGroup {
-        val wm = context.getSystemService(WindowManager::class.java)
-        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
-            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" } as ViewGroup
-    }
+    private fun root() = panelRoot(context)
 
     private fun params() = root().layoutParams as WindowManager.LayoutParams
 
-    private fun panel(): PanelView = find(root())!!
-
-    private fun find(v: View): PanelView? = when (v) {
-        is PanelView -> v
-        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
-        else -> null
-    }
+    private fun panel(): PanelView = views(root()).filterIsInstance<PanelView>().single()
 
     @Test fun theBlurIsTheWindowsOwnNotTheLayerOtherWindowsDimWith() {
         Panel.open(context)
@@ -139,12 +129,7 @@ class PanelWindowTest {
         Panel.open(context)
         looper.idleFor(Duration.ofSeconds(1))
         root().dispatchWindowFocusChanged(true)
-        val host = object : NotifList.Host {
-            override val context = panel().context
-            override fun launched() = Unit
-            override fun guarded(action: () -> Unit) = action()
-        }
-        val search = SearchOverlay.show(panel(), host)!!
+        val search = SearchOverlay.show(panel(), plainHost(panel().context))!!
         looper.idleFor(Duration.ofMillis(300))
         fun back() = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)
             .forEach { root().dispatchKeyEvent(KeyEvent(it, KeyEvent.KEYCODE_BACK)) }
@@ -161,11 +146,7 @@ class PanelWindowTest {
         looper.idleFor(Duration.ofSeconds(1))
         root().dispatchWindowFocusChanged(true)
         val view = panel()
-        val search = SearchOverlay.show(view, object : NotifList.Host {
-            override val context = view.context
-            override fun launched() = Unit
-            override fun guarded(action: () -> Unit) = action()
-        })!!
+        val search = SearchOverlay.show(view, plainHost(view.context))!!
         root().dispatchWindowFocusChanged(false)
         assertFalse(search.isAttachedToWindow)
         assertSame("The kept panel keeps its cards", view, panel())

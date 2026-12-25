@@ -11,6 +11,7 @@ import android.view.WindowManager
 import java.time.Duration
 import app.chronotif.Prefs
 import app.chronotif.core.Appearance
+import app.chronotif.panelRoot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,9 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /** Instant blur gives a status-bar pull its blur from the start (ADR 0053). */
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +39,7 @@ class InstantBlurTest {
     }
 
     @After fun tearDown() {
-        // Each test lets its pull go short: once it has slid back, the next pull can start.
+        // A pull let go short must slide back before the next one can start.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         Panel.reset()
         // These outlive the test in Robolectric's sandbox, and other tests expect none of them.
@@ -49,17 +48,15 @@ class InstantBlurTest {
         Prefs.instantBlur = false
     }
 
-    private fun panelRoot(): View {
+    private fun shownRoot(): View {
         shadowOf(Looper.getMainLooper()).idle()
-        val wm = context.getSystemService(WindowManager::class.java)
-        return Shadow.extract<ShadowWindowManagerImpl>(wm).views
-            .last { (it.layoutParams as? WindowManager.LayoutParams)?.title == "Chronotif panel" }
+        return panelRoot(context)
     }
 
-    private fun panelWindow() = panelRoot().layoutParams as WindowManager.LayoutParams
+    private fun panelWindow() = shownRoot().layoutParams as WindowManager.LayoutParams
 
     /** The blur the window draws behind itself (ADR 0074). */
-    private fun blurShown() = WindowBlur.radius(panelRoot())
+    private fun blurShown() = WindowBlur.radius(shownRoot())
 
     @Test fun offAPullStartsWithNoBlur() {
         Prefs.instantBlur = false
@@ -100,7 +97,7 @@ class InstantBlurTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         val params = panelWindow()
         // Hidden, with no surface to show the pixel of blur it's left with (ADR 0074).
-        assertEquals(View.INVISIBLE, panelRoot().visibility)
+        assertEquals(View.INVISIBLE, shownRoot().visibility)
         assertTrue(blurShown() <= 1)
         assertEquals(0f, params.dimAmount)
     }
