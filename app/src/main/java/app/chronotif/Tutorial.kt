@@ -369,16 +369,6 @@ object Tutorial {
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
     }
 
-    /** "Tap", as Settings → Edge handle names it, for a list of what each does. */
-    private fun gestureName(g: HandleGesture) = when (g) {
-        HandleGesture.TAP -> R.string.handle_gesture_tap
-        HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
-        HandleGesture.HOLD -> R.string.handle_gesture_hold
-        HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
-        HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
-        HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
-    }
-
     /**
      * Sets a Settings page opened from the Tutorial apart from Settings itself. The two share a task,
      * and for the same intent that started a task Android only brings it forward, opening no page.
@@ -451,7 +441,7 @@ object Tutorial {
         Step(R.string.tutorial_handle_try_title, { ctx ->
             if (!handleShown(ctx)) return@Step ctx.getString(R.string.tutorial_handle_off)
             val lines = HandleGesture.entries.filter { Prefs.handleAction(it) != HandleAction.NONE }.joinToString("\n") {
-                ctx.getString(R.string.tutorial_handle_line, ctx.getString(gestureName(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
+                ctx.getString(R.string.tutorial_handle_line, ctx.getString(ShortcutPicker.label(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
             }
             ctx.getString(R.string.tutorial_handle_try_body) + "\n\n" + lines
         }, { r, e -> e == Event.HANDLE_GESTURE && r.gestures.size >= 2 },

@@ -107,8 +107,6 @@ class Palette(context: Context, val overBlur: Boolean = !Ui.isLockView(context) 
 }
 
 object Ui {
-    /** Edge-to-edge is the default from Android 15; opt in explicitly before that. */
-    @Suppress("DEPRECATION")
     /**
      * Light or dark as picked in Settings, for an activity's attachBaseContext to apply over [base];
      * null while it follows the phone.
@@ -124,6 +122,8 @@ object Ui {
         }
     }
 
+    /** Edge-to-edge is the default from Android 15; opt in explicitly before that. */
+    @Suppress("DEPRECATION")
     fun edgeToEdge(window: android.view.Window) {
         if (Build.VERSION.SDK_INT < 35) window.setDecorFitsSystemWindows(false)
     }

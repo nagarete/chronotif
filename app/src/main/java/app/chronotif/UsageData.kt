@@ -151,7 +151,7 @@ object UsageData {
         }
     }
 
-    /** A Panel open took [ms] from the request until its cards were drawn. */
+    /** A Panel open took [ms] from the request until its cards were built. */
     fun panelSpeed(ms: Long, cards: Int, kept: Boolean, pulled: Boolean) {
         if (!active || ms < 0) return
         synchronized(lock) {

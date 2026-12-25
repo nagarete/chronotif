@@ -1826,8 +1826,8 @@ class SetupActivity : Activity() {
         val desc = if (g == app.chronotif.core.HandleGesture.DOUBLE_TAP && action != app.chronotif.core.HandleAction.NONE)
             getString(R.string.handle_double_tap_wait) else null
         val actionId = Prefs.handleActionId(g)
-        item(gestureTitle(g), desc, trailing = actionValue(action, appKey, actionId), onClick = {
-            ShortcutPicker(this, c, getString(gestureTitle(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
+        item(ShortcutPicker.label(g), desc, trailing = actionValue(action, appKey, actionId), onClick = {
+            ShortcutPicker(this, c, getString(ShortcutPicker.label(g)), app.chronotif.core.HandleAction.entries, action, appKey, lens,
                 currentAction = actionId, onAction = { a ->
                     Prefs.setHandleAction(g, app.chronotif.core.HandleAction.ACTION, null, a.id)
                     app.chronotif.StatusBarSwipe.instance?.refresh()
@@ -1843,15 +1843,6 @@ class SetupActivity : Activity() {
                 reshow()
             }.show()
         })
-    }
-
-    private fun gestureTitle(g: app.chronotif.core.HandleGesture) = when (g) {
-        app.chronotif.core.HandleGesture.TAP -> R.string.handle_gesture_tap
-        app.chronotif.core.HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
-        app.chronotif.core.HandleGesture.HOLD -> R.string.handle_gesture_hold
-        app.chronotif.core.HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
-        app.chronotif.core.HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
-        app.chronotif.core.HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
     /** What a gesture or corner is set to, for its row: the action's name and icon, the app's, or the Custom action's. */

@@ -96,7 +96,7 @@ class FirstRunActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
             setOnClickListener {
-                FirstRun.reached(Usage.SetupStep.SKIPPED)
+                UsageData.setupStep(Usage.SetupStep.SKIPPED)
                 leave()
             }
         }
@@ -189,10 +189,10 @@ class FirstRunActivity : Activity() {
         if (changed) {
             scroll.scrollTo(0, 0)
             when (p) {
-                Page.WELCOME -> FirstRun.reached(Usage.SetupStep.WELCOME)
-                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
-                Page.XIAOMI -> FirstRun.reached(Usage.SetupStep.XIAOMI)
-                Page.DONE -> FirstRun.reached(Usage.SetupStep.DONE)
+                Page.WELCOME -> UsageData.setupStep(Usage.SetupStep.WELCOME)
+                Page.LISTENER -> if (restricted && !granted(p)) UsageData.setupStep(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
+                Page.XIAOMI -> UsageData.setupStep(Usage.SetupStep.XIAOMI)
+                Page.DONE -> UsageData.setupStep(Usage.SetupStep.DONE)
                 else -> {}
             }
         }
@@ -204,7 +204,7 @@ class FirstRunActivity : Activity() {
         heading(getString(R.string.app_name), getString(R.string.first_run_welcome_body))
         val seeIt = {
             seen = true
-            FirstRun.reached(Usage.SetupStep.SEE_IT)
+            UsageData.setupStep(Usage.SetupStep.SEE_IT)
             startActivity(Intent(this, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_SEE_IT, true))
         }
         val setUp = { next() }

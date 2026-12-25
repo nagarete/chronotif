@@ -870,12 +870,7 @@ object Apps {
             addDataScheme("package")
         }
         // Sent by the system, which reaches non-exported receivers.
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // The flags only exist from API 33.
-            context.registerReceiver(receiver, filter)
-        }
+        context.registerReceiver(receiver, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
         // Those broadcasts stay within the user's own profile. This hears about a work profile's apps.
         context.getSystemService(android.content.pm.LauncherApps::class.java)?.registerCallback(object : android.content.pm.LauncherApps.Callback() {
             private fun heard(pkg: String, user: android.os.UserHandle) {

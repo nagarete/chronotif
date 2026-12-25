@@ -107,7 +107,7 @@ object Usage {
 
     // --- Panel speed samples, kept as "at:ms:bucket:kept:pulled;..." ---
 
-    /** One timed Panel open: when, how many ms until its cards were drawn, and how it opened. */
+    /** One timed Panel open: when, how many ms until its cards were built, and how it opened. */
     data class Speed(val at: Long, val ms: Long, val cards: String, val kept: Boolean, val pulled: Boolean) {
         fun encode() = "$at:$ms:$cards:${if (kept) 1 else 0}:${if (pulled) 1 else 0}"
     }

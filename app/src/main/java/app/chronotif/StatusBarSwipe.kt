@@ -15,7 +15,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +22,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.Display
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -116,11 +114,7 @@ class StatusBarSwipe : AccessibilityService() {
      * count as obscuring other apps' touches. Without it the strip isn't shown at all, rather
      * than risk covering fullscreen apps.
      */
-    private val probeCtx by lazy {
-        getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-            .let { createDisplayContext(it) }
-            .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-    }
+    private val probeCtx by lazy { overlayContext() }
     private val probeWm by lazy { probeCtx.getSystemService(WindowManager::class.java) }
 
     @SuppressLint("RtlHardcoded")

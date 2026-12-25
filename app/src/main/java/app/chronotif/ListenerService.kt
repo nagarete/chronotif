@@ -2,7 +2,6 @@
 
 package app.chronotif
 
-import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -163,13 +162,7 @@ class ListenerService : NotificationListenerService() {
         NotifStore.remove(sbn.key, rankingMap)
         last?.let(calls::removed)
         // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
-        if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
-    }
-
-    /** Whether tapping [n] brings up an activity, by the intent the system shade sends. */
-    private fun opensActivity(n: Notification): Boolean {
-        val tap = n.contentIntent ?: n.fullScreenIntent ?: return false
-        return Build.VERSION.SDK_INT < 31 || tap.isActivity
+        if (reason == REASON_CLICK && Act.tapIntent(sbn.notification)?.let(Act::launchesActivity) == true) Panel.appOpened()
     }
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {

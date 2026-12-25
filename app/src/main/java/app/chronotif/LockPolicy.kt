@@ -90,13 +90,7 @@ object LockPolicy {
         val state = MediaDismiss.mediaToken(e.n)?.let { token ->
             runCatching { android.media.session.MediaController(context.applicationContext, token).playbackState?.state }.getOrNull()
         }
-        return when (state) {
-            null -> e.n.flags and Notification.FLAG_ONGOING_EVENT != 0
-            android.media.session.PlaybackState.STATE_PLAYING,
-            android.media.session.PlaybackState.STATE_BUFFERING,
-            android.media.session.PlaybackState.STATE_CONNECTING -> true
-            else -> false
-        }
+        return if (state == null) e.n.flags and Notification.FLAG_ONGOING_EVENT != 0 else MediaSwipePolicy.playing(state)
     }
 
     /**

@@ -160,8 +160,7 @@ internal class LockShortcuts(
             Background.run {
                 val filter = IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
                 runCatching {
-                    if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(quietChanged, filter, Context.RECEIVER_NOT_EXPORTED)
-                    else activity.registerReceiver(quietChanged, filter)
+                    activity.registerReceiver(quietChanged, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
                 }
             }
             readQuiet()

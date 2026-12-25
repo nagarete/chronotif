@@ -34,6 +34,7 @@ import app.chronotif.StatusBarSwipe
 import app.chronotif.core.AppMatch
 import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
+import app.chronotif.core.HandleGesture
 import app.chronotif.core.LockShortcut
 
 /**
@@ -453,6 +454,16 @@ internal class ShortcutPicker(
             HandleAction.PASTE -> R.string.handle_action_paste
             HandleAction.SELECT_ALL -> R.string.handle_action_select_all
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)
+        }
+
+        /** "Tap" and the like, as the Edge handle page and the Tutorial name a gesture. */
+        fun label(gesture: HandleGesture): Int = when (gesture) {
+            HandleGesture.TAP -> R.string.handle_gesture_tap
+            HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
+            HandleGesture.HOLD -> R.string.handle_gesture_hold
+            HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
+            HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
+            HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
         }
 
         fun action(kind: LockShortcut): HandleAction = HandleAction.of(kind.key, HandleAction.NONE)

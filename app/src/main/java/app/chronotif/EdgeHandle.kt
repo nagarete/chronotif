@@ -34,6 +34,11 @@ import app.chronotif.ui.dp
 import kotlin.math.abs
 import kotlin.properties.Delegates
 
+/** A context for windows laid over other apps on the phone's own screen, which a service's context isn't. */
+internal fun Context.overlayContext(): Context =
+    createDisplayContext(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
+        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+
 /**
  * An always-available handle on the screen edge, in the shape and style the user picks. Each
  * Handle gesture runs the action the user set for it (ADR 0022): on a new install a tap or a swipe
@@ -52,10 +57,7 @@ import kotlin.properties.Delegates
  * reach the tab. Idle cost is one small window with no timers.
  */
 class EdgeHandle(service: Context) {
-    private val ctx: Context = service.getSystemService(DisplayManager::class.java)
-        .getDisplay(Display.DEFAULT_DISPLAY)
-        .let { service.createDisplayContext(it) }
-        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+    private val ctx: Context = service.overlayContext()
     private val wm = ctx.getSystemService(WindowManager::class.java)
     private var view: HandleView? = null
     private val params = WindowManager.LayoutParams(

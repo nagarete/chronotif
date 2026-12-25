@@ -20,7 +20,6 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import app.chronotif.R
 import app.chronotif.core.LockClock
 

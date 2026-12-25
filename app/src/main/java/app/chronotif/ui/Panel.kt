@@ -14,7 +14,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -22,7 +21,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.ContextThemeWrapper
-import android.view.Display
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -39,6 +37,7 @@ import app.chronotif.Tutorial
 import app.chronotif.UsageData
 import app.chronotif.core.Appearance
 import app.chronotif.core.Usage
+import app.chronotif.overlayContext
 import kotlin.math.roundToInt
 
 /**
@@ -202,11 +201,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
     }
 
-    private val ctx: Context = app.getSystemService(DisplayManager::class.java)
-        .getDisplay(Display.DEFAULT_DISPLAY)
-        .let { app.createDisplayContext(it) }
-        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-        .let { ContextThemeWrapper(it, R.style.Theme_Chronotif_Panel) }
+    private val ctx: Context = ContextThemeWrapper(app.overlayContext(), R.style.Theme_Chronotif_Panel)
     private val wm = ctx.getSystemService(WindowManager::class.java)
     /** Whether this panel's Backdrop blurs, as when it was built. */
     private val blur = Backdrop.blurs(ctx)
@@ -371,12 +366,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
             addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
         }
         // Both come from the system, which reaches non-exported receivers.
-        if (Build.VERSION.SDK_INT >= 33) {
-            ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @SuppressLint("UnspecifiedRegisterReceiverFlag") // The flags only exist from API 33.
-            ctx.registerReceiver(receiver, filter)
-        }
+        ctx.registerReceiver(receiver, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
         StatusBarSwipe.ownUiVisible(true)
         view.shown(pulling, timing)
         // Opened without a pull, it slides in the way a full pull ends.
