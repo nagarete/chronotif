@@ -424,6 +424,10 @@ Each release includes an APK and its SHA-256 checksum, named `chronotif-<tag>.ap
 `chronotif-<tag>.apk.sha256`. The in-app updater builds the download URLs from the tag, so keep
 these names.
 
+A pull request runs its checks side by side, each on its own runner: the tests, lint, the stable
+and nightly release builds, and a debug APK for testers, under *test APK* in the Checks tab. Pushes
+to main run them in one job, which saves the Gradle cache that publishes reuse.
+
 `versionName` in `app/build.gradle.kts` is the next stable version. Nightlies append
 `-nightly.<build>` and use tags `nightly-<version>-<build>`. Their version codes increase with
 the build number; the stable version reserves the highest code in that version's range so
