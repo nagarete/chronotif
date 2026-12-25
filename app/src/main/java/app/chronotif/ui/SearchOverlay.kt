@@ -141,6 +141,10 @@ class SearchOverlay private constructor(
     private var keyboardUp = false
     /** Data arrived while off screen; shown once back on it. */
     private var stale = false
+    /** Off screen since being shown, so a late match waits for the return instead of loading thumbnails. */
+    private var away = false
+    /** Stops the thumbnails still loading for the rows on screen. */
+    private var thumbnailLoads = ArrayList<() -> Boolean>()
 
     private class AppKey(val app: Launchable, val key: AppMatch.Key)
     private class ContactKey(val contact: Contact, val key: AppMatch.Key, val digits: List<String>)
@@ -357,6 +361,7 @@ class SearchOverlay private constructor(
         val ask = ++asked
         if (AppMatch.fold(query).isEmpty()) {
             shown = null
+            stopThumbnails()
             resultsScroll.visibility = GONE
             spacer.visibility = VISIBLE
             // With Suggestions off the field sits alone at the bottom, as when no app has notified yet.
@@ -375,7 +380,8 @@ class SearchOverlay private constructor(
         val app = context.applicationContext
         // Typing faster than matching: only the latest query is matched, and only its result shows.
         lane.run({ if (ask == asked) find(app, query, ask) else null }) { found ->
-            if (found != null && ask == asked && !closing) show(found)
+            if (found == null || ask != asked || closing) return@run
+            if (away) stale = true else show(found)
         }
     }
 
@@ -404,6 +410,13 @@ class SearchOverlay private constructor(
         return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition)
     }
 
+    /** Stops the loading thumbnails of rows that are gone; true when any was still loading. */
+    private fun stopThumbnails(): Boolean {
+        val stopped = thumbnailLoads.count { it() }
+        thumbnailLoads.clear()
+        return stopped > 0
+    }
+
     /** Lays out what [find] matched, under the answer and over the web row. */
     private fun show(found: Found) {
         val query = found.query
@@ -419,6 +432,8 @@ class SearchOverlay private constructor(
             appsShown = AppMatch.SHOWN
         }
         shownQuery = query
+        val oldLoads = thumbnailLoads
+        thumbnailLoads = ArrayList()
         results.removeAllViews()
         dictionaryState = Dictionary.state()
         progressLabel = null
@@ -474,6 +489,8 @@ class SearchOverlay private constructor(
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
         results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
+        // Last, so a file that's still in the results keeps the load it already had.
+        oldLoads.forEach { it() }
         resultsScroll.scrollTo(0, 0)
     }
 
@@ -1097,7 +1114,7 @@ class SearchOverlay private constructor(
             icon.imageTintList = null
             icon.scaleType = ImageView.ScaleType.CENTER_CROP
             icon.setImageDrawable(it)
-        }
+        }?.let { thumbnailLoads += it }
         addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
         val music = if (f.kind == FoundFile.Kind.AUDIO) listOfNotNull(f.artist, f.album).joinToString(" · ").ifEmpty { null } else null
         val changed = android.text.format.DateUtils.formatDateTime(context, f.modified * 1000,
@@ -1327,6 +1344,7 @@ class SearchOverlay private constructor(
     override fun close() {
         if (closing) return
         closing = true
+        stopThumbnails()
         ExchangeRates.cancel(ratesArrived)
         hideKeyboard()
         animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
@@ -1340,6 +1358,7 @@ class SearchOverlay private constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        away = false
         val parent = parent as? ViewGroup
         if (Build.VERSION.SDK_INT >= 31 && parent != null) {
             val blur = android.graphics.RenderEffect.createBlurEffect(
@@ -1374,6 +1393,9 @@ class SearchOverlay private constructor(
         Dictionary.unwatch(onDictionary)
         // Rates still on their way would keep this view alive; redraw on return instead.
         if (ExchangeRates.cancel(ratesArrived)) stale = true
+        // So would thumbnails, and nothing loads for a Search that has left the screen.
+        away = true
+        if (stopThumbnails()) stale = true
         super.onDetachedFromWindow()
 
     }
