@@ -1846,7 +1846,14 @@ class SetupActivity : Activity() {
                             getString(R.string.qr_tile_label),
                             Icon.createWithResource(context, R.drawable.ic_qr),
                             mainExecutor,
-                        ) { body.post { if (current == Section.LOCK) reshow() } }
+                        ) { result ->
+                            // Android answers before it binds the tile, so onTileAdded may not have run yet.
+                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                Prefs.qrTileAdded = true
+                            }
+                            body.post { if (current == Section.LOCK) reshow() }
+                        }
                     })
                 })
             }
