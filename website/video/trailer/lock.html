@@ -381,6 +381,8 @@ function render(t) {
   $("capB").style.opacity = clamp((t - t0 - 0.15) / 0.3);
   $("full").innerHTML = FULL.filter(([f0, f1]) => t >= f0 && t < f1).map(([f0, f1, html]) =>
     `<div class="full" style="opacity:${f0 === 0 ? 1 - k(t, f1 - XF, f1) : k(t, f0, f0 + XF)}">${html}</div>`).join("");
+  // render.mjs awaits this, so no frame is taken before its screens are decoded.
+  return Promise.all([...document.images].map((im) => im.decode().catch(() => {})));
 }
 window.render = render;
 window.DURATION = 54.6;
