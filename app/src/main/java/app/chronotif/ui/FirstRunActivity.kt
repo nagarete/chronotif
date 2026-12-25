@@ -3,8 +3,6 @@
 package app.chronotif.ui
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -33,7 +31,7 @@ import app.chronotif.core.Usage
 /**
  * First run (ADR 0083): one page at a time, from a welcome whose See it opens the Panel with
  * sample cards, through each permission, to a done page that tells of Auto-update and Usage data.
- * Every page has Not now, and Skip setup leaves for Settings, whose General page keeps the checklist.
+ * Both permission pages have Not now, and Skip setup leaves for Settings, whose General page keeps the checklist.
  */
 class FirstRunActivity : Activity() {
 
@@ -232,7 +230,7 @@ class FirstRunActivity : Activity() {
         }
         buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
             asked = Page.LISTENER
-            openListenerSettings()
+            openListenerPage()
         })
     }
 
@@ -244,7 +242,7 @@ class FirstRunActivity : Activity() {
             return
         }
         // Android 11+ opens the whole list of apps, whatever package the intent names.
-        if (Build.VERSION.SDK_INT >= 30) body(getString(R.string.first_run_overlay_find), top = 16)
+        body(getString(R.string.first_run_overlay_find), top = 16)
         buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
             asked = Page.OVERLAY
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -253,16 +251,8 @@ class FirstRunActivity : Activity() {
 
     private fun xiaomi() {
         heading(getString(R.string.first_run_xiaomi_title), getString(R.string.first_run_xiaomi_body))
-        row(getString(R.string.perm_autostart), getString(R.string.perm_autostart_desc)) {
-            open(Intent().setComponent(
-                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            ))
-        }
-        row(getString(R.string.perm_xiaomi), getString(R.string.perm_xiaomi_desc)) {
-            open(Intent("miui.intent.action.APP_PERM_EDITOR")
-                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                .putExtra("extra_pkgname", packageName))
-        }
+        row(getString(R.string.perm_autostart), getString(R.string.perm_autostart_desc)) { openXiaomiAutostart() }
+        row(getString(R.string.perm_xiaomi), getString(R.string.perm_xiaomi_desc)) { openXiaomiPermissions() }
         buttons(null, getString(R.string.first_run_next) to ::next)
     }
 
@@ -382,27 +372,5 @@ class FirstRunActivity : Activity() {
         setTextColor(if (filled) c.onPrimary else c.primary)
         background = Ui.pressable(if (filled) c.primary else 0, dp(24).toFloat(), if (filled) 0x33FFFFFF else c.ripple)
         setOnClickListener { onClick() }
-    }
-
-    private fun openListenerSettings() {
-        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-            ComponentName(this, ListenerService::class.java).flattenToString(),
-        )
-        if (!tryOpen(detail)) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    /** Opens a settings screen, falling back to this app's info page. */
-    private fun open(intent: Intent) {
-        if (!tryOpen(intent)) tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-    }
-
-    private fun tryOpen(intent: Intent) = try {
-        startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
     }
 }

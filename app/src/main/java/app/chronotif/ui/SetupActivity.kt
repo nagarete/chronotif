@@ -4,7 +4,6 @@ package app.chronotif.ui
 
 import android.app.Activity
 import android.app.StatusBarManager
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -834,18 +833,10 @@ class SetupActivity : Activity() {
         }
         if (isXiaomi) group(R.string.setup_xiaomi) {
             permission(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
-                open(
-                    Intent().setComponent(
-                        ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-                    ),
-                )
+                openXiaomiAutostart()
             }
             permission(R.string.perm_xiaomi, R.string.perm_xiaomi_desc, granted = null) {
-                open(
-                    Intent("miui.intent.action.APP_PERM_EDITOR")
-                        .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                        .putExtra("extra_pkgname", packageName),
-                )
+                openXiaomiPermissions()
             }
         }
         group {
@@ -2279,27 +2270,7 @@ class SetupActivity : Activity() {
         // Granted but not connected (process killed and never rebound): ask to reconnect first.
         if (Prefs.enabled && ListenerService.instance == null) ListenerService.follow(this)
         listenerAsked = !ListenerService.isEnabled(this)
-        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-            ComponentName(this, ListenerService::class.java).flattenToString(),
-        )
-        if (!tryOpen(detail)) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    /** Opens a settings screen, falling back to this app's info page. */
-    private fun open(intent: Intent) {
-        if (!tryOpen(intent)) {
-            tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
-    }
-
-    private fun tryOpen(intent: Intent) = try {
-        startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+        openListenerPage()
     }
 
     // --- Search ---
