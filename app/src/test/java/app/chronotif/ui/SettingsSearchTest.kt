@@ -104,6 +104,18 @@ class SettingsSearchTest {
         assertTrue(texts(o.root).contains(o.activity.getString(R.string.card_size, 120)))
     }
 
+    @Test fun `opened again, search knows what changed since`() {
+        val o = open()
+        o.field.setText("clock size")
+        o.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        Prefs.headerClockSize = 77
+        val hint = o.activity.getString(R.string.settings_search_hint)
+        all(o.root).first { it.contentDescription == hint && it.isClickable && it.isShown }.performClick()
+        // At once, as words said by voice arrive.
+        o.field.setText("clock size")
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.header_clock_size, 77)))
+    }
+
     @Test fun `picking a result opens its page and closes search`() {
         val o = open()
         o.field.setText("clock size")

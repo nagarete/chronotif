@@ -2552,6 +2552,8 @@ class SetupActivity : Activity() {
     private fun openSearch(text: String? = null) {
         searching = true
         updateBack()
+        // What was typed or said now is matched against the settings as they are now.
+        index = null
         searchLayer.visibility = View.VISIBLE
         query.setText(text ?: "")
         query.setSelection(query.text.length)
@@ -2561,7 +2563,7 @@ class SetupActivity : Activity() {
         searchLayer.postOnAnimation {
             searchLayer.post {
                 if (!searching) return@post
-                index = buildIndex()
+                if (index == null) index = buildIndex()
                 for (i in resultRows.size until RESULTS) resultRow(i).view.visibility = View.GONE
             }
         }
