@@ -47,6 +47,15 @@ class UsageTest {
     }
 
     @Test
+    fun aWrappedCrashSendsTheFramesOfItsCause() {
+        fun frame(name: String) = arrayOf(StackTraceElement(name, "onCreate", "$name.kt", 1))
+        val cause = IllegalStateException().apply { stackTrace = frame("app.chronotif.Broken") }
+        val props = Usage.crashProps(RuntimeException("Unable to start activity", cause).apply { stackTrace = frame("android.app.ActivityThread") })
+        assertEquals("java.lang.RuntimeException", props["exception"])
+        assertEquals("app.chronotif.Broken.onCreate(app.chronotif.Broken.kt:1)", props["frames"])
+    }
+
+    @Test
     fun namesTheMakersSystem() {
         fun sys(vararg props: Pair<String, String>) = Usage.system { props.toMap()[it] }
         assertEquals("HyperOS 3.0", sys("ro.mi.os.version.name" to "OS3.0", "ro.miui.ui.version.name" to "V816"))
