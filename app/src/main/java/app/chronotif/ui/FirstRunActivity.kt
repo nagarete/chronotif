@@ -64,12 +64,8 @@ class FirstRunActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         Prefs.firstRunStarted = true
         savedInstanceState?.let { s ->
             page = s.getString(PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: page

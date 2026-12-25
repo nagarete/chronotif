@@ -196,11 +196,7 @@ class SetupActivity : Activity() {
             finish()
             return
         }
-        Ui.edgeToEdge(window)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         wide = resources.configuration.screenWidthDp >= 600
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

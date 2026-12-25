@@ -486,31 +486,21 @@ class LockActivity : Activity(), NotifList.Host {
             if (then != null) Tutorial.notice(TutorialSource.Event.UNLOCK_ASKED)
             return
         }
-        val km = getSystemService(KeyguardManager::class.java)
-        if (!km.isKeyguardLocked) {
+        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             then?.invoke()
             if (!stay) finish()
             return
         }
         unlocking = true
-        km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() {
-                unlocking = false
-                LockSession.unlocked()
-                then?.invoke()
-                if (!stay) finish()
-            }
-
-            override fun onDismissCancelled() {
-                unlocking = false
-                dwell()
-            }
-
-            override fun onDismissError() {
-                unlocking = false
-                dwell()
-            }
-        })
+        askUnlock(refused = {
+            unlocking = false
+            dwell()
+        }) {
+            unlocking = false
+            LockSession.unlocked()
+            then?.invoke()
+            if (!stay) finish()
+        }
     }
 
     // --- Tap the Pile to open it; swipe up from Tap to unlock to unlock; pull down at the top for Search.

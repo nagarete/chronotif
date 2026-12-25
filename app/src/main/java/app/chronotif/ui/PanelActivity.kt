@@ -38,8 +38,7 @@ class PanelActivity : Activity(), NotifList.Host {
         val seeIt = intent.getBooleanExtra(EXTRA_SEE_IT, false)
         val source = if (seeIt) Tutorial.sampleSource(this) else Tutorial.source ?: CardSource.Real
         panel = PanelView(this, this, blur, source = source, seeIt = seeIt) {
-            finish()
-            noTransition()
+            finishQuietly()
         }
         setContentView(panel)
         handleFocus(intent)
@@ -88,19 +87,7 @@ class PanelActivity : Activity(), NotifList.Host {
 
     // --- Host ---
 
-    override fun launched() {
-        finish()
-        noTransition()
-    }
+    override fun launched() = finishQuietly()
 
     override fun guarded(action: () -> Unit) = action()
-
-    @Suppress("DEPRECATION")
-    private fun noTransition() {
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-        } else {
-            overridePendingTransition(0, 0)
-        }
-    }
 }

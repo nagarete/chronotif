@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -59,11 +58,8 @@ class TutorialActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         val c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         part = (savedInstanceState?.getString(EXTRA_PART) ?: intent.getStringExtra(EXTRA_PART))
             ?.let { runCatching { Tutorial.Part.valueOf(it) }.getOrNull() } ?: part
         finished = savedInstanceState?.getBoolean(STATE_FINISHED) ?: false
