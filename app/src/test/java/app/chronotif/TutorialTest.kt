@@ -258,6 +258,16 @@ class TutorialTest {
     }
 
     @Test
+    fun aStepsSettingsButtonIsNotTheIntentThatStartedSettings() {
+        // For the same intent, Android would only bring the task forward and open no page.
+        Tutorial.steps(Tutorial.Part.HANDLE).flatMap { it.extras }.first { it.label == R.string.tutorial_gestures }.act(context)
+        val page = shadowOf(context as Application).nextStartedActivity
+        val settings = android.content.Intent(context, app.chronotif.ui.SetupActivity::class.java)
+        assertEquals(settings.component, page.component)
+        assertFalse(page.filterEquals(settings))
+    }
+
+    @Test
     fun aPartContinuesWhereItWasLeft() {
         Tutorial.start(context, part)
         Tutorial.next(context)

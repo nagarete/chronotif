@@ -380,10 +380,17 @@ object Tutorial {
         HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
     }
 
+    /**
+     * Sets a Settings page opened from the Tutorial apart from Settings itself. The two share a task,
+     * and for the same intent that started a task Android only brings it forward, opening no page.
+     */
+    const val SETTINGS_ACTION = "app.chronotif.TUTORIAL_SETTINGS"
+
     /** Opens Settings at [section], on its Tab [tab] (a Tab's string name) when it has Tabs. */
     private fun openSettings(ctx: Context, section: String, tab: String? = null) {
         if (tab != null) Prefs.setSettingsTab(section, tab)
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
+            .setAction(SETTINGS_ACTION)
             .putExtra(app.chronotif.ui.SETTINGS_SECTION, section)
             .putExtra(app.chronotif.ui.SETTINGS_FROM_TUTORIAL, true)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
