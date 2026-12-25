@@ -356,6 +356,7 @@ class FirstRunActivity : Activity() {
                 addView(Ui.text(context, 13.5f, c.textSecondary).apply { text = desc }, Ui.lp().apply { topMargin = dp(3) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(switch, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+            accessibilityDelegate = M3Switch.RowAccessibility(switch)
             setOnClickListener { set(!switch.isChecked) }
         }, Ui.lp().apply { topMargin = dp(16) })
     }
