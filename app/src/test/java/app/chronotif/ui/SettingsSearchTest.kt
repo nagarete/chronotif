@@ -343,6 +343,20 @@ class SettingsSearchTest {
         assertTrue(all(line).any { it.tag == R.string.handle_fill && it.isShown && !it.isEnabled })
     }
 
+    @Test fun `a slider moved by a keyboard counts as let go once it rests`() {
+        val root = openSection(R.string.handle_enabled)
+        fun bar() = all(all(root).first { it.tag == R.string.handle_opacity }).filterIsInstance<android.widget.SeekBar>().single()
+        val before = bar()
+        before.progress = 1
+        before.requestFocus()
+        before.onKeyDown(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Not between steps", bar() === before)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        // Letting go builds the page again, so its previews catch up, with the focus kept.
+        assertTrue(bar() !== before)
+        assertTrue(bar().isFocused)
+    }
+
     @Test fun `badge finds Count, and pending finds the Pending colour`() {
         val o = open()
         o.field.setText("badge")

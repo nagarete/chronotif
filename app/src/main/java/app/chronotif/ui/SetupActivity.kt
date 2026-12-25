@@ -153,6 +153,8 @@ class SetupActivity : Activity() {
         const val SETTLE_MS = 2000L
         /** How long after the first Back a second one leaves settings; a short toast's length. */
         const val LEAVE_WINDOW_MS = 2000L
+        /** How long after its last step a slider moved without touch counts as let go. */
+        const val SLIDER_SETTLE_MS = 700L
         const val REQUEST_SEARCH_PERMISSION = 10
         const val REQUEST_SPEECH = 1
         const val REQUEST_PREVIEW_WALLPAPER = 2
@@ -3548,19 +3550,47 @@ class SetupActivity : Activity() {
             if (note != null) addView(text(note, 13.5f, secondary = true), gap(2))
         }
         target.addView(row, Ui.lp())
+        var touching = false
+        // TalkBack and a keyboard move the bar with no touch to end, so a pause in the steps ends it.
+        val settle = Runnable {
+            if (!bar.isAttachedToWindow) return@Runnable
+            val spoken = bar.isAccessibilityFocused
+            val focused = bar.isFocused
+            onDone?.invoke()
+            if (spoken || focused) refocus(title, spoken)
+        }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 valueView.text = value(p)
                 onChange(p)
                 changed()
+                if (touching || onDone == null) return
+                s.removeCallbacks(settle)
+                s.postDelayed(settle, SLIDER_SETTLE_MS)
             }
-            override fun onStartTrackingTouch(s: SeekBar) {}
+            override fun onStartTrackingTouch(s: SeekBar) {
+                touching = true
+                s.removeCallbacks(settle)
+            }
             override fun onStopTrackingTouch(s: SeekBar) {
+                touching = false
                 onDone?.invoke()
             }
         })
         return row
+    }
+
+    /** Puts focus back on [title]'s slider once the page was built again, so the next step goes to it. */
+    private fun refocus(title: Int, spoken: Boolean) {
+        page.post {
+            fun bar(v: View): SeekBar? = v as? SeekBar ?: (v as? ViewGroup)?.let { g ->
+                (0 until g.childCount).firstNotNullOfOrNull { bar(g.getChildAt(it)) }
+            }
+            val bar = body.findViewWithTag<View>(title)?.let(::bar) ?: return@post
+            bar.requestFocus()
+            if (spoken) bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
     }
 
     /** One colour dot; picked, it's ringed in the accent colour. */
