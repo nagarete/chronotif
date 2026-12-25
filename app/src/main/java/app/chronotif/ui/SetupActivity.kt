@@ -310,8 +310,11 @@ class SetupActivity : Activity() {
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
     private val onUpdater = { if (current == Section.UPDATES) refreshAll() }
 
-    /** The Search page follows the dictionary's download the same way. */
-    private val onDictionary = { if (current == Section.SEARCH) refreshAll() }
+    /**
+     * The Search page follows the dictionary's download the same way. Only the page: building the
+     * section list again on every percent would drop a tap on it.
+     */
+    private val onDictionary = { if (current == Section.SEARCH) refreshers.forEach { it() } }
 
     override fun onResume() {
         super.onResume()

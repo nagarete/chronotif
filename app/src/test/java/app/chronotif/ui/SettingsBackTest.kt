@@ -99,6 +99,19 @@ class SettingsBackTest {
         assertEquals(90f, row.getChildAt(row.childCount - 1).rotation)
     }
 
+    @Test fun `the dictionary's progress leaves the section list as it is`() {
+        val activity = open()
+        activity.openSection(R.string.setup_search)
+        activity.back()
+        fun row() = all(activity.window.decorView).first {
+            it is android.widget.TextView && it.isShown && it.text == activity.getString(R.string.setup_tips)
+        }
+        val before = row()
+        app.chronotif.Dictionary.turnOff(context)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(before === row())
+    }
+
     @Test fun `the bar's arrow returns from a page to the list`() {
         val activity = open()
         activity.openSection(R.string.setup_tips)
