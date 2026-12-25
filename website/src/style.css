@@ -8,7 +8,6 @@
   --bg: #0b0c0e;
   --bg-raise: #121316;
   --card: rgba(44, 44, 46, 0.92);
-  --card-receded: rgba(44, 44, 46, 0.62);
   --line: rgba(235, 235, 245, 0.1);
   --text: #f4f4f6;
   --text-2: rgba(235, 235, 245, 0.66);
@@ -247,8 +246,10 @@ q {
   gap: 0.75rem;
 }
 
-/* A phone-shaped frame around a 1280×2772 screenshot. */
-.phone {
+/* A phone-shaped frame around a screenshot, a release video or the illustration. */
+.phone,
+.trailer__video,
+.demo__device {
   margin: 0;
   padding: 0.45rem;
   border-radius: 2.4rem;
@@ -506,15 +507,6 @@ q {
 }
 .trailer__copy p {
   color: var(--text-2);
-}
-.trailer__video {
-  margin: 0;
-  padding: 0.45rem;
-  border-radius: 2.4rem;
-  background: #1a1b1e;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 2.5rem 5rem -1.5rem rgba(0, 0, 0, 0.7);
 }
 .trailer__video video {
   display: block;
@@ -874,14 +866,6 @@ q {
     margin-inline: auto;
   }
 }
-.demo__device {
-  padding: 0.45rem;
-  border-radius: 2.4rem;
-  background: #1a1b1e;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 2.5rem 5rem -1.5rem rgba(0, 0, 0, 0.7);
-}
 .demo__screen {
   height: 36rem;
   -webkit-mask-image: linear-gradient(#000 85%, transparent);
@@ -930,9 +914,6 @@ q {
   font-weight: 650;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-}
-.d-head:first-child {
-  margin-top: 0;
 }
 .d-head--priority {
   color: var(--accent-soft);
@@ -1011,24 +992,12 @@ button.d-clear:hover {
   color: rgba(235, 235, 245, 0.6);
   -webkit-line-clamp: 1;
 }
-.d-card--ongoing {
-  padding-block: 0.5rem;
-}
-.d-card--ongoing .d-icon {
-  width: 1.6rem;
-  height: 1.6rem;
-  font-size: 0.75rem;
-}
-.d-card--ongoing {
-  grid-template-columns: 1.6rem minmax(0, 1fr);
-}
 .d-running {
   margin: 0.7rem 0 0;
   text-align: center;
 }
 .d-progress {
   height: 3px;
-  margin-top: 0.45rem;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.15);
 }
@@ -1098,12 +1067,9 @@ button.d-clear:hover {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.6rem;
   align-items: center;
-  color: var(--muted, rgba(255, 255, 255, 0.6));
+  color: rgba(255, 255, 255, 0.6);
   font-size: 0.65rem;
   font-variant-numeric: tabular-nums;
-}
-.d-seek .d-progress {
-  margin: 0;
 }
 .d-seek .d-progress i::after {
   content: "";
@@ -1135,7 +1101,7 @@ button.d-clear:hover {
   -webkit-line-clamp: 1;
 }
 
-/* A Conversation stack's message count, on the icon where the app puts it on the Avatar. */
+/* A stack's count, on the icon where the app puts it on the Avatar. */
 .d-count {
   position: absolute;
   top: -0.3rem;
@@ -1599,9 +1565,4 @@ button.d-clear:hover {
     opacity: 1;
     transform: none;
   }
-}
-
-.d-empty {
-  padding: 0.65rem 0.35rem;
-  color: rgba(235, 235, 245, 0.6);
 }
