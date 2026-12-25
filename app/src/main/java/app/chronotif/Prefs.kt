@@ -90,8 +90,8 @@ object Prefs {
         opened = null
         if (notifiedDirty) main.removeCallbacks(notifiedWrite)
         notifiedDirty = false
-        // Asked before either writes its marker, which would make a new install look old.
-        val old = existingInstall(context)
+        // Asked at most once, and before the first marker is written, which would make a new install look old.
+        val old = lazy(LazyThreadSafetyMode.NONE) { existingInstall(context) }
         keepOldDefaults(old)
         keepOldGestures(old)
         keepOldOpacity(old)
@@ -103,19 +103,25 @@ object Prefs {
     }
 
     /**
+     * Runs once per install, told by [marker]: an [old] one has [keep] write the defaults it had.
+     * [old] is a package lookup, so it's only asked while a marker is missing.
+     */
+    private inline fun once(marker: String, old: Lazy<Boolean>, keep: (SharedPreferences.Editor) -> Unit) {
+        if (sp.getBoolean(marker, false)) return
+        val edit = sp.edit()
+        if (old.value) keep(edit)
+        edit.putBoolean(marker, true).apply()
+    }
+
+    /**
      * Two defaults changed in 0.2.7: the lock-screen view shows whenever there are notifications,
      * and Search's currency rates are on (ADR 0015). An install from before keeps what it had: its
      * first start after the update writes the old default into each of these it never set. A new
      * install, with nothing saved yet, gets the new ones. Runs once.
      */
-    private fun keepOldDefaults(old: Boolean) {
-        if (sp.getBoolean(DEFAULTS_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            if (!sp.contains("lock_mode")) edit.putInt("lock_mode", LOCK_WHEN_NEW)
-            if (!sp.contains("currency_rates")) edit.putBoolean("currency_rates", false)
-        }
-        edit.putBoolean(DEFAULTS_SETTLED, true).apply()
+    private fun keepOldDefaults(old: Lazy<Boolean>) = once(DEFAULTS_SETTLED, old) { edit ->
+        if (!sp.contains("lock_mode")) edit.putInt("lock_mode", LOCK_WHEN_NEW)
+        if (!sp.contains("currency_rates")) edit.putBoolean("currency_rates", false)
     }
 
     private const val DEFAULTS_SETTLED = "defaults_0_2_7"
@@ -135,15 +141,10 @@ object Prefs {
      * hold is Sleep. An install from before keeps the map it had, written into each gesture it
      * never set, so nobody's handle changes under their finger. Runs once.
      */
-    private fun keepOldGestures(old: Boolean) {
-        if (sp.getBoolean(GESTURES_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            for (g in app.chronotif.core.HandleGesture.entries) {
-                if (!sp.contains("handle_gesture_${g.key}")) edit.putString("handle_gesture_${g.key}", g.before.key)
-            }
+    private fun keepOldGestures(old: Lazy<Boolean>) = once(GESTURES_SETTLED, old) { edit ->
+        for (g in app.chronotif.core.HandleGesture.entries) {
+            if (!sp.contains("handle_gesture_${g.key}")) edit.putString("handle_gesture_${g.key}", g.before.key)
         }
-        edit.putBoolean(GESTURES_SETTLED, true).apply()
     }
 
     private const val GESTURES_SETTLED = "defaults_0_3_3"
@@ -152,11 +153,8 @@ object Prefs {
      * A new install's edge handle starts faint, at [HANDLE_OPACITY_NEW]. An install from before
      * keeps the full-strength handle it had until the user moves the slider. Runs once.
      */
-    private fun keepOldOpacity(old: Boolean) {
-        if (sp.getBoolean(OPACITY_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old && !sp.contains("handle_opacity")) edit.putInt("handle_opacity", HANDLE_OPACITY_MAX)
-        edit.putBoolean(OPACITY_SETTLED, true).apply()
+    private fun keepOldOpacity(old: Lazy<Boolean>) = once(OPACITY_SETTLED, old) { edit ->
+        if (!sp.contains("handle_opacity")) edit.putInt("handle_opacity", HANDLE_OPACITY_MAX)
     }
 
     private const val OPACITY_SETTLED = "defaults_handle_opacity"
@@ -166,14 +164,9 @@ object Prefs {
      * before keeps the wallpaper's accent and the small half circle it had, written into each it
      * never set, so nobody's look changes on an update. Runs once.
      */
-    private fun keepOldLook(old: Boolean) {
-        if (sp.getBoolean(LOOK_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            if (!sp.contains("appearance_accent")) edit.putString("appearance_accent", Appearance.Accent.WALLPAPER.key)
-            if (!sp.contains("handle_shape")) edit.putInt("handle_shape", SHAPE_HALF_SMALL)
-        }
-        edit.putBoolean(LOOK_SETTLED, true).apply()
+    private fun keepOldLook(old: Lazy<Boolean>) = once(LOOK_SETTLED, old) { edit ->
+        if (!sp.contains("appearance_accent")) edit.putString("appearance_accent", Appearance.Accent.WALLPAPER.key)
+        if (!sp.contains("handle_shape")) edit.putInt("handle_shape", SHAPE_HALF_SMALL)
     }
 
     private const val LOOK_SETTLED = "defaults_blue_button"
@@ -373,7 +366,7 @@ object Prefs {
         NotifStore.changed()
     }
 
-    /** Off withholds the edge handle and lock-screen view without touching their settings. */
+    /** Off stops Chronotif in the background, the listener and update checks included (ADR 0075); its settings are kept. */
     var enabled by Flag("enabled", true)
 
     /** One app's one-message chats from different people fold into one App stack; off, each chat stands alone (ADR 0049). */
@@ -521,16 +514,7 @@ object Prefs {
 
     /** Stock's numbers saved as the user's own, so a change made under Stock starts from them. */
     private fun leaveStock() {
-        if (!stock) return
-        val s = stockStyle
-        sp.edit()
-            .putBoolean("appearance_stock", false)
-            .putInt("appearance_blur", s.blur)
-            .putInt("appearance_dim_blurred", s.dimBlurred)
-            .putInt("appearance_dim_plain", s.dimPlain)
-            .putInt("appearance_card_opacity", s.opacity)
-            .putString("appearance_finish", s.finish.key)
-            .apply()
+        if (stock) applyStyle(stockStyle)
     }
 
     /** The Backdrop's blur in percent of [Appearance.BLUR_MAX_DP] (ADR 0033). */
@@ -1091,9 +1075,7 @@ object Prefs {
     var usageSetupSince by Moment("usage_setup_since", 0L)
 
     /** The setup steps already queued for this install, so each goes once. */
-    var usageStepsSent: Set<String>
-        get() = sp.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
-        set(v) = sp.edit().putStringSet("usage_steps_sent", v).apply()
+    val usageStepsSent: Set<String> get() = sp.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
 
     /** Setup steps waiting to be sent, in [app.chronotif.core.Usage.encodeSteps]'s form. */
     val usageSteps: String? get() = sp.getString("usage_steps", null)
