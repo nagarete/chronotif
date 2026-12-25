@@ -20,8 +20,8 @@ import app.chronotif.ui.ShortcutPicker
  * notifications (see GLOSSARY). A part is a few steps; each asks the user to try one thing,
  * shows when it worked, and moves on with Continue, whether or not they tried.
  *
- * A run lives only in memory: it ends once the tutorial screen, the Panel and Search are all
- * gone, or Android stops Chronotif, and the real Panel is back at once. Only the step reached
+ * A run lives only in memory: it ends once every [Surface] it shows on is gone, or Android
+ * stops Chronotif, and the real Panel is back at once. Only the step reached
  * is saved, so the part continues there next time.
  *
  * A part keeps the user's notifications and Custom actions untouched and sends nothing anywhere;
@@ -97,7 +97,6 @@ object Tutorial {
 
     private val shown = HashSet<Surface>()
 
-    /** The tutorial screen, the Panel or Search (from the edge handle) came up, or went. */
     fun isShown(surface: Surface) = surface in shown
 
     fun shown(surface: Surface, on: Boolean) {

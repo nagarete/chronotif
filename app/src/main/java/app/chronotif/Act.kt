@@ -12,8 +12,8 @@ import android.os.Build
 import android.os.Bundle
 
 /**
- * Performs notification interactions on behalf of the user. A made-up notification ([Entry.isSample])
- * is never acted on: its source handles what the user does with it, and this is the backstop.
+ * Performs notification interactions on behalf of the user. Opening, clearing and snoozing skip a
+ * made-up notification ([Entry.isSample]); [CardSource.Real] guards its buttons and replies.
  */
 object Act {
 
