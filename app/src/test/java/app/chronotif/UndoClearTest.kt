@@ -53,6 +53,7 @@ class UndoClearTest {
             cancelled += entries.map { it.sbn.id }
         }
         override fun action(context: Context, e: Entry, a: Notification.Action) = false
+        override fun dismissMedia(context: Context, e: Entry) = true
     }
 
     private val host = object : NotifList.Host {
@@ -326,10 +327,41 @@ class UndoClearTest {
         swipe("B")
         swipe("C")
         assertTrue(list.pile.single().keys.isEmpty())
+        // Android reports the finished clears gone.
+        for (id in cancelled) NotifStore.remove(sbn(id, plain(""), 0).key, null)
         pass(5100)
         list.render()
         assertTrue(list.pile.isEmpty())
         assertNull(list.undoRow)
+    }
+
+    @Test fun `closing a player offers no Undo, and leaves the one there`() {
+        abc()
+        swipe("B")
+        val player = post(4, Notification.Builder(context, "x").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Harbour Lights").setStyle(Notification.MediaStyle()).build(), 4000)
+        list.render()
+        list.onDismiss(player)
+        assertFalse(NotifStore.visible().any { it.key == player.key })
+        assertEquals("Still the card's", listOf("A", "Cleared", "C"), shown("A", "B", "C", "Harbour Lights", "Cleared"))
+        undo()
+        assertFalse("Undo brings back the card only", NotifStore.visible().any { it.key == player.key })
+        list.onDismiss(player)
+        assertNull(list.undoRow)
+    }
+
+    @Test fun `the Undo button follows the Corner radius`() {
+        for ((corner, radius) in listOf(0 to 0, 22 to 15)) {
+            Prefs.cardCorner = corner
+            open(onLock = false)
+            post(1, plain("A"), 1000)
+            swipe("A")
+            val button = views(list.undoRow!!).filterIsInstance<TextView>().single { it.text == "Undo" }
+            val shape = (button.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
+            assertEquals(radius * context.resources.displayMetrics.density,
+                (shape as android.graphics.drawable.GradientDrawable).cornerRadius, 0f)
+            undo()
+        }
     }
 
     @Test fun `the Tutorial's clears are final at once`() {

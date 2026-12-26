@@ -22,6 +22,8 @@ class Entry(
     var ranking: Ranking,
     override val alertTime: Long,
     override val arrivesInNew: Boolean = false,
+    /** What [seen] was for the post this one replaces. */
+    private val seenBefore: Map<MessageStamp, Int> = emptyMap(),
 ) : Meta {
     val key: String get() = sbn.key
     val n: Notification get() = sbn.notification
@@ -32,6 +34,17 @@ class Entry(
     /** Read from the messages when first asked for, rather than on every post. */
     override val onlyOwn by lazy { Content.onlyOwn(sbn.notification) }
     val clearable: Boolean get() = sbn.isClearable
+    /**
+     * Every message this chat has listed so far, with how often at most, read ones its app dropped
+     * since included: [NotifStore] tells a new message from one listed again by it. Worked out once
+     * the chat is posted again or cleared; the newest [SEEN_KEPT] are kept.
+     */
+    internal val seen: Map<MessageStamp, Int> by lazy {
+        val all = HashMap(seenBefore)
+        for ((message, count) in Content.incomingStamps(sbn.notification)) all.merge(message, count, ::maxOf)
+        if (all.size <= SEEN_KEPT) all
+        else all.entries.sortedByDescending { it.key.time }.take(SEEN_KEPT).associate { it.key to it.value }
+    }
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
     /**
      * Includes the system's auto-grouping, so its empty summaries can be hidden too. Android can group
@@ -48,6 +61,7 @@ class Entry(
     companion object {
         /** The package prefix of made-up notifications. */
         const val SAMPLE_PREFIX = "app.chronotif.sample."
+        private const val SEEN_KEPT = 200
     }
 }
 
@@ -105,31 +119,41 @@ object NotifStore {
 
     /**
      * A notification as it was swiped away: its newest incoming message, or what it said when it has
-     * none, hidden until [until] (uptime). [cleared] are its messages when it was cleared.
+     * none. [cleared] are its messages when it was cleared, and [seen] all it had shown by then
+     * ([Entry.seen]), null when it wasn't cleared. Hidden for as long as it's the one in
+     * [swiped] ([holds]).
      */
-    private class Swiped(val message: MessageStamp?, val signature: Int, val until: Long, val cleared: Set<String>)
+    class Swiped internal constructor(
+        val key: String,
+        internal val message: MessageStamp?,
+        internal val signature: Int,
+        internal val cleared: Set<String>,
+        internal val seen: Map<MessageStamp, Int>?,
+    )
 
     /**
      * [e]'s card was swiped or cleared away: it's hidden everywhere, the counts included, while
      * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
      * there after [waitMs], it shows again. Reposts that only refresh it, such as a player's progress,
      * stay hidden; one that brings something new ([news]), such as a new message, shows at once.
-     * With [cleared], only the new messages then show, not the ones that were cleared.
+     * With [cleared], only the new messages then show, not the ones that were cleared. Returns what
+     * hides it, for [holds], or null when it wasn't hidden.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long, cleared: Boolean = false) {
-        val now = entries[e.key] ?: return
+    fun hideUntilGone(e: Entry, waitMs: Long, cleared: Boolean = false): Swiped? {
+        val now = entries[e.key] ?: return null
         swiped.remove(e.key)?.let(main::removeCallbacksAndMessages)
-        val s = Swiped(Content.incomingMessage(e.n), Content.signature(e.n), SystemClock.uptimeMillis() + waitMs,
-            if (cleared) Content.incomingIds(e.n).toSet() else emptySet())
+        val s = Swiped(e.key, Content.incomingMessage(e.n), Content.signature(e.n),
+            if (cleared) Content.incomingIds(e.n).toSet() else emptySet(), if (cleared) e.seen else null)
         // Posted again during the swipe: the user never saw what's there now.
-        if (now !== e && news(now.n, s)) {
+        if (now !== e && news(now.n, s, arrived = now.alertTime > e.alertTime, alerted = alerts(now, since = e))) {
             hideCleared(e.key, s)
-            return
+            return null
         }
         swiped[e.key] = s
         // The lists and counts look again once it's due, whatever is open by then.
-        main.postAtTime({ if (swiped.remove(e.key) != null) changed() }, s, s.until)
+        main.postAtTime({ if (swiped.remove(e.key) != null) changed() }, s, SystemClock.uptimeMillis() + waitMs)
         changed()
+        return s
     }
 
     /** [key] got a new message after it was cleared: the ones cleared stay away. */
@@ -137,32 +161,51 @@ object NotifStore {
         if (s.cleared.isNotEmpty()) hidden.getOrPut(key) { HashSet() } += s.cleared
     }
 
-    /** Undoes [hideUntilGone] for [key]'s card, and [hideMessage] for [messages] of it. */
-    fun showAgain(key: String, messages: Set<String>) {
-        swiped.remove(key)?.let(main::removeCallbacksAndMessages)
+    /** Undoes the [hideUntilGone] that gave [s], and [hideMessage] for [messages] of [key]. */
+    fun showAgain(key: String, s: Swiped?, messages: Set<String>) {
+        if (s != null && holds(s)) {
+            swiped.remove(key)
+            main.removeCallbacksAndMessages(s)
+            // Asked for back, so a button pressed on it before the clear no longer hides it either.
+            presses -= key
+            confirming -= key
+        }
         hidden[key]?.let { if (it.removeAll(messages) && it.isEmpty()) hidden.remove(key) }
         changed()
     }
 
     /** Whether [key]'s card is hidden by [hideUntilGone] now. */
-    fun isHiding(key: String): Boolean {
-        val s = swiped[key] ?: return false
-        return key in entries && SystemClock.uptimeMillis() < s.until
-    }
+    fun isHiding(key: String): Boolean = key in swiped && key in entries
+
+    /** Whether [s] still hides its card: nothing new came for it, and nothing else was done with it since. */
+    fun holds(s: Swiped): Boolean = swiped[s.key] === s && s.key in entries
 
     /**
-     * Whether [n] brings something [s] didn't show: a newer incoming message, or for a notification
-     * without messages, other words. A player's or a download's progress, or a chat posted again
-     * without its read message, isn't.
+     * Whether [n] brings something [s] didn't show: a newer incoming message, for a notification
+     * without messages other words, or anything that [arrived] by [AlertClock], such as the same
+     * words alerting again (ADR 0086). In a cleared chat every message it hadn't shown yet counts,
+     * one that reached the phone late included. A player's or a download's progress, or a chat posted
+     * again without its read message, isn't.
      */
-    private fun news(n: Notification, s: Swiped): Boolean {
+    private fun news(n: Notification, s: Swiped, arrived: Boolean, alerted: Boolean): Boolean {
         val message = Content.incomingMessage(n)
         val was = s.message
-        if (message == null && was == null) return Content.signature(n) != s.signature
-        if (message == null) return false
-        if (was == null) return true
+        // Something else took the chat's place, such as a missed call.
+        if (message == null && was != null) return !Content.isChat(n)
+        if (s.seen != null) {
+            val listed = Content.incomingStamps(n, activeOnly = true)
+            if (listed.isNotEmpty()) return listed.any { (m, count) -> count > (s.seen[m] ?: 0) }
+        }
+        // A chat app that gives no message times: alerting again is all that tells the same words sent twice.
+        if (message != null && message.time == 0L && s.cleared.isEmpty() && alerted) return true
+        if (arrived || was == null && message != null) return true
+        if (message == null || was == null) return Content.signature(n) != s.signature
         return message.time > was.time || message.time == was.time && message.signature != was.signature
     }
+
+    /** Whether [e] was posted after [since], in its place, and Android alerted for it again (ADR 0086). */
+    private fun alerts(e: Entry, since: Entry): Boolean = e.sbn.postTime > since.sbn.postTime &&
+        e.ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT && e.n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
 
     fun hiddenMessages(key: String): Set<String> = hidden[key].orEmpty()
 
@@ -200,6 +243,13 @@ object NotifStore {
         return if (gone.isSummary || left.any { !it.isSummary }) emptyList()
             else left.filter { it.clearable && Prefs.levelOf(it).level != Level.EXCLUDED }
     }
+
+    /**
+     * Whether cancelling [e] would take along notifications not in [going]: Android cancels a group
+     * with its summary, so one that arrived just before would go unseen.
+     */
+    fun takesOthers(e: Entry, going: Set<String>): Boolean = e.isSummary && e.groupId != null &&
+        entries.values.any { !it.isSummary && it.groupId == e.groupId && it.key !in going }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
     fun newCount(): Int {
@@ -275,6 +325,7 @@ object NotifStore {
 
     fun post(sbn: StatusBarNotification, map: RankingMap) {
         put(sbn, map)
+        UndoClear.posted(sbn.key)
         changed()
     }
 
@@ -339,12 +390,6 @@ object NotifStore {
                 confirming -= sbn.key
             }
         }
-        swiped[sbn.key]?.let {
-            if (!news(n, it)) return@let
-            swiped.remove(sbn.key)
-            main.removeCallbacksAndMessages(it)
-            hideCleared(sbn.key, it)
-        }
         val live = Content.kind(sbn) != Kind.NOTIFICATION
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.
@@ -355,8 +400,14 @@ object NotifStore {
             conversation = !live && Content.isConversation(n),
             message = Content.incomingMessage(n), returned = returned,
             alerting = ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT)
-        entries.remove(sbn.key)
-        val e = Entry(sbn, ranking, alertTime, arrivesInNew(sbn, alertTime))
+        val last = entries.remove(sbn.key)
+        val e = Entry(sbn, ranking, alertTime, arrivesInNew(sbn, alertTime), last?.seen.orEmpty())
+        swiped[sbn.key]?.let {
+            if (!news(n, it, arrived = last != null && alertTime > last.alertTime, alerted = last != null && alerts(e, since = last))) return@let
+            swiped.remove(sbn.key)
+            main.removeCallbacksAndMessages(it)
+            hideCleared(sbn.key, it)
+        }
         entries[sbn.key] = e
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)

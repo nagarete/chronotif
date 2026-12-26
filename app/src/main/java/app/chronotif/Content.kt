@@ -225,6 +225,13 @@ class Content(
             n.category == Notification.CATEGORY_MESSAGE || n.extras.containsKey(Notification.EXTRA_MESSAGES)
 
         /**
+         * Whether [n] is a chat, even one with no message left: Android leaves the messages out of a
+         * MessagingStyle notification that has none, so [isConversation] can't tell without a category.
+         */
+        fun isChat(n: Notification): Boolean =
+            isConversation(n) || n.extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MessagingStyle") == true
+
+        /**
          * Which chat [n] belongs to, within its app: its conversation shortcut, else the chat's title,
          * else the notification's title (a one-to-one chat's is the sender). Some apps post a chat's
          * messages as separate notifications; this keeps them together (ADR 0049).
@@ -239,13 +246,24 @@ class Content(
             val x = n.extras
             if (x.containsKey(Notification.EXTRA_MESSAGES)) {
                 val last = latestIncoming(x) ?: return null
-                return MessageStamp(last.time, listOf(last.senderKey, last.sender?.toString(), last.body.toString()).hashCode())
+                return stamp(last)
             }
             if (!isConversation(n)) return null
             // Some chat apps supply only plain text. With no message timestamp, compare content.
             val body = x.getCharSequence(Notification.EXTRA_TEXT)?.takeIf { it.isNotBlank() } ?: return null
             return MessageStamp(0, listOf(x.getCharSequence(Notification.EXTRA_TITLE)?.toString(), body.toString()).hashCode())
         }
+
+        /**
+         * The incoming messages [n] lists, each with how many times it does: photos sent together can
+         * be alike in all but their picture, which some apps only load later. With [activeOnly], those
+         * Android keeps for context are left out.
+         */
+        fun incomingStamps(n: Notification, activeOnly: Boolean = false): Map<MessageStamp, Int> =
+            conversation(n.extras).filter { !it.own && (it.active || !activeOnly) }.groupingBy(::stamp).eachCount()
+
+        private fun stamp(m: Message) =
+            MessageStamp(m.time, listOf(m.senderKey, m.sender?.toString(), m.body.toString()).hashCode())
 
         /**
          * Drops the app's text colours but keeps bold/italic, as the system shade does: apps colour

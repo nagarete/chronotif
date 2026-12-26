@@ -173,7 +173,9 @@ interface CardSource {
             Act.dismissAll(entries)
             count(Usage.Count.CLEARED)
         }
-        override fun hideUntilGone(e: Entry, waitMs: Long) = NotifStore.hideUntilGone(e, waitMs)
+        override fun hideUntilGone(e: Entry, waitMs: Long) {
+            NotifStore.hideUntilGone(e, waitMs)
+        }
         override val undo get() = UndoClear
         override fun isHiding(key: String) = NotifStore.isHiding(key) || UndoClear.holds(key)
         override fun hideMessage(key: String, messageId: String) = NotifStore.hideMessage(key, messageId)
