@@ -167,8 +167,22 @@ class ListenerService : NotificationListenerService() {
         val last = NotifStore.get(sbn.key)
         NotifStore.remove(sbn.key, rankingMap)
         last?.let(calls::removed)
+        if (reason == REASON_LISTENER_CANCEL) last?.let(::clearEmptiedGroup)
         // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
         if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
+    }
+
+    /**
+     * [cleared] was the last card of its group: its summary goes too. The system shade does this for
+     * its own clears, but Android leaves it to a listener after one of its. Apps such as Mattermost
+     * leave the summary up, with the words of the card just cleared, so it would show as that card
+     * coming back. Done once Android reports the card gone, so clears close together all count.
+     */
+    private fun clearEmptiedGroup(cleared: Entry) {
+        for (summary in NotifStore.emptiedSummaries(cleared)) {
+            NotifStore.hideUntilGone(summary, 900)
+            Act.dismiss(summary)
+        }
     }
 
     /** Whether tapping [n] brings up an activity, by the intent the system shade sends. */
