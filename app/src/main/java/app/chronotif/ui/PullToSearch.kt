@@ -31,6 +31,18 @@ class PullToSearch(
     private var downY = 0f
     private var armed = false
     private var pulling = false
+    /** The touch under way started while Search was fading out. */
+    private var duringFade = false
+
+    /**
+     * For each touch, before anything else gets it. One that starts while Search is still fading out
+     * can pull it open again and does nothing else. Returns true while this gesture is one of those.
+     */
+    fun onTouchDuringFade(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) duringFade = SearchOverlay.isClosing(list)
+        if (duringFade) onTouch(ev) {}
+        return duringFade
+    }
 
     /**
      * Returns true while this gesture is a pull, so the caller stops dispatching it. On the move

@@ -8,6 +8,7 @@
 // A Priority app's cards and a pinned card sit in PRIORITY above NEW, stacked the same way, and a
 // check doesn't move them; a Quiet app's go straight to EARLIER (ADR 0031). Nothing here is older
 // than the Priority time limit, and an Excluded app would only be missing, so neither shows.
+// A clear leaves an Undo row in its place for 5 seconds, or until the Panel closes (ADR 0099).
 // Media players sit on top; background work folds into a Running pill at the bottom.
 // Times are in minutes. All content is made up.
 
@@ -41,6 +42,8 @@ function initialState() {
     arrivals: 0,
     // Message cards swiped or cleared away, as "chat#message": the chat itself stays.
     hidden: new Set(),
+    // The last clear while it can be undone: the items it took and the messages it hid.
+    undo: null,
     media: [{ id: "pod", app: "podcasts", title: "Slow Mornings", body: "Episode 42", elapsed: "18:04", total: "41:30" }],
     running: 2,
     items: [
@@ -256,6 +259,12 @@ function render(state, list, arrived = new Set()) {
     html += `</div>`;
   }
 
+  // Only Earlier has a Clear here, so the row stands where Earlier's cards were.
+  if (state.undo) {
+    const n = state.undo.count;
+    html += `<button type="button" class="d-undo" data-demo="undo"><span>${n === 1 ? "Cleared" : `${n} cleared`}</span> <span class="d-clear">Undo</span></button>`;
+  }
+
   if (state.running) html += `<p class="d-running"><span class="d-clear">${state.running} running</span></p>`;
 
   list.innerHTML = html;
@@ -266,6 +275,8 @@ function render(state, list, arrived = new Set()) {
   for (const el of list.querySelectorAll("[data-width]")) el.style.width = el.dataset.width;
 }
 
+const UNDO_MS = 5000;
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function initDemo(root) {
@@ -273,6 +284,12 @@ export function initDemo(root) {
   const status = root.querySelector("#demo-status");
 
   let state = initialState();
+  let undoTimer;
+  // The clear is final from here: closing the Panel, the next clear, a reset or 5 seconds.
+  const finishClear = () => {
+    clearTimeout(undoTimer);
+    state.undo = null;
+  };
   const motionOK = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // `mutate` changes the state and returns what to announce.
@@ -280,11 +297,14 @@ export function initDemo(root) {
     const before = new Set(sections(state).fresh.map((p) => p.key));
     const message = mutate();
     const arrived = new Set(sections(state).fresh.map((p) => p.key).filter((key) => !before.has(key)));
-    const clearFocused = document.activeElement?.dataset?.demo === "clear";
+    const focused = document.activeElement?.dataset?.demo;
+    const inList = focused === "clear" || focused === "undo";
     const draw = () => {
       render(state, list, motionOK() ? arrived : new Set());
-      // The list is redrawn, so a keyboard user's focus on Clear would drop to the page.
-      if (clearFocused) (list.querySelector("[data-demo=clear]") ?? root.querySelector("[data-demo=check]"))?.focus();
+      // The list is redrawn, so a keyboard user's focus on Clear or Undo would drop to the page.
+      if (inList) {
+        (list.querySelector("[data-demo=undo]") ?? list.querySelector("[data-demo=clear]") ?? root.querySelector("[data-demo=check]"))?.focus();
+      }
     };
     if (document.startViewTransition && motionOK()) document.startViewTransition(draw);
     else draw();
@@ -294,6 +314,7 @@ export function initDemo(root) {
   const actions = {
     check() {
       update(() => {
+        finishClear();
         const moved = sections(state).fresh.length;
         state.now += 1;
         state.lastCheck = state.now;
@@ -323,26 +344,61 @@ export function initDemo(root) {
     },
     clear() {
       update(() => {
+        finishClear();
         const pieces = sections(state).earlier.flat();
         const kept = [];
+        const undo = { count: pieces.length, items: [], hidden: [] };
         for (const p of pieces) {
           // The Earlier part of a chat also in New hides just its messages (ADR 0019).
           if (!p.whole) {
-            for (const m of p.msgs) state.hidden.add(`${p.item.id}#${m.id}`);
+            for (const m of p.msgs) {
+              state.hidden.add(`${p.item.id}#${m.id}`);
+              undo.hidden.push(`${p.item.id}#${m.id}`);
+            }
             kept.push(p.item.title);
           } else {
             state.items = state.items.filter((i) => i !== p.item);
             // A chat posted again starts its message ids over, so its old hidden ones must go.
+            // Undo doesn't bring back messages cleared before, so they leave the item instead.
+            const shown = p.msgs ? { ...p.item, messages: p.msgs } : p.item;
             for (const h of state.hidden) if (h.startsWith(`${p.item.id}#`)) state.hidden.delete(h);
+            undo.items.push(shown);
           }
         }
-        return kept.length
+        state.undo = undo;
+        undoTimer = setTimeout(() => {
+          // Redrawn without an announcement: nothing on screen changes but the row going.
+          update(() => {
+            finishClear();
+            return status.textContent;
+          });
+        }, UNDO_MS);
+        return (kept.length
           ? `Earlier cleared. New messages from ${kept.join(" and ")} stay in New.`
-          : "Earlier cleared.";
+          : "Earlier cleared.") + " You can undo it for 5 seconds.";
+      });
+    },
+    undo() {
+      if (!state.undo) return;
+      update(() => {
+        for (const h of state.undo.hidden) state.hidden.delete(h);
+        for (const item of state.undo.items) {
+          const again = state.items.find((i) => i.id === item.id);
+          if (!again) {
+            state.items.push(item);
+            continue;
+          }
+          // Maya wrote again during the wait: her cleared messages go back above the new ones.
+          const last = item.messages.at(-1).id;
+          again.messages = [...item.messages, ...again.messages.map((m) => ({ ...m, id: last + m.id }))];
+        }
+        finishClear();
+        return "Undone. Earlier is back as it was.";
       });
     },
     reset() {
       update(() => {
+        finishClear();
         state = initialState();
         return "Illustration reset.";
       });

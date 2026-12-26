@@ -21,7 +21,8 @@ import app.chronotif.R
 @SuppressLint("ViewConstructor")
 internal class ReplyField(
     context: Context, pal: Palette, fill: Int, heightDp: Int, textSp: Float, padXDp: Int, padYDp: Int, iconPadDp: Int, lines: Int,
-    onSend: () -> Unit,
+    /** Fully round on one line, unless it follows the Corner radius (ADR 0102). */
+    radius: Float = context.dp(heightDp / 2).toFloat(), onSend: () -> Unit,
 ) : LinearLayout(context) {
     private val input = EditText(context)
     val send = ImageView(context)
@@ -31,7 +32,6 @@ internal class ReplyField(
     init {
         orientation = HORIZONTAL
         gravity = Gravity.BOTTOM
-        val radius = dp(heightDp / 2).toFloat()
         input.apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
             setTextColor(pal.text)

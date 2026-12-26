@@ -44,6 +44,8 @@ interface Overlay {
 abstract class OverlayView(context: Context, private val blursBehind: Boolean = false) : FrameLayout(context), Overlay {
     protected var closing = false
         private set
+    /** Where the fade in starts: above 0 when it took the place of one still fading out. */
+    protected var fadeFrom = 0f
     private val onBack = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
     private val blurred = ArrayList<View>()
 
@@ -72,7 +74,7 @@ abstract class OverlayView(context: Context, private val blursBehind: Boolean = 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (blursBehind) blurBehind()
-        alpha = 0f
+        alpha = fadeFrom
         animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()
         if (Build.VERSION.SDK_INT >= 33) {

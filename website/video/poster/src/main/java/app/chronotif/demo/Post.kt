@@ -20,9 +20,13 @@ import org.json.JSONObject
  * Commands: msg (adds a message to a conversation and reposts it), repost (posts it again as it is), note, cancel, read, reset.
  * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
  * It also carries Reply, which runs reply: the chat is posted again, silently, with your message at the end.
+ * `--es in <group>` puts a note in a group, and `--ez lead true` makes it that group's summary.
  * `--ei replyafter <ms>` does that much later (a negative one never), as an app that doesn't update its chat would.
  * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later (a negative one never), and
  * `--ez summary true` groups the chats under a group summary that read posts again while chats remain.
+ * `--es do note --ez mail true` posts a mail with Archive and Mark as read, which answers a press as
+ * Gmail does: the same notification again as "Marked as read" with Undo, gone after `--ei confirmfor`
+ * milliseconds (4000 unless given; -1 leaves it up).
  */
 class Post : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -51,6 +55,22 @@ class Post : BroadcastReceiver() {
                     if (summary) summary(context, nm)
                     done.finish()
                 }, after)
+            }
+            "mailpress" -> {
+                val id = intent.getIntExtra("id", 1)
+                nm.notify(id, builder(context, "updates")
+                    .setContentTitle(intent.getStringExtra("said"))
+                    .setGroup(intent.getStringExtra("in")).setGroupSummary(intent.getBooleanExtra("lead", false))
+                    .addAction(Notification.Action.Builder(null, "Undo", mailIntent(context, intent, id, "cancel", "", 0)).build())
+                    .setOnlyAlertOnce(true)
+                    .build())
+                val after = intent.getIntExtra("confirmfor", 4000)
+                if (after < 0) return
+                val done = goAsync()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    nm.cancel(id)
+                    done.finish()
+                }, after.toLong())
             }
             "reply" -> {
                 val conv = intent.getStringExtra("conv") ?: "chat"
@@ -168,12 +188,27 @@ class Post : BroadcastReceiver() {
             .setContentText(i.getStringExtra("text"))
             .setOngoing(ongoing)
             .setShowWhen(!ongoing)
+        i.getStringExtra("in")?.let { b.setGroup(it).setGroupSummary(i.getBooleanExtra("lead", false)) }
         i.getStringExtra("sub")?.let { b.setSubText(it) }
         i.getStringExtra("big")?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
         if (i.hasExtra("progress")) b.setProgress(100, i.getIntExtra("progress", 0), false)
         i.getStringExtra("category")?.let { b.setCategory(it) }
-        nm.notify(i.getIntExtra("id", 1), b.build())
+        val id = i.getIntExtra("id", 1)
+        if (i.getBooleanExtra("mail", false)) {
+            val stays = i.getIntExtra("confirmfor", 4000)
+            b.addAction(Notification.Action.Builder(null, "Archive", mailIntent(context, i, id, "mailpress", "Archived", stays))
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_ARCHIVE).build())
+            b.addAction(Notification.Action.Builder(null, "Mark as read", mailIntent(context, i, id, "mailpress", "Marked as read", stays))
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
+        }
+        nm.notify(id, b.build())
     }
+
+    private fun mailIntent(context: Context, note: Intent, id: Int, what: String, said: String, confirmFor: Int) =
+        PendingIntent.getBroadcast(context, "$id$what$said".hashCode(), Intent(context, Post::class.java)
+            .putExtra("do", what).putExtra("id", id).putExtra("said", said).putExtra("confirmfor", confirmFor)
+            .putExtra("in", note.getStringExtra("in")).putExtra("lead", note.getBooleanExtra("lead", false)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     companion object {
         private const val REPLY = "reply"

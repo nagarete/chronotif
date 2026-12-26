@@ -82,7 +82,9 @@ object AppButtons {
     }
 
     /** [button], found earlier, as [e] has it now: the app may have posted the notification again since. */
-    fun same(e: Entry, button: Notification.Action): Notification.Action? = e.n.actions?.firstOrNull {
+    fun same(e: Entry, button: Notification.Action): Notification.Action? = same(e.n, button)
+
+    fun same(n: Notification, button: Notification.Action): Notification.Action? = n.actions?.firstOrNull {
         it.semanticAction == button.semanticAction &&
             (it.semanticAction != Notification.Action.SEMANTIC_ACTION_NONE || it.title?.toString() == button.title?.toString())
     }

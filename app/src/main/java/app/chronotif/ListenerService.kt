@@ -26,6 +26,9 @@ class ListenerService : NotificationListenerService() {
         var instance: ListenerService? = null
             private set
 
+        /** A listener the system is still binding looks disconnected for a moment after launch. */
+        const val SETTLE_MS = 2000L
+
         fun isEnabled(context: Context): Boolean {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val me = ComponentName(context, ListenerService::class.java)
@@ -95,6 +98,7 @@ class ListenerService : NotificationListenerService() {
 
     /** Reloads every active notification: on connecting, after the clock was set back, and after demo mode stops dropping them. */
     fun resync() {
+        UndoClear.finish()
         val active = try {
             activeNotifications
         } catch (e: SecurityException) {
@@ -103,6 +107,7 @@ class ListenerService : NotificationListenerService() {
             null
         }
         NotifStore.connect(active, currentRanking)
+        UndoClear.resume(active)
         Apps.warm(this, NotifStore.visible())
     }
 
@@ -121,6 +126,7 @@ class ListenerService : NotificationListenerService() {
 
     /** Lets go of everything at once, then asks Android to unbind; its callbacks come later. */
     private fun disconnect() {
+        UndoClear.finish()
         teardown()
         NotifStore.disconnect()
         runCatching {
@@ -133,6 +139,7 @@ class ListenerService : NotificationListenerService() {
     }
 
     private fun teardown() {
+        UndoClear.disconnected()
         Prefs.flushNotified()
         if (instance === this) instance = null
         if (receiverRegistered) {
@@ -161,8 +168,22 @@ class ListenerService : NotificationListenerService() {
         val last = NotifStore.get(sbn.key)
         NotifStore.remove(sbn.key, rankingMap)
         last?.let(calls::removed)
+        if (reason == REASON_LISTENER_CANCEL) last?.let(::clearEmptiedGroup)
         // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
         if (reason == REASON_CLICK && Act.tapIntent(sbn.notification)?.let(Act::launchesActivity) == true) Panel.appOpened()
+    }
+
+    /**
+     * [cleared] was the last card of its group: its summary goes too. The system shade does this for
+     * its own clears, but Android leaves it to a listener after one of its. Apps such as Mattermost
+     * leave the summary up, with the words of the card just cleared, so it would show as that card
+     * coming back. Done once Android reports the card gone, so clears close together all count.
+     */
+    private fun clearEmptiedGroup(cleared: Entry) {
+        for (summary in NotifStore.emptiedSummaries(cleared)) {
+            NotifStore.hideUntilGone(summary, 900)
+            Act.dismiss(summary)
+        }
     }
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {

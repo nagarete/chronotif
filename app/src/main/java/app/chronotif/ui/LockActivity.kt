@@ -273,6 +273,8 @@ class LockActivity : Activity(), NotifList.Host {
     override fun onPause() {
         super.onPause()
         onScreen = false
+        // Nothing is left to undo it from.
+        list.source.undo?.finish()
         list.source.removeListener(render)
         main.removeCallbacksAndMessages(SEEN_TOKEN)
         // Unlocked (any method) while we were up: what was shown has now been seen.
@@ -631,6 +633,7 @@ class LockActivity : Activity(), NotifList.Host {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) holding = false
             return true
         }
+        if (pull.onTouchDuringFade(ev)) return true
         // A Preview or the image viewer scrolls and swipes on its own; swiping up there isn't "unlock".
         val decor = window.decorView as android.view.ViewGroup
         if ((0 until decor.childCount).any { decor.getChildAt(it) is Overlay }) {

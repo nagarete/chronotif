@@ -1147,6 +1147,32 @@ class NotificationBehaviorTest {
         }
     }
 
+    private fun LockActivity.closeButton(): View? =
+        views(window.decorView).singleOrNull { it.contentDescription?.toString() == "Close player" && it.isShownInTree() }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aPausedPlayerHasItsCloseButtonUnderTheLockScreensLargeArtwork() {
+        plain("Lunch?", 4000, 2, "example.chat")
+        song("Garden", playing = false)
+        withLockView { activity ->
+            assertNotNull("The artwork rests large", activity.bigArtwork())
+            assertNotNull(activity.closeButton())
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aPausedPlayerKeepsItsCloseButtonWhenTheLockScreenHidesContent() {
+        Prefs.lockHideContent = true
+        plain("Lunch?", 4000, 2, "example.chat")
+        song("Garden", playing = false)
+        withLockView { activity ->
+            assertFalse(seen(activity.window.decorView).contains("Garden"))
+            assertNotNull(activity.closeButton())
+        }
+    }
+
     @Test
     fun playingMediaBringsUpTheLockScreenViewButPausedMediaDoesNot() {
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
@@ -1439,9 +1465,17 @@ class NotificationBehaviorTest {
 
     // Swipe actions (ADR 0069).
 
-    /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
-    private class Swipes(val cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
+    /**
+     * What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes
+     * (key to until). Reading what was cleared ends the time to undo it.
+     */
+    private class Swipes(cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
         val snoozed: MutableList<Pair<String, Long>> = ArrayList(), val titles: MutableList<String> = ArrayList()) {
+        val cleared = cleared
+            get() {
+                UndoClear.finish()
+                return field
+            }
         /** The titles of the buttons pressed, then "cleared" for each card cleared: buttons without a semantic action are told apart by title. */
         val did get() = titles + cleared.map { "cleared" }
     }
@@ -1449,7 +1483,7 @@ class NotificationBehaviorTest {
     private fun <T> withSwipingPanelList(draw: Boolean = true, block: (NotifList, LinearLayout, Swipes) -> T): T {
         val got = Swipes()
         val source = object : CardSource by CardSource.Real {
-            override fun dismissAll(entries: List<Entry>) { got.cleared += entries.map { it.key } }
+            override fun dismissAll(entries: List<Entry>) { got.cleared.addAll(entries.map { it.key }) }
             override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
                 got.pressed += e.key to a.semanticAction
                 got.titles += a.title.toString()
@@ -1877,7 +1911,7 @@ class NotificationBehaviorTest {
 
     @GoodTest("a stuck flag in NotifStore that stopped the list being told of changes")
     @Test
-    fun aRepostStillThereAfterTenSecondsShowsAgain() {
+    fun aRepostOfTheMailItselfShowsAgainAfterTenSeconds() {
         Prefs.swipeActions = true
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
@@ -1887,14 +1921,13 @@ class NotificationBehaviorTest {
         try {
             withLockList { _, container ->
                 cardShowing(container, "Trip photos").swipePlan(1).run()
-                post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+                post(mailWithButtons("Trip photos"), time = 2000, pkg = "example.mail")
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
                 assertTrue(NotifStore.visible().isEmpty())
                 val before = told
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
                 assertTrue("The list is told to draw it", told > before)
-                assertEquals(listOf("Marked as read"), NotifStore.visible().map { it.n.extras.getCharSequence(Notification.EXTRA_TITLE).toString() })
-                assertEquals("Shown, it counts as the app notifying", 2000L, Prefs.lastNotified.getValue(mail.appId))
+                assertEquals(listOf(mail.key), NotifStore.visible().map { it.key })
             }
         } finally {
             NotifStore.removeListener(listener)
@@ -2287,6 +2320,7 @@ class NotificationBehaviorTest {
             assertTrue("The chat still has an unread message", dismissed.isEmpty())
             assertTrue(shownTexts(container).toString(), "three" in shownTexts(container))
             swipeRight(messageCard(container, "three"))
+            UndoClear.finish()
             assertEquals("With its last message gone the chat is cleared", listOf(e.key), dismissed)
         }
     }
@@ -3265,6 +3299,7 @@ class NotificationBehaviorTest {
         val again = post(notification(listOf("seen" to 900L, "new" to 1200L)), 1200)
         withClearingPanelList { _, container, dismissed ->
             views(container).filterIsInstance<TextView>().single { it.text == "Clear" && it.isShownInTree() }.performClick()
+            UndoClear.finish()
             assertEquals(listOf(mail.key), dismissed)
             assertEquals(setOf(idOf(again, "seen")), NotifStore.hiddenMessages(again.key))
         }
@@ -3294,6 +3329,7 @@ class NotificationBehaviorTest {
         NotifStore.hideMessage(next.key, idOf(next, "three"))
         withClearingPanelList { _, container, dismissed ->
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.onSwiped()
+            UndoClear.finish()
             assertEquals(listOf(next.key), dismissed)
         }
     }
@@ -3309,6 +3345,7 @@ class NotificationBehaviorTest {
             val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
             stack.card.onSwiped()
             shadowOf(Looper.getMainLooper()).idle()
+            UndoClear.finish()
             assertEquals(listOf(other.key), dismissed)
             assertEquals(setOf(idOf(chat, "earlier half")), NotifStore.hiddenMessages(chat.key))
             list.render()
@@ -4478,6 +4515,7 @@ class NotificationBehaviorTest {
                 plain("Download 41%", 5000, 9, "example.browser")
                 list.render()
             }
+            UndoClear.finish()
             assertEquals(listOf(e.key), dismissed)
         }
     }
@@ -4491,6 +4529,7 @@ class NotificationBehaviorTest {
                 plain("Parcel 1 is at your door", 11_000, 1, "example.shop")
                 list.render()
             }
+            UndoClear.finish()
             assertEquals(setOf(old[1].key, old[2].key), dismissed.toSet())
             assertEquals(1, NotifStore.newCount())
         }
@@ -4663,6 +4702,109 @@ class NotificationBehaviorTest {
             assertNull("The sheet closed", gotIt(panel.rootView))
             assertFalse("The Panel stayed", panelClosed)
             panel.dismissed()
+        }
+    }
+
+    /** The corner radii in px of every rounded shape drawn behind [v]'s views, leaving out what's inside a [skip]. */
+    private fun corners(v: View, skip: (View) -> Boolean = { false }): List<Pair<String, Float>> {
+        if (skip(v)) return emptyList()
+        val own = v.background.let { if (it is android.graphics.drawable.RippleDrawable) it.getDrawable(0) else it }
+        val name = (v as? TextView)?.text?.toString()?.ifEmpty { null } ?: v.contentDescription?.toString() ?: v.javaClass.simpleName
+        val mine = (own as? android.graphics.drawable.GradientDrawable)?.let { listOf(name to it.cornerRadius) }.orEmpty()
+        val group = v as? ViewGroup ?: return mine
+        return mine + (0 until group.childCount).flatMap { corners(group.getChildAt(it), skip) }
+    }
+
+    /** Pills are square on square cards, whichever of them are there, and [today]'s shape in dp at the default. */
+    private fun assertFollowCorner(cornerDp: Int, today: Map<String, Int>, found: List<Pair<String, Float>>) {
+        assertEquals("Missing from $found", emptySet<String>(), today.keys - found.map { it.first }.toSet())
+        for ((name, r) in found) {
+            if (cornerDp == 0) assertEquals("$name on square cards", 0f, r, 0f)
+            else today[name]?.let { assertEquals("$name by default", context.dp(it).toFloat(), r, 0f) }
+        }
+    }
+
+    @Test
+    fun everyPillInThePanelFollowsTheCornerRadius() {
+        plain("Lunch", 1000, 1, "example.mail")
+        plain("Trip", 1100, 2, "example.mail")
+        post(Notification.Builder(context, "sync").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Step counter").setOngoing(true).build(), 900, 3, "example.steps")
+        Prefs.markChecked(2000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                list.render()
+                views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+                assertFollowCorner(c, mapOf("Clear" to 15, "Show less" to 15, "1 running" to 15),
+                    corners(container) { it is app.chronotif.ui.CardView })
+            }
+        }
+        // Without Notification access the Panel only offers setup.
+        NotifStore.disconnect()
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                list.render()
+                assertFollowCorner(c, mapOf("Open setup" to 15), corners(container))
+            }
+        }
+    }
+
+    @Test
+    fun thePreviewsButtonsAndReplyBoxFollowTheCornerRadius() {
+        val pending = android.app.PendingIntent.getBroadcast(context, 9, Intent("example.reply"), android.app.PendingIntent.FLAG_MUTABLE)
+        val input = android.app.RemoteInput.Builder("reply").setLabel("Reply").build()
+        post(Notification.Builder(context, "mail").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Northbank").setContentText("Your code is 482913")
+            .addAction(Notification.Action.Builder(null, "Reply", pending).addRemoteInput(input).build()).build(), 1000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                (container.context as Activity).setContentView(container)
+                list.render()
+                settleCodes()
+                val card = cardsIn(container).single()
+                fun check(open: List<String>, vararg shown: String) {
+                    card.performLongClick()
+                    settleCodes()
+                    val preview = views(container.rootView).filterIsInstance<app.chronotif.ui.CardPreview>().single()
+                    for (label in open) views(preview).filterIsInstance<TextView>().first { it.text.startsWith(label) }.performClick()
+                    val send = views(preview).single { it.contentDescription == "Send" }
+                    val buttons = shown.associateWith { 26 }
+                    // The Preview's card, then its buttons, then its reply box.
+                    val column = send.parent.parent as ViewGroup
+                    val found = corners(column.getChildAt(1)) { it is android.widget.TimePicker } + corners(column.getChildAt(2))
+                    assertFollowCorner(c, buttons + mapOf("Send" to 22), found)
+                    app.chronotif.ui.Overlay.dismissTop(container.rootView as ViewGroup)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+                }
+                check(emptyList(), "Copy 482913", "Reply", "Snooze", "Clear", "Pin", "App level")
+                check(listOf("Snooze"), "15 minutes", "Tomorrow morning")
+                check(listOf("Snooze", "Pick a time"))
+                check(listOf("Pin"), "Until I unpin")
+                check(listOf("App level", "This app"), "✓  Normal")
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun theLockScreensPillAndTheSetupSwitchersCustomiseFollowTheCornerRadius() {
+        plain("Old news", 500, 1, "example.news")
+        Prefs.markChecked(1000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withLockView { activity ->
+                val pill = corners(activity.window.decorView).filter { it.first == "1 earlier" }
+                assertFollowCorner(c, mapOf("1 earlier" to 15), pill)
+                val switcher = app.chronotif.ui.LockSetupSwitcher.show(activity.window.decorView, object : app.chronotif.ui.LockSetupSwitcher.Actions {
+                    override fun use(id: Int) {}
+                    override fun add() {}
+                    override fun customise(id: Int) {}
+                })!!
+                assertFollowCorner(c, mapOf("Customise" to 22), corners(switcher).filter { it.first == "Customise" })
+            }
         }
     }
 }

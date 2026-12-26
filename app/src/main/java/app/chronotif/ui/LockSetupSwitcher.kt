@@ -75,7 +75,7 @@ class LockSetupSwitcher private constructor(
         gravity = Gravity.CENTER
         minHeight = dp(44)
         setPadding(dp(24), 0, dp(24), 0)
-        background = Ui.pressable(0x33FFFFFF, dp(22).toFloat(), 0x33FFFFFF)
+        background = Ui.pressable(0x33FFFFFF, Palette(context).corner(22), 0x33FFFFFF)
         setOnClickListener {
             val setup = setups.getOrNull(pager.middle) ?: return@setOnClickListener
             actions.customise(setup.id)

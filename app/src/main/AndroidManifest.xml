@@ -156,11 +156,14 @@
             </intent-filter>
         </activity>
 
+        <!-- noHistory: Android finishes it as it stops, in one step. Finished only from onStop, it could take
+             along an opening that came in between. -->
         <activity
             android:name=".ui.PanelActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:noHistory="true"
             android:taskAffinity="${applicationId}.panel"
             android:theme="@style/Theme.Chronotif.Panel"
             android:windowSoftInputMode="adjustNothing"
@@ -215,12 +218,14 @@
             android:taskAffinity="${applicationId}.scan"
             android:theme="@style/Theme.Chronotif.Panel" />
 
-        <!-- Search (ADR 0008). Exported so launchers can bind it to their own gestures; it only opens Search. -->
+        <!-- Search (ADR 0008). Exported so launchers can bind it to their own gestures; it only opens Search.
+             noHistory as for the panel. -->
         <activity
             android:name=".ui.SearchActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
+            android:noHistory="true"
             android:showWhenLocked="true"
             android:taskAffinity="${applicationId}.search"
             android:theme="@style/Theme.Chronotif.Panel"
@@ -231,6 +236,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Search over the lock screen. Not noHistory: the unlock prompt stops it, and finishing then would
+             cancel the unlock. It finishes itself. Otherwise as Search. -->
+        <activity
+            android:name=".ui.LockedSearchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity="${applicationId}.lockedsearch"
+            android:theme="@style/Theme.Chronotif.Panel"
+            android:windowSoftInputMode="adjustNothing|stateAlwaysVisible"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
 
         <!-- Open panel (ADR 0028). Exported so gesture apps and launchers can bind it; it only
              opens or closes the panel, and asks to unlock first while locked. Not noHistory: the

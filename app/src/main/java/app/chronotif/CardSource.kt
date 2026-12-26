@@ -81,14 +81,16 @@ interface CardSource {
 
     fun dismissAll(entries: List<Entry>)
 
+    /** Holds the last clear while it can be undone (ADR 0099); null when a clear here is final, as the Tutorial's is. */
+    val undo: UndoClear? get() = null
+
     /**
      * Hides [e]'s card while Android or the app takes it away, for up to [waitMs]: see
      * [NotifStore.hideUntilGone]. A source that takes cards away at once has nothing to wait for.
-     * False when [e] has something new the user hasn't seen, so it stays.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long): Boolean = true
+    fun hideUntilGone(e: Entry, waitMs: Long) {}
 
-    /** Whether [key]'s card is hidden by [hideUntilGone] now. */
+    /** Whether [key]'s card, or messages of it, are hidden for now and may come back. */
     fun isHiding(key: String): Boolean = false
 
     /** Hides one message of a conversation: Android can't drop it from the notification. */
@@ -171,8 +173,11 @@ interface CardSource {
             Act.dismissAll(entries)
             count(Usage.Count.CLEARED)
         }
-        override fun hideUntilGone(e: Entry, waitMs: Long) = NotifStore.hideUntilGone(e, waitMs)
-        override fun isHiding(key: String) = NotifStore.isHiding(key)
+        override fun hideUntilGone(e: Entry, waitMs: Long) {
+            NotifStore.hideUntilGone(e, waitMs)
+        }
+        override val undo get() = UndoClear
+        override fun isHiding(key: String) = NotifStore.isHiding(key) || UndoClear.holds(key)
         override fun hideMessage(key: String, messageId: String) = NotifStore.hideMessage(key, messageId)
         override fun snooze(e: Entry, until: Long) {
             Act.snooze(e, until)

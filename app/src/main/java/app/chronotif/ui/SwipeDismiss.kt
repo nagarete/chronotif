@@ -97,6 +97,12 @@ class SwipeDismiss(
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.cancelLongPress()
                     v.isPressed = false
+                    // A button touched just outside its edge (MinTouch) never sees the finger lift.
+                    v.touchDelegate?.let { d ->
+                        val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                        d.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
                 }
                 if (dragging) {
                     val b = towards(dx)?.band

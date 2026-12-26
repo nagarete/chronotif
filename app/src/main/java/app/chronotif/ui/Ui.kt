@@ -113,14 +113,23 @@ class Palette(context: Context, val overBlur: Boolean = !Ui.isLockView(context) 
         }
     }
 
-    /** A pill on the scrim or wallpaper, such as Clear: the same faint fill, with a rim under Glass. */
-    fun pressablePill(radius: Float): Drawable {
+    /**
+     * A pill on the scrim or wallpaper, such as Clear: the same faint fill, with a rim under Glass.
+     * Fully round on a default card, and squarer with the cards (ADR 0102).
+     */
+    fun pressablePill(): Drawable {
+        val radius = corner(PILL_RADIUS_DP)
         val fill: Drawable = if (glass != null) {
             GlassDrawable(Appearance.Glass(0, pill, 0x66FFFFFF, 0x26FFFFFF, 0), radius, rimWidth())
         } else {
             Ui.rounded(pill, radius)
         }
         return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), fill, Ui.rounded(-1, radius))
+    }
+
+    private companion object {
+        /** Half a pill's height, so it's fully round at the default Corner radius. */
+        const val PILL_RADIUS_DP = 15
     }
 }
 

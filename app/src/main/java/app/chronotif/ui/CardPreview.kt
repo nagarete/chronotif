@@ -86,7 +86,7 @@ class CardPreview private constructor(
     private val pal = Palette(context)
     private val buttons = LinearLayout(context)
     private val reply = ReplyField(context, pal, pal.card or 0xFF000000.toInt(), heightDp = 44, textSp = 16f, padXDp = 16, padYDp = 11,
-        iconPadDp = 11, lines = 5) { send() }
+        iconPadDp = 11, lines = 5, radius = pal.corner(22)) { send() }
     private val replyFailed = replyFailedLine(context)
     private var replyIndex = -1
     private val acts: List<Notification.Action> = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
@@ -354,7 +354,8 @@ class CardPreview private constructor(
             gravity = Gravity.CENTER_VERTICAL
             minWidth = dp(180)
             setPadding(dp(22), 0, dp(28), 0)
-            background = Ui.pressable(pal.card or 0xFF000000.toInt(), dp(26).toFloat(), pal.ripple)
+            // Half its height on a default card, squarer with the cards (ADR 0102); the reply box too.
+            background = Ui.pressable(pal.card or 0xFF000000.toInt(), pal.corner(26), pal.ripple)
             setOnClickListener { onClick() }
         }, at, Ui.lp(LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(8) })
     }

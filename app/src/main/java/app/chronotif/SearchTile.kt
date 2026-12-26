@@ -21,6 +21,6 @@ class SearchTile : TileService() {
     }
 
     override fun onClick() {
-        openActivity(SearchActivity.intent(this))
+        openActivity(SearchActivity.intentNow(this))
     }
 }

@@ -107,6 +107,7 @@ class SavedSettingsTest {
         row(Prefs::exchangeRatesFetchedAt, "exchange_rates_at", 0L, 1_234_567_890_123L),
         row(Prefs::widerRates, "wider_rates", null, "x"),
         row(Prefs::widerRatesFetchedAt, "wider_rates_at", 0L, 1_234_567_890_123L),
+        row(Prefs::clearing, "clearing", emptySet(), setOf("6\tk")),
         row(Prefs::liveRates, "live_rates", null, "x"),
         row(Prefs::liveRatesFetchedAt, "live_rates_at", 0L, 1_234_567_890_123L),
         row(Prefs::definitions, "definitions", false, true),

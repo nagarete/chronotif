@@ -12,6 +12,7 @@ import android.service.notification.NotificationListenerService.Ranking
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,9 +24,11 @@ import app.chronotif.Content
 import app.chronotif.NotifStore
 import app.chronotif.Prefs
 import app.chronotif.Entry
+import app.chronotif.ListenerService
 import app.chronotif.LockPolicy
 import app.chronotif.R
 import app.chronotif.SeenChannels
+import app.chronotif.UndoClear
 import app.chronotif.Viewable
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
@@ -146,9 +149,9 @@ class NotifList(
      * folded into the Pile. Opened, a stack is several rows (its header and one card per message).
      */
     inner class PileCard(
-        /** The notifications it shows, which stay the same as it opens and closes. */
+        /** The notifications it shows, which stay the same as it opens and closes; none for an Undo row on its own. */
         val keys: Set<String>,
-        private val ids: List<String>,
+        internal val ids: List<String>,
         /** A stack opened in place, or a card expanded. */
         val opened: Boolean,
         /** Null when there's nothing to open. */
@@ -203,7 +206,7 @@ class NotifList(
     var shownUpTo = 0L
         private set
 
-    private val transition = LayoutTransition().apply {
+    private val transition = RowTransition().apply {
         enableTransitionType(LayoutTransition.CHANGING)
         setDuration(Motion.ms(200))
     }
@@ -237,6 +240,15 @@ class NotifList(
         openStacks += newStackId(key)
         openStacks += priorityStackId(key)
         openStacks += earlierStackId(key)
+    }
+
+    /** Access is granted, but Android has taken too long to connect the listener. */
+    private var settled = false
+    private var settling = false
+    private val settle = Runnable {
+        settling = false
+        settled = true
+        render()
     }
 
     fun render() {
@@ -301,8 +313,19 @@ class NotifList(
             }
         }
 
-        if (!source.connected) {
-            val off = !Prefs.enabled
+        if (source.connected) {
+            container.removeCallbacks(settle)
+            settling = false
+            settled = false
+        }
+        val off = !Prefs.enabled
+        if (!source.connected && !off && !settled && ListenerService.isEnabled(ctx)) {
+            // Android is still connecting, or reconnecting: no message yet, as the cards usually follow at once.
+            if (!settling) {
+                settling = true
+                container.postDelayed(settle, ListenerService.SETTLE_MS)
+            }
+        } else if (!source.connected) {
             rows += message(if (off) "m:off" else "m:access",
                 if (off) R.string.off_title else R.string.no_access_title,
                 if (off) R.string.off_body else R.string.no_access_body) {
@@ -311,7 +334,8 @@ class NotifList(
                 host.launched()
             }
         } else if (s.isEmpty && running.isEmpty()) {
-            if (!onLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
+            // The Undo row has the place to itself until it goes.
+            if (!onLock && source.undo?.offer == null) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
         }
 
         // On the lock screen, the room under the clock comes first, so calls and players rest down
@@ -422,8 +446,6 @@ class NotifList(
                 piled(start, setOf(p.e.key), p.opened, p.open, p.close)
             }
         }
-        pile = pileCards
-
         earlierPieces = earlier.size
         if (earlier.isNotEmpty()) {
             // Clear acts on what Earlier shows, the Earlier part of a conversation that is also in New included.
@@ -452,9 +474,90 @@ class NotifList(
             }
         }
 
+        placeUndo(rows, pileCards)
+        pile = pileCards
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
         reconcile(rows)
     }
+
+    // --- Undo (ADR 0099) ----------------------------------------------------------------
+
+    /** The rows as last rendered, the Undo row left out. */
+    private var shownIds: List<String> = emptyList()
+    /** The clear the Undo row was placed for. */
+    private var undoFor: UndoClear.Offer? = null
+    /** The rows that came after what was cleared, nearest first: the Undo row goes above the first still there. */
+    private var undoAbove: List<String> = emptyList()
+
+    /** The Undo row, which isn't part of the card it sits next to. */
+    val undoRow: View? get() = views[UNDO_ROW]?.takeIf { it.parent === container }
+
+    /** Puts the Undo row in [rows] where the cleared cards were, for as long as they can come back. */
+    private fun placeUndo(rows: MutableList<Row>, cards: MutableList<PileCard>) {
+        val ids = rows.map { it.id }
+        val now = ids.toHashSet()
+        val offer = source.undo?.offer
+        val fresh = offer != null && offer !== undoFor
+        if (fresh) {
+            val gone = shownIds.indexOfFirst { it !in now }
+            undoAbove = if (gone < 0) emptyList() else shownIds.drop(gone + 1)
+        }
+        undoFor = offer
+        shownIds = ids
+        if (offer == null) return
+        val at = undoAbove.firstOrNull { it in now }?.let(ids::indexOf) ?: rows.size
+        rows.add(at, undoRow(offer.count))
+        if (onLock) restUndo(ids, at, cards)
+        if (fresh) container.announceForAccessibility(clearedLabel(offer.count) + ". " + ctx.getString(R.string.undo))
+    }
+
+    /**
+     * Lock screen only: the Pile folds every row but those of its resting cards, so among them the
+     * Undo row, going in at [at] of [ids], counts as part of the card above it or, with none, the
+     * one below. With no card left it rests on its own.
+     */
+    private fun restUndo(ids: List<String>, at: Int, cards: MutableList<PileCard>) {
+        fun PileCard.with(rows: List<String>) = PileCard(keys, rows, opened, open, close)
+        val above = ids.getOrNull(at - 1)
+        val before = cards.indexOfLast { above in it.ids }
+        val after = cards.indexOfFirst { ids.indexOf(it.ids.first()) >= at }
+        when {
+            before >= 0 -> cards[before] = cards[before].let { it.with(it.ids + UNDO_ROW) }
+            after >= 0 -> cards[after] = cards[after].let { it.with(listOf(UNDO_ROW) + it.ids) }
+            cards.isEmpty() && (above == "sp" || above in liveIds) ->
+                cards += PileCard(emptySet(), listOf(UNDO_ROW), opened = false, open = null, close = {})
+        }
+    }
+
+    private fun clearedLabel(count: Int) =
+        if (count == 1) ctx.getString(R.string.cleared_one) else ctx.getString(R.string.cleared_many, count)
+
+    /** All of it undoes, so a tap that just misses the word doesn't close the Panel or unlock. */
+    private fun undoRow(count: Int) = Row(UNDO_ROW, {
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = CardScale.unscaledPx(ctx, 48)
+            setPadding(dp(6), 0, dp(2), 0)
+            addView(Ui.text(ctx, 13f, pal.onScrimSecondary, lines = 1).apply { Ui.shadow(this) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(chip(ctx.getString(R.string.undo)))
+            setOnClickListener {
+                source.undo?.undo()
+                render()
+            }
+        }
+    }) { v ->
+        v as LinearLayout
+        val label = clearedLabel(count)
+        (v.getChildAt(0) as TextView).text = label
+        v.contentDescription = label + ". " + ctx.getString(R.string.undo)
+        v.layoutParams = gap(8)
+    }
+
+    /** How long Undo stays: longer for someone who asked Android for more time to act. */
+    private fun undoMs(): Long = ctx.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(
+        UNDO_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
     /** A card or stack as last shown, for the Held order: its notification and the time it sorted by. */
     private data class HeldCard(val key: String, val time: Long)
@@ -598,10 +701,9 @@ class NotifList(
      * never takes New messages with it (ADR 0019).
      */
     private fun clear(pieces: List<Piece>) {
-        for (p in pieces) if (!p.whole) p.msgs?.forEach { source.hideMessage(p.e.key, it.id) }
-        val whole = pieces.filter { it.whole }.map { it.e } +
-            pieces.filter { !it.whole }.map { live(it.e) }.distinctBy { it.key }.filter(::nothingLeft)
-        if (whole.isNotEmpty()) dismissAll(whole.distinctBy { it.key })
+        val (whole, parts) = pieces.filter { it.canClear }.partition { it.whole }
+        val messages = parts.associate { p -> p.e.key to p.msgs.orEmpty().mapTo(HashSet()) { it.id } }
+        clear(Clearing(whole.map { it.e }, messages, whole.size + parts.size))
     }
 
     /**
@@ -609,19 +711,56 @@ class NotifList(
      * by the conversation as it is now, which may have a message that arrived after the card was made.
      */
     private fun hideMessage(e: Entry, messageId: String) {
-        source.hideMessage(e.key, messageId)
-        val now = live(e)
-        if (nothingLeft(now)) dismissAll(listOf(now))
+        clear(Clearing(emptyList(), mapOf(e.key to setOf(messageId)), 1))
     }
 
     /**
-     * Whether every message [e] shows has been hidden. Chronotif then shows nothing of it, so it's
+     * Whether every message [e] shows has been hidden once [clearing] are too. Chronotif then shows nothing of it, so it's
      * cleared in Android too: otherwise the chat would stay in the system shade with no card left
      * to clear it from.
      */
-    private fun nothingLeft(e: Entry): Boolean {
+    private fun nothingLeft(e: Entry, clearing: Set<String>): Boolean {
         val ids = Content.incomingIds(e.n)
-        return ids.isNotEmpty() && source.hiddenMessages(e.key).containsAll(ids)
+        return ids.isNotEmpty() && (source.hiddenMessages(e.key) + clearing).containsAll(ids)
+    }
+
+    /** What one Clear takes: whole notifications, messages by their notification's key, and the cards that is. */
+    private class Clearing(val entries: List<Entry>, val messages: Map<String, Set<String>>, val cards: Int)
+
+    /** The clears of a swipe that does something else to other cards of its stack, to go as one. */
+    private var gathering: ArrayList<Clearing>? = null
+
+    private fun clear(c: Clearing) {
+        gathering?.let {
+            it += c
+            return
+        }
+        // A conversation left with nothing to show goes too, as it is now.
+        val emptied = c.messages.mapNotNull { (key, ids) -> source.get(key)?.takeIf { nothingLeft(it, ids) } }
+        val entries = (c.entries + emptied).distinctBy { it.key }
+        val undo = source.undo
+        if (undo != null) {
+            undo.start(entries, c.messages, c.cards, undoMs(), source::dismissAll)
+        } else {
+            for ((key, ids) in c.messages) ids.forEach { source.hideMessage(key, it) }
+            if (entries.isNotEmpty()) source.dismissAll(entries)
+        }
+        render()
+    }
+
+    /** Runs [swipe] and makes what it clears one Clear, so one Undo brings all of it back. */
+    private fun together(swipe: () -> Unit) {
+        val all = ArrayList<Clearing>()
+        gathering = all
+        try {
+            swipe()
+        } finally {
+            gathering = null
+        }
+        if (all.isEmpty()) return
+        val messages = HashMap<String, Set<String>>()
+        for (c in all) for ((key, ids) in c.messages) messages.merge(key, ids) { a, b -> a + b }
+        clear(Clearing(all.flatMap { it.entries }, messages, all.sumOf { it.cards }))
     }
 
     /**
@@ -958,12 +1097,14 @@ class NotifList(
             when (shown) {
                 SwipeAction.CLEAR -> clearAll()
                 SwipeAction.NONE -> render()
-                else -> targets.forEachIndexed { i, t ->
-                    when (each[i]) {
-                        SwipeAction.CLEAR -> t.clear()
-                        SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
-                        SwipeAction.MARK_READ, SwipeAction.ARCHIVE -> buttons[i]?.let { press(t.e, it) }
-                        SwipeAction.NONE -> {}
+                else -> together {
+                    targets.forEachIndexed { i, t ->
+                        when (each[i]) {
+                            SwipeAction.CLEAR -> t.clear()
+                            SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
+                            SwipeAction.MARK_READ, SwipeAction.ARCHIVE -> buttons[i]?.let { press(t.e, it) }
+                            SwipeAction.NONE -> {}
+                        }
                     }
                 }
             }
@@ -1012,11 +1153,9 @@ class NotifList(
     }
 
     private fun dismissAll(entries: List<Entry>) {
-        // If the system refuses (or we lose the listener), the cards come back.
-        // One posted again with something new while its stack slid away stays.
-        val seen = entries.filter { !it.clearable || source.hideUntilGone(it, GONE_WAIT_MS) }
-        render()
-        if (seen.isNotEmpty()) source.dismissAll(seen)
+        val clearable = entries.filter { it.clearable }
+        // If the system refuses, the cards come back.
+        if (clearable.isNotEmpty()) clear(Clearing(clearable, emptyMap(), clearable.size)) else render()
     }
 
     // --- Rows -------------------------------------------------------------------------
@@ -1055,7 +1194,7 @@ class NotifList(
             addView(ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_close)
                 imageTintList = ColorStateList.valueOf(pal.onScrim)
-                background = pal.pressablePill(dp(15).toFloat())
+                background = pal.pressablePill()
                 setPadding(dp(7), dp(7), dp(7), dp(7))
                 contentDescription = ctx.getString(R.string.clear)
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(8) })
@@ -1106,7 +1245,7 @@ class NotifList(
     private fun chip(label: String) = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
         text = label
         gravity = Gravity.CENTER
-        background = pal.pressablePill(dp(15).toFloat())
+        background = pal.pressablePill()
         setPadding(dp(12), dp(7), dp(12), dp(7))
     }
 
@@ -1209,6 +1348,9 @@ class NotifList(
     }
 
     private companion object {
+        const val UNDO_ROW = "undo"
+        const val UNDO_MS = 5000
+
         /** Rows made at once, whatever they cost: enough to fill the screen. */
         const val FIRST_SCREEN_ROWS = 12
 

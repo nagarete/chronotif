@@ -47,7 +47,7 @@ class BackupTest {
     /** One value under each key that stays on the phone, as a version with a single file saved it. */
     private val onPhone: Map<String, Any> = mapOf(
         "last_check" to 5_000L, "snoozed" to setOf("9\tk"), "pins" to setOf("${Long.MAX_VALUE}\tk"), "opened" to setOf("7\tk"),
-        "last_notified" to "example.chat|0=6", "running_in_new_since" to 8L,
+        "last_notified" to "example.chat|0=6", "clearing" to setOf("6\tk"), "running_in_new_since" to 8L,
         "exchange_rates" to "e", "exchange_rates_at" to 1L, "wider_rates" to "w", "wider_rates_at" to 2L, "live_rates" to "l", "live_rates_at" to 3L,
         "qr_tile_added" to true, "superpowers_tile_added" to true, "search_tile_added" to true, "tutorial_place" to "PANEL:2",
         "update_failed_version" to "0.1", "update_available" to "0.2", "update_offered" to "0.3", "update_daily_at" to 4L,

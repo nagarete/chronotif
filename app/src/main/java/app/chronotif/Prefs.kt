@@ -20,8 +20,8 @@ import kotlin.reflect.KProperty
 
 /**
  * What's kept across restarts: the settings (App levels among them), the last-check watermark, when
- * apps last notified, when refreshed notifications arrived, snoozes, pins, open times, currency
- * rates, and Usage data waiting to be sent.
+ * apps last notified, when refreshed notifications arrived, snoozes, pins, open times, a clear
+ * waiting for its Undo time, currency rates, and Usage data waiting to be sent.
  */
 object Prefs {
     const val SHAPE_TAB = 0
@@ -207,7 +207,7 @@ object Prefs {
 
     /** What the settings file also held before [STATE_FILE] was split from it. */
     private val MOVED_OUT = listOf(
-        "last_check", "snoozed", "pins", "opened", "last_notified",
+        "last_check", "snoozed", "pins", "opened", "last_notified", "clearing",
         "exchange_rates", "exchange_rates_at", "wider_rates", "wider_rates_at", "live_rates", "live_rates_at",
         "qr_tile_added", "superpowers_tile_added", "search_tile_added", "tutorial_place",
         "update_failed_version", "update_available", "update_offered", "update_daily_at",
@@ -515,6 +515,14 @@ object Prefs {
         if (kept != all) state.edit().putStringSet("snoozed", kept).apply()
         return found
     }
+
+    /**
+     * Notifications cleared but not yet cancelled in Android, as "post time<TAB>key", while the
+     * clear can be undone (ADR 0099).
+     */
+    var clearing: Set<String>
+        get() = state.getStringSet("clearing", null).orEmpty()
+        set(v) = if (v.isEmpty()) state.edit().remove("clearing").apply() else state.edit().putStringSet("clearing", v).apply()
 
     /** The status-bar swipe; it also needs Chronotif's accessibility service turned on. */
     var statusSwipeEnabled by Flag("status_swipe_enabled", true)

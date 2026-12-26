@@ -144,8 +144,6 @@ class SetupActivity : Activity() {
     private val isXiaomi = app.chronotif.FirstRun.isXiaomi()
 
     private companion object {
-        /** A listener the system is still binding looks disconnected for a moment after launch. */
-        const val SETTLE_MS = 2000L
         /** How long after the first Back a second one leaves settings; a short toast's length. */
         const val LEAVE_WINDOW_MS = 2000L
         /** How long after its last step a slider moved without touch counts as let go. */
@@ -320,7 +318,7 @@ class SetupActivity : Activity() {
         Updater.foreground = true
         Updater.watch(onUpdater)
         app.chronotif.Dictionary.watch(onDictionary)
-        body.postDelayed(settle, SETTLE_MS)
+        body.postDelayed(settle, ListenerService.SETTLE_MS)
     }
 
     override fun onPause() {
@@ -807,7 +805,7 @@ class SetupActivity : Activity() {
                 body.removeCallbacks(settle)
                 OnSwitch.set(this, it)
                 refreshAll()
-                body.postDelayed(settle, SETTLE_MS)
+                body.postDelayed(settle, ListenerService.SETTLE_MS)
             }
         }
         if (stepsDone() < setupSteps) progressCard()

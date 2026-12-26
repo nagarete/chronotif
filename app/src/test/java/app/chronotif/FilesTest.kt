@@ -38,7 +38,8 @@ class FilesTest {
         Robolectric.setupContentProvider(Index::class.java, "media")
     }
 
-    private fun found(query: String) = Files.search(context, query).map { it.name }
+    private fun search(query: String) = Files.search(context, query, CancellationSignal())!!
+    private fun found(query: String) = search(query).files.map { it.name }
 
     @Test
     fun aNameTypedAsWrittenIsFoundHoweverItsAccentsWereSaved() {
@@ -48,6 +49,14 @@ class FilesTest {
         assertEquals("Saved without them", listOf("resume.pdf"), found("r\u00e9sum\u00e9"))
         assertEquals("A lone accent isn't every file", listOf("Cafe\u0301 menu.pdf"), found("\u0301"))
         assertFalse("Accents matter in file names", "Caf\u00e9.pdf" in found("cafe"))
+    }
+
+    @Test
+    fun anAccentTypedNextKeepsTheFilesAlreadyKnown() {
+        fun narrowed(from: String, to: String) = Files.narrow(listOf(search(from)), to)?.files?.map { it.name }
+        assertEquals(listOf("Caf\u00e9.pdf", "Cafe\u0301 menu.pdf"), narrowed("caf", "caf\u00e9"))
+        assertEquals("Saved without them", listOf("resume.pdf"), narrowed("r", "r\u00e9sum\u00e9"))
+        assertEquals("\"cafe\" never found the ones with an accent", null, narrowed("cafe", "caf\u00e9"))
     }
 
     @Implements(android.os.Environment::class)

@@ -3,6 +3,7 @@
 package app.chronotif.ui
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -21,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import app.chronotif.Apps
+import app.chronotif.Background
 import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.MediaActionSignal
@@ -44,6 +46,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     private val badge = ImageView(context)
     private val title = Ui.text(context, 17f, pal.text, bold = true, lines = 1)
     private val artist = Ui.text(context, 14f, pal.textSecondary, lines = 1)
+    /** Shows only while the player can be dismissed (ADR 0101); it does what a swipe does. */
+    private val close = ImageView(context)
     private val controls = LinearLayout(context)
     private val prev = control(R.drawable.ic_media_prev, R.string.media_previous, 44)
     private val playPause = control(R.drawable.ic_media_play, R.string.media_play, 56)
@@ -72,8 +76,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     private var meta: MediaMetadata? = null
     /** Whether the callback and ticker run: only while the player can be seen (ADR 0009 keeps a hidden Panel). */
     private var listening = false
-    /** [MediaActionSignal]'s answer for this notification, worked out on the first swipe that needs it. */
+    /** [MediaActionSignal]'s answer for this notification, or null until [askPlaySignal] has it. */
     private var playSignal: Boolean? = null
+    /** The notification whose [playSignal] was last asked for in the background. */
+    private var signalAsked: Notification? = null
     private var seeking = false
     private var swipeInterceptArmed = false
     private var swipeDownX = 0f
@@ -87,8 +93,35 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
      */
     private fun canSwipe(): Boolean {
         val e = entry ?: return false
-        return MediaDismiss.canSwipe(e, playback, context) {
-            playSignal ?: MediaActionSignal.hasPlayWithoutPause(e.n, context).also { playSignal = it }
+        // [bindClose] has already asked for the signal; until it's in, the player stays put.
+        return MediaDismiss.canSwipe(e, playback, context) { playSignal == true }
+    }
+
+    /**
+     * Shows the × while the player can be dismissed. It's kept in place and only shown or hidden, as
+     * this runs on every session update, which mustn't cost it TalkBack's focus or a tap in progress.
+     */
+    private fun bindClose(e: Entry) {
+        var asking = false
+        val can = MediaDismiss.canSwipe(e, playback, context) {
+            playSignal ?: false.also { asking = true }
+        }
+        // Until the answer is in, the × stays as it was, so a repost doesn't make it blink.
+        if (asking) askPlaySignal(e) else close.visibility = if (can) VISIBLE else GONE
+    }
+
+    /** Reads the app's resources, so it runs in the background, once per notification. */
+    private fun askPlaySignal(e: Entry) {
+        val n = e.n
+        if (signalAsked === n) return
+        signalAsked = n
+        val app = context.applicationContext
+        Background.run({ MediaActionSignal.hasPlayWithoutPause(n, app) }) { signal ->
+            val now = entry
+            if (now?.n === n) {
+                playSignal = signal
+                bindClose(now)
+            }
         }
     }
 
@@ -130,12 +163,23 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
             addView(title)
             addView(artist, Ui.lp().apply { topMargin = dp(4) })
         }
+        close.apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = ColorStateList.valueOf(pal.text)
+            background = Ui.pressable(pal.chip, dp(15).toFloat(), pal.ripple)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            contentDescription = context.getString(R.string.media_close)
+            visibility = GONE
+            // The dismissal checks the live state again, in case playback resumed under the finger.
+            setOnClickListener { entry?.let(cb::onDismiss) }
+        }
         addView(LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             addView(artBox, Ui.lp(dp(64), dp(64)).apply { marginEnd = dp(14) })
             addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(close, Ui.lp(dp(30), dp(30)).apply { marginStart = dp(8); gravity = Gravity.TOP })
         })
 
         controls.orientation = HORIZONTAL
@@ -167,6 +211,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
 
         setOnClickListener { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
         setOnTouchListener(swipe)
+        // The × is drawn under 48 dp, more so at a small Card size.
+        touchDelegate = MinTouch(this) { listOf(close) }
     }
 
     /**
@@ -278,6 +324,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
         artist.text = by
         artist.visibility = if (by.isNullOrEmpty()) GONE else VISIBLE
 
+        bindClose(e)
         bindControls(e)
 
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L

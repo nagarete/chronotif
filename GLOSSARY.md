@@ -41,7 +41,7 @@ How a card's surface is drawn, apart from its colour and opacity: Flat or Glass.
 _Avoid_: Material, texture
 
 **Corner radius**:
-How round a card's corners are, 0 to 32 dp (22 unless changed), in the Panel, Search and the lock-screen view (ADR 0088). Slivers, compact cards and the Media player's artwork keep their share of it.
+How round a card's corners are, 0 to 32 dp (22 unless changed), in the Panel, Search and the lock-screen view (ADR 0088). Slivers, compact cards, the Media player's artwork and the pills beside the cards (Clear, "N running", an open stack's and a Preview's buttons, the lock-screen view's count) keep their share of it (ADR 0102).
 _Avoid_: Roundness, corner size, border radius
 
 **Glass**:
@@ -151,6 +151,10 @@ _Avoid_: Stack (Conversation and App stacks), Peek, compact view
 The list's order as it was when the Panel opened or the lock-screen view woke, minus whatever has been removed since, plus whatever has arrived. Clearing a card takes only that card away: the others, and the cards in each stack, stay where they were until the next open or wake sorts by time again. A notification with new activity is an arrival and goes to the top. On unless turned off (ADR 0068).
 _Avoid_: Frozen order, sticky order, paused sorting
 
+**Undo row**:
+The thin row "Cleared · Undo" that takes a cleared card's place for 5 seconds; tapping it brings back what that clear took. Android cancels the notifications only once it goes. One row covers a whole stack or section, and only the last clear has one (ADR 0099).
+_Avoid_: Snackbar, toast, undo bar
+
 **Swipe action**:
 What swiping a card left or right does, one for each direction: Clear, Snooze, Mark as read, Archive or None. Mark as read and Archive press the app's own button; a card without one is cleared. Snooze is for the one Snooze length picked with them. Off unless turned on, and then a swipe either way clears, as it always did (ADR 0069).
 _Avoid_: Swipe gesture (the finger's movement), quick action, Handle action (the edge handle's)
@@ -160,11 +164,11 @@ How long a swipe set to Snooze snoozes for: 15 minutes, 1 hour, 3 hours, Tomorro
 _Avoid_: Snooze time (when it comes back), snooze duration
 
 **Confirmation**:
-What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden for up to 10 seconds (ADR 0080).
+What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden (ADR 0080), and one still there after 10 seconds is cleared in Android (ADR 0100).
 _Avoid_: Undo card, toast
 
 **Media player**:
-A playback control for an app that is playing or paused, shown above everything else and never counted as New. On the lock-screen view at rest, the newest one shows its artwork large above it (ADR 0012). A paused or stopped Media player may be swiped away using Android's normal cancellation for clearable notifications, or the sending app's deleteIntent for protected media. The player stays visible if no real dismissal occurs. Active playback cannot be dismissed.
+A playback control for an app that is playing or paused, shown above everything else and never counted as New. On the lock-screen view at rest, the newest one shows its artwork large above it (ADR 0012). A paused or stopped Media player may be swiped away, or closed with the × it then shows (ADR 0101), using Android's normal cancellation for clearable notifications, or the sending app's deleteIntent for protected media. The player stays visible if no real dismissal occurs. Active playback cannot be dismissed.
 _Avoid_: Now playing card
 
 **Running**:

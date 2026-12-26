@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -15,9 +16,12 @@ import android.widget.FrameLayout
 /**
  * Search on its own, over whatever is on screen (ADR 0008): opened from a gesture on the edge
  * handle, the Search tile, the widget and the app icon's shortcut. It shows no notifications, so it
- * never counts as a check. Over the lock screen, opening anything asks to unlock first.
+ * never counts as a check. Over the lock screen it's a [LockedSearchActivity].
+ *
+ * Android finishes it when something else covers it (`noHistory`). Finishing it from [onStop] alone
+ * can also close an opening that arrived in between, which Android gives to this same activity.
  */
-class SearchActivity : Activity(), NotifList.Host {
+open class SearchActivity : Activity(), NotifList.Host {
 
     companion object {
         /** Exported, so launchers such as Nova can bind it to their own gestures. */
@@ -25,19 +29,29 @@ class SearchActivity : Activity(), NotifList.Host {
         /** Text to start with: what was typed on the lock-screen view before unlocking. */
         private const val EXTRA_QUERY = "query"
 
-        fun intent(context: Context, query: String = ""): Intent =
-            Intent(context, SearchActivity::class.java)
+        /** For shortcuts and widgets, which keep it: it opens Search locked or not. */
+        fun intent(context: Context, query: String = ""): Intent = intent(context, query, SearchActivity::class.java)
+
+        /** For opening Search now: over the lock screen, straight as a [LockedSearchActivity]. */
+        fun intentNow(context: Context, query: String = ""): Intent =
+            intent(context, query, if (LockedSearchActivity.wanted(context)) LockedSearchActivity::class.java else SearchActivity::class.java)
+
+        private fun intent(context: Context, query: String, search: Class<out SearchActivity>) =
+            Intent(context, search)
                 .setAction(ACTION)
                 .putExtra(EXTRA_QUERY, query)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
 
-        fun open(context: Context, query: String = "") = context.startActivity(intent(context, query))
+        fun open(context: Context, query: String = "") = context.startActivity(intentNow(context, query))
     }
 
     override val context: Context get() = this
     override val keepsSearchAfterUnlock get() = true
 
     private var unlocking = false
+    /** Opened over the lock screen by a kept intent, so a [LockedSearchActivity] took its place. */
+    private var handedOver = false
+    private lateinit var root: FrameLayout
     private var search: SearchOverlay? = null
 
     private val screenOff = object : BroadcastReceiver() {
@@ -46,13 +60,19 @@ class SearchActivity : Activity(), NotifList.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (this !is LockedSearchActivity && LockedSearchActivity.wanted(this)) {
+            handedOver = true
+            open(this, intent.getStringExtra(EXTRA_QUERY).orEmpty())
+            finishQuietly()
+            return
+        }
         setShowWhenLocked(true)
         Ui.edgeToEdge(window)
         Backdrop.blurBehind(window)
         app.chronotif.AppShortcuts.reportUsed(this, app.chronotif.AppShortcuts.SEARCH)
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
         setContentView(root)
-        root.post { search = SearchOverlay.show(root, this, query()) { finishQuietly() } }
+        root.post(::showSearch)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0)
         app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.SEARCH_ELSEWHERE)
@@ -60,11 +80,21 @@ class SearchActivity : Activity(), NotifList.Host {
 
     private fun query() = intent.getStringExtra(EXTRA_QUERY).orEmpty()
 
-    // Opened again while it's up, as by a Custom action's gesture: its keyword goes in the field.
+    private fun showSearch() {
+        search = SearchOverlay.show(root, this, query()) { finishQuietly() }
+    }
+
+    /**
+     * Opened again. Search on screen keeps what's typed, unless this opening brings its own text, as
+     * a Custom action's gesture does with its keyword; one still closing gives way to a fresh one,
+     * and one that has just finished can't come back, so the opening is asked for again.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (isFinishing) return startActivity(intent)
         setIntent(intent)
-        if (query().isNotEmpty()) search?.type(query())
+        if (SearchOverlay.isClosing(root)) showSearch()
+        else if (query().isNotEmpty()) search?.type(query())
     }
 
     // Opened over the tutorial screen (with a gesture on the edge handle), Search keeps a Tutorial run going.
@@ -76,12 +106,13 @@ class SearchActivity : Activity(), NotifList.Host {
     override fun onStop() {
         app.chronotif.Tutorial.shown(app.chronotif.Tutorial.Surface.SEARCH, false)
         super.onStop()
-        // Like the panel: once something else covers it, it's gone.
+        // Like the panel: once something else covers it, it's gone. Android has finished it already,
+        // except when the screen goes off, and over the lock screen.
         if (!isFinishing && !unlocking) finish()
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screenOff)
+        if (!handedOver) unregisterReceiver(screenOff)
         super.onDestroy()
     }
 
@@ -96,5 +127,37 @@ class SearchActivity : Activity(), NotifList.Host {
             unlocking = false
             action()
         }
+    }
+}
+
+/**
+ * Search opened over the lock screen. Opening anything asks to unlock first, and on HyperOS the
+ * unlock prompt stops the activity that asked: finished then, as `noHistory` does, it would cancel
+ * the unlock. So this one finishes itself, and not while unlocking.
+ */
+class LockedSearchActivity : SearchActivity() {
+    companion object {
+        // Let go of in onStop, or at the latest in onDestroy.
+        @SuppressLint("StaticFieldLeak")
+        private var showing: LockedSearchActivity? = null
+
+        /** Locked, or unlocked with this one still up: opening Search again then keeps what's typed. */
+        internal fun wanted(context: Context) = showing?.isFinishing == false ||
+            context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    }
+
+    override fun onStart() {
+        super.onStart()
+        showing = this
+    }
+
+    override fun onStop() {
+        if (showing === this) showing = null
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (showing === this) showing = null
+        super.onDestroy()
     }
 }

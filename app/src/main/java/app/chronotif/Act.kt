@@ -30,13 +30,18 @@ object Act {
     }
 
     fun dismiss(e: Entry) {
-        if (e.clearable && !e.isSample) ListenerService.instance?.cancelNotification(e.key)
+        if (cancels(e, setOf(e.key))) ListenerService.instance?.cancelNotification(e.key)
     }
 
     fun dismissAll(entries: List<Entry>) {
-        val keys = entries.filter { it.clearable && !it.isSample }.map { it.key }
+        val going = entries.mapTo(HashSet()) { it.key }
+        val keys = entries.filter { cancels(it, going) }.map { it.key }
         if (keys.isNotEmpty()) ListenerService.instance?.cancelNotifications(keys.toTypedArray())
     }
+
+    /** Whether [e] may be cancelled along with the rest of [going]. */
+    private fun cancels(e: Entry, going: Set<String>) =
+        e.clearable && !e.isSample && !NotifStore.takesOthers(e, going)
 
     /** Hides [e] until [until], when Android posts it again and it counts as New (ADR 0010). */
     fun snooze(e: Entry, until: Long) {

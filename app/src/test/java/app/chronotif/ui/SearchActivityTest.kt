@@ -37,8 +37,10 @@ class SearchActivityTest {
     @org.junit.After fun forgetSearch() = app.chronotif.endTutorial()
 
     /** Opens Search with [query] typed, runs [block], then closes it. */
-    private inline fun <T> withSearch(query: String = "", block: (ActivityController<SearchActivity>, SearchOverlay) -> T): T {
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context, query)).setup()
+    private inline fun <T> withSearch(query: String = "", block: (ActivityController<out SearchActivity>, SearchOverlay) -> T): T {
+        val locked = context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+        val type = if (locked) LockedSearchActivity::class.java else SearchActivity::class.java
+        val controller = Robolectric.buildActivity(type, SearchActivity.intentNow(context, query)).setup()
         try {
             shadowOf(Looper.getMainLooper()).idle()
             return block(controller, views(controller.get().window.decorView).filterIsInstance<SearchOverlay>().single())

@@ -349,6 +349,8 @@ class PanelView(
     /** The panel left the screen, by any route: stop following, and record the check. */
     fun dismissed() {
         showing = false
+        // Nothing is left to undo it from.
+        list.source.undo?.finish()
         list.source.removeListener(render)
         main.removeCallbacks(ticker)
         // Coming back (the activity resuming) brings the cards up to date again.
@@ -388,6 +390,7 @@ class PanelView(
 
     @SuppressLint("Recycle")
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (pull.onTouchDuringFade(ev)) return true
         if (swallowGesture) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) swallowGesture = false else return true
         }
