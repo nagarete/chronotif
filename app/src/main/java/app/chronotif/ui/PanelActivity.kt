@@ -71,7 +71,8 @@ class PanelActivity : Activity(), NotifList.Host {
 
     override fun onStop() {
         super.onStop()
-        // The panel is transient: once it's not on screen, it's gone.
+        // The panel is transient: once it's not on screen, it's gone. Android has finished it already
+        // (noHistory), except when the screen goes off.
         if (!isFinishing) finish()
     }
 

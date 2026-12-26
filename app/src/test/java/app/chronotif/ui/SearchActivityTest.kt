@@ -150,7 +150,8 @@ class SearchActivityTest {
         Prefs.lockHideContent = hideContent
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.READ_CONTACTS)
         shadowOf(context.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(locked)
-        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        val type = if (locked) LockedSearchActivity::class.java else SearchActivity::class.java
+        val controller = Robolectric.buildActivity(type, SearchActivity.intentNow(context)).setup()
         shadowOf(Looper.getMainLooper()).idle()
         val search = overlays(controller.get().window.decorView as ViewGroup).single()
         typeInto(search, "budi")

@@ -536,6 +536,7 @@ app/src/main/java/app/chronotif/
   ui/PanelView.kt       the panel's content and gestures
   ui/Panel.kt           opens the panel as an overlay window, or falls back to PanelActivity
   ui/PanelActivity.kt   the panel as an activity (fallback)
+  ui/SearchActivity.kt  Search in its own window, and the one used over the lock screen
   ui/LockActivity.kt    the lock-screen view
   ui/SetupActivity.kt   one-time setup & settings
 ```
