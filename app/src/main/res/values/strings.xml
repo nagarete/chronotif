@@ -117,6 +117,7 @@
     <string name="media_pause">Pause</string>
     <string name="media_previous">Previous</string>
     <string name="media_next">Next</string>
+    <string name="media_close">Close player</string>
     <string name="time_now">now</string>
     <string name="time_min">%dm</string>
     <string name="time_hour">%dh</string>
