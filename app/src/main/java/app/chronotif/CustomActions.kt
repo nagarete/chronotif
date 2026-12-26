@@ -7,8 +7,6 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -38,7 +36,6 @@ object CustomActions {
     private val lane = Lane("chronotif-actions")
     /** Checks and requests, on a thread of their own so a slow server never holds up the library. */
     private val network = Lane("chronotif-action-requests")
-    private val main = Handler(Looper.getMainLooper())
     private const val FILE = "custom_actions"
     private const val KEY = "actions"
     private const val KEY_BACKUP = "actions_unreadable"
@@ -51,12 +48,10 @@ object CustomActions {
      * save made from the empty list it loaded as never writes over what's there (a backup is kept).
      */
     @Volatile private var unreadable = false
-    private val watchers = ArrayList<() -> Unit>()
 
     /** The library as last read, or empty before the first [load] finished. */
     val now: List<CustomAction> get() = cached.orEmpty()
 
-    /** Whether the library has been read this process. */
     val loaded: Boolean get() = cached != null
 
     /** The library, read from disk the first time, handed to [done] on the main thread. */
@@ -75,10 +70,6 @@ object CustomActions {
         JSONArray(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: "[]").length()
     }.getOrDefault(0)
 
-    /** Told on the main thread after each [save]. */
-    fun watch(w: () -> Unit) { watchers += w }
-    fun unwatch(w: () -> Unit) { watchers -= w }
-
     /**
      * Replaces the library, off the main thread; the Share targets follow it (ADR 0062). [done] hears
      * on the main thread whether it was written. It isn't when a header can't be sealed (the
@@ -95,10 +86,7 @@ object CustomActions {
                 ShareTargets.update(app, list)
             }
             ok
-        }) { ok ->
-            if (ok) watchers.toList().forEach { it() }
-            done(ok)
-        }
+        }, done)
     }
 
     /** Runs on [lane] before each read from disk; tests use it to hold the read back. */
@@ -195,6 +183,13 @@ object CustomActions {
         (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optString(1) } }
     }.orEmpty()
 
+    /** One action as text the editor can keep while Android has it closed, its headers sealed as on disk; null when they can't be. */
+    fun seal(action: CustomAction): String? = encode(listOf(action)) { hide(it) }?.toString()
+
+    /** Reads back what [seal] made, off the main thread. */
+    fun unseal(sealed: String, done: (CustomAction?) -> Unit) =
+        lane.run({ runCatching { decode(JSONArray(sealed)) { reveal(it) }.firstOrNull() }.getOrNull() }, done)
+
     // --- Encryption: AES-GCM with a key that never leaves the keystore.
 
     private fun key(): SecretKey {
@@ -245,24 +240,30 @@ object CustomActions {
             CustomAction.Kind.LINK -> done(view(context, Template.address(Template.fill(action.target, input, Template.Mode.ADDRESS)), action))
             CustomAction.Kind.PLACE -> done(place(context, action))
             CustomAction.Kind.BROADCAST -> done(broadcast(context, action, input))
-            CustomAction.Kind.NETWORK -> overNetwork(app, action, done) { check(app, action) }
-            CustomAction.Kind.REQUEST -> overNetwork(app, action, done) { request(app, action, input, file) }
+            CustomAction.Kind.NETWORK -> overNetwork(app, Job(action, "", null), done) { check(app, action) }
+            CustomAction.Kind.REQUEST -> overNetwork(app, Job(action, input, file), done) { request(app, action, input, file) }
         }
     }
 
-    /** Actions with a check or a request under way; read and written on the main thread. */
-    private val inFlight = HashSet<String>()
+    /** One run: the same action on the same text or file is the same run. */
+    private data class Job(val action: CustomAction, val input: String, val file: Uri?)
+
+    /** The checks and requests under way, and who waits for each; read and written on the main thread. */
+    private val inFlight = HashMap<Job, MutableList<(Ran) -> Unit>>()
 
     /**
-     * Runs [work] on [network]. A second tap while the same action is still under way is dropped,
-     * so a double tap never sends a request twice. Anything [work] throws comes back as a failure
+     * Runs [work] on [network]. A second tap while the same [job] is still under way sends nothing
+     * and hears the first one's answer, so a double tap never sends a request twice. Anything [work] throws comes back as a failure
      * rather than ending the app, since the lane itself catches nothing.
      */
-    private fun overNetwork(context: Context, action: CustomAction, done: (Ran) -> Unit, work: () -> Ran) {
-        if (!inFlight.add(action.id)) return
-        network.run({ runCatching(work).getOrElse { failed(context, action, R.string.action_request_failed) } }) { ran ->
-            inFlight.remove(action.id)
-            done(ran)
+    private fun overNetwork(context: Context, job: Job, done: (Ran) -> Unit, work: () -> Ran) {
+        inFlight[job]?.let {
+            it += done
+            return
+        }
+        inFlight[job] = arrayListOf(done)
+        network.run({ runCatching(work).getOrElse { failed(context, job.action, R.string.action_request_failed) } }) { ran ->
+            inFlight.remove(job)?.forEach { it(ran) }
         }
     }
 
@@ -349,8 +350,7 @@ object CustomActions {
     private fun place(context: Context, action: CustomAction): Ran {
         val q = Uri.encode(action.target.trim())
         val maps = "com.google.android.apps.maps"
-        val hasMaps = runCatching { context.packageManager.getPackageInfo(maps, 0) }.isSuccess
-        if (hasMaps && start(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q&mode=${action.travel.mode}")).setPackage(maps))) {
+        if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q&mode=${action.travel.mode}")).setPackage(maps))) {
             return Ran.Opened
         }
         return if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")))) Ran.Opened
@@ -394,18 +394,28 @@ object CustomActions {
             if (caps == null) {
                 failed(context, action, R.string.action_no_network)
             } else {
-                val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                val via = context.getString(if (wifi) R.string.action_via_wifi else R.string.action_via_mobile)
+                val via = via(caps)?.let(context::getString)
                 val started = android.os.SystemClock.elapsedRealtime()
                 val reply = fetch(onlineUrl, "GET", emptyList(), null, null)
                 val ms = android.os.SystemClock.elapsedRealtime() - started
                 if (reply != null && reply.code in 200..399) {
-                    Ran.Answer(action.name, context.getString(R.string.action_online, via, ms), ok = true)
+                    Ran.Answer(action.name, if (via != null) context.getString(R.string.action_online, via, ms)
+                        else context.getString(R.string.action_online_plain, ms), ok = true)
                 } else {
-                    Ran.Answer(action.name, context.getString(R.string.action_online_not, via), ok = false)
+                    Ran.Answer(action.name, if (via != null) context.getString(R.string.action_online_not, via)
+                        else context.getString(R.string.action_online_not_plain), ok = false)
                 }
             }
         }
+    }
+
+    /** The name of the connection [caps] is over, or null for one with no everyday name. */
+    private fun via(caps: NetworkCapabilities): Int? = when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> R.string.action_via_wifi
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> R.string.action_via_mobile
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> R.string.action_via_ethernet
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> R.string.action_via_bluetooth
+        else -> null
     }
 
     private fun request(context: Context, action: CustomAction, input: String, file: Uri?): Ran {
@@ -485,16 +495,7 @@ object CustomActions {
             val stream = if (code >= 400) c.errorStream else c.inputStream
             // Read in pieces and stop at the deadline: disconnecting from another thread doesn't
             // end a blocked read on every HttpURLConnection, and a dripping server never blocks long.
-            val text = stream?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                while (out.size() < MAX_REPLY && !cut.get()) {
-                    val n = input.read(buf, 0, minOf(buf.size, MAX_REPLY - out.size()))
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                }
-                String(out.toByteArray(), Charsets.UTF_8)
-            }.orEmpty()
+            val text = stream?.use { input -> String(input.readNBytesCompat(MAX_REPLY) { cut.get() }, Charsets.UTF_8) }.orEmpty()
             if (cut.get()) Reply(0, "", "", timedOut = true) else Reply(code, c.responseMessage.orEmpty(), text)
         } catch (_: Exception) {
             if (cut.get()) Reply(0, "", "", timedOut = true) else null
@@ -509,10 +510,4 @@ object CustomActions {
     private const val MAX_REPLY = 64 * 1024
     /** A shared file larger than this isn't sent: it'd be read whole into memory first. */
     private const val MAX_UPLOAD = 25 * 1024 * 1024
-
-    /** An app's name for [pkg], for the editor's Broadcast row; null when it isn't installed. */
-    fun appName(context: Context, pkg: String): String? = runCatching {
-        val pm = context.packageManager
-        @Suppress("DEPRECATION") pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    }.getOrNull()
 }

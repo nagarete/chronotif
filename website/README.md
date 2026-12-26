@@ -10,13 +10,15 @@ Everything for the site, including `node_modules/` and the build output, stays i
 `website/`. The Android app isn't affected.
 
 ```
-index.html               the page (all copy lives here)
+index.html               the homepage (all its copy lives here)
 src/style.css            styles
 vite.config.js           resolves the newest release for the download links
+page.mjs                 the masthead and footer every page shares
 releases.mjs             renders src/releases.json into /releases and the homepage teaser
 worker/index.js          the Worker: www redirect, security headers, video Range requests, /feedback
 worker/feedback.js       checks a Feedback post and writes its email (tested by `npm test`)
 feedback.html, src/feedback.js   the site's feedback form
+404.html                 what an unknown address shows (`not_found_handling` in wrangler.jsonc)
 src/main.js              masthead + scroll reveal (skipped with reduced motion)
 src/demo.js              the interactive NEW / EARLIER illustration, modelled on core/Attention.kt
 public/                  copied as-is: favicons, og.png, robots.txt, sitemap.xml
@@ -43,7 +45,8 @@ npm run build      # → website/dist/
 npm run preview    # serve dist/ at http://localhost:4173 to check it
 ```
 
-`dist/` is a self-contained static site, so any static host can serve it. The build also writes
+`dist/` holds the pages. The Worker serves them, answers `/feedback`, adds the security headers and
+sends video ranges, so a plain static host can't run the whole site. The build also writes
 `worker/video-sizes.json` (git-ignored), which the Worker needs to answer Range requests.
 
 To check the Worker itself, run `npx wrangler dev` after a build. It serves `dist/` through
@@ -63,8 +66,6 @@ The policy allows only the site's own files. Keep it that way:
 - After changing either, load `/`, `/releases` and `/feedback` under `npx wrangler dev` and check
   the browser console for CSP violations.
 - `/feedback` alone also allows `challenges.cloudflare.com` for Turnstile's script and frame.
-
-Another host would need the same headers in its own config.
 
 ## Feedback
 
@@ -121,24 +122,7 @@ The production URL is **https://chronotif.com/**. The canonical link, Open Graph
 `robots.txt` and `sitemap.xml` already use it. If the domain changes, search for
 `chronotif.com` and update every match.
 
-Any static host works. Configure it with:
-
-| Setting           | Value           |
-| ----------------- | --------------- |
-| Root directory    | `website`       |
-| Build command     | `npm ci && npm run build` |
-| Output directory  | `dist`          |
-| Node version      | 22              |
-
-- **Cloudflare Pages / Netlify / Vercel**: create a project from the GitHub repo using the
-  settings above, then add `chronotif.com` (and `www.chronotif.com`, redirecting to the apex)
-  as a custom domain and follow the host's DNS instructions.
-- **GitHub Pages**: add a workflow that runs the build in `website/` and uploads `website/dist`
-  with `actions/upload-pages-artifact` and `actions/deploy-pages`, then set the custom domain
-  under *Settings → Pages*.
-- **Any web server**: `npm run build`, then copy `dist/` to the server's web root.
-
-The existing Cloudflare Worker and custom domains are configured in `wrangler.jsonc`.
+The Cloudflare Worker and its custom domains are configured in `wrangler.jsonc`.
 With Cloudflare credentials available, `npm run deploy` builds and publishes the site.
 
 `.github/workflows/website.yml` builds and deploys the site on its own:
@@ -164,10 +148,10 @@ changes, check the page:
 
 - Minimum Android version: `minSdk` in `app/build.gradle.kts` (currently 30 = Android 11).
 - Permissions and install steps: `AndroidManifest.xml` and the README's *Install* section.
-- Network and updates: `Updater.kt`, `ExchangeRates.kt` and `UsageData.kt` (the network code),
-  the README's *Updates* section and `docs/usage-data.md`. The privacy section describes exactly
-  what the update check and Usage data send.
-- "What counts as a check": `CHECK_DWELL_MS` in `ui/PanelActivity.kt` and `LockSession` in
+- Network and updates: `Updater.kt`, `ExchangeRates.kt`, `Dictionary.kt`, `UsageData.kt`,
+  `Feedback.kt` and `CustomActions.kt` (the network code), the README's *Updates* section and
+  `docs/usage-data.md`. The privacy section describes exactly what each of them sends.
+- "What counts as a check": `CHECK_DWELL_MS` in `ui/PanelView.kt` and `LockSession` in
   `LockPolicy.kt`.
 - Stable APK size and tag come from GitHub's latest stable release. Nightly downloads are
   resolved separately from nightly tags. See *Download links*.

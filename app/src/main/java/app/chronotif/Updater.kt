@@ -16,6 +16,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -23,6 +24,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import app.chronotif.core.Version
 import app.chronotif.ui.SetupActivity
+import app.chronotif.ui.WhatsNewSheet
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -65,9 +67,6 @@ object Updater {
 
     /** GitHub refused the request, most often because this IP address made too many. */
     class RateLimited : IOException("rate limited")
-
-    /** The daily check was stopped. */
-    private class Stopped : IOException("stopped")
 
     /** GitHub answered with an HTTP status other than the expected one. */
     private class HttpFailure(val code: Int) : IOException("HTTP $code")
@@ -113,11 +112,10 @@ object Updater {
         @Volatile var stopped = false
         @Volatile var connection: HttpURLConnection? = null
 
-        /** Throws [Stopped] once the job is stopped. */
+        /** Throws once the job is stopped. */
         fun goOn() {
-            if (stopped) throw Stopped()
+            if (stopped) throw IOException("stopped")
         }
-
     }
 
     /** True while the setup screen is visible, so install prompts open directly instead of notifying. */
@@ -170,7 +168,7 @@ object Updater {
         if (js.getPendingJob(JOB_ID)?.extras?.getInt(KEY_JOB_VERSION) == JOB_VERSION) return
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateJob::class.java))
             .setPeriodic(TimeUnit.DAYS.toMillis(1))
-            // The check reads a redirect or a small feed and the APK is under 1 MB (ADR 0027),
+            // The check reads a redirect or a small feed and the APK is small (ADR 0027),
             // so it runs on any network.
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setExtras(PersistableBundle().apply { putInt(KEY_JOB_VERSION, JOB_VERSION) })
@@ -276,7 +274,7 @@ object Updater {
                 status(R.string.update_rate_limited)
             } catch (e: Exception) {
                 // A stopped check's connection was cut from another thread, so any error after a stop is the stop.
-                halted = e is Stopped || c.stopped
+                halted = c.stopped
                 when {
                     halted -> outcome(Outcome.STOPPED, manual = manual)
                     e is HttpFailure -> outcome(Outcome.HTTP, e.code, manual)
@@ -386,6 +384,8 @@ object Updater {
         val installer = context.packageManager.packageInstaller
         // Drop sessions left over from an update the user never confirmed.
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        // An Update available still showing would open a question whose session is gone.
+        clearNotification(context)
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
@@ -431,12 +431,7 @@ object Updater {
         c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         check.connection = c
         // Stopped before the connection was there to cut.
-        try {
-            check.goOn()
-        } catch (e: Stopped) {
-            check.connection = null
-            throw e
-        }
+        check.goOn()
         return c
     }
 
@@ -540,10 +535,14 @@ class UpdateReceiver : BroadcastReceiver() {
                 Updater.outcome(Updater.Outcome.INSTALLED)
             }
             Updater.sync(context)
+            // Update available has done its job. Cleared here, not on the installer's answer: that comes
+            // about a second after this and would take the updated notice with it.
+            Updater.clearNotification(context)
             if (Prefs.autoUpdate) {
+                val notes = Intent(Intent.ACTION_VIEW, Uri.parse(WhatsNewSheet.NOTES_URL))
                 Updater.notify(
                     context, context.getString(R.string.update_done_title, AppVersion.name),
-                    context.getString(R.string.update_done_body), null,
+                    context.getString(R.string.update_done_body), PendingIntent.getActivity(context, 0, notes, PendingIntent.FLAG_IMMUTABLE),
                 )
             }
             return
@@ -565,10 +564,7 @@ class UpdateReceiver : BroadcastReceiver() {
                     Updater.offer(context, version, confirm)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-                Updater.outcome(Updater.Outcome.INSTALLED)
-                Updater.clearNotification(context)
-            }
+            PackageInstaller.STATUS_SUCCESS -> Updater.outcome(Updater.Outcome.INSTALLED)
             // Dismissing the system prompt isn't a failure; on Stable the next daily check asks again.
             PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.outcome(Updater.Outcome.DISMISSED)
             else -> {

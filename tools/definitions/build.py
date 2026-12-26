@@ -6,7 +6,7 @@ Builds the dictionary Search downloads for Definitions (ADR 0026) from Open Engl
     python3 -I tools/definitions/build.py english-wordnet-2025.xml.gz out/
 
 Writes out/definitions-oewn-2025.db.gz and prints its size and SHA-256, which go into
-Definitions.kt together. The input is the WN-LMF release from
+Dictionary.kt together. The input is the WN-LMF release from
 https://github.com/globalwordnet/english-wordnet/releases (CC BY 4.0).
 
 The database holds only what the card shows: each word's parts of speech, pronunciation and

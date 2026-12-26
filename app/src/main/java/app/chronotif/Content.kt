@@ -108,7 +108,7 @@ class Content(
         fun namesAccount(pkg: String) = pkg in ACCOUNT_APPS
 
         fun of(context: Context, e: Entry, redact: Boolean): Content {
-            val appName = Apps.label(context, e.pkg)
+            val appName = Apps.label(context, e)
             if (redact) {
                 val pub = e.n.publicVersion?.extras
                 return Content(
@@ -479,6 +479,7 @@ class Content(
  * once. [warm] loads them ahead of time, as notifications arrive.
  */
 object Apps {
+    /** By [Entry.appId], as icons are: a work profile may hold an app this one lacks. */
     private val labels = HashMap<String, CharSequence>()
     private val icons = LruCache<String, Drawable>(128)
 
@@ -546,26 +547,30 @@ object Apps {
     fun warm(context: Context, entries: Collection<Entry>) {
         AppButtons.warm(context, entries)
         for (e in entries) {
-            label(context, e.pkg)
+            label(context, e)
             icon(context, e)
             avatar(context, e)
         }
     }
 
     /** The app's name, or an empty one while it loads. */
-    fun label(context: Context, pkg: String): CharSequence {
+    fun label(context: Context, e: Entry): CharSequence {
+        val pkg = e.pkg
         Samples.label(pkg)?.let { return it }
-        labels[pkg]?.let { return it }
+        labels[e.appId]?.let { return it }
         val app = context.applicationContext
-        apps.load("l:$pkg", {
-            val pm = app.packageManager
-            try {
-                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))
-            } catch (_: PackageManager.NameNotFoundException) {
-                pkg
-            }
-        }, { labels[pkg] = it ?: pkg })
+        val user = e.sbn.user
+        apps.load("l:${e.appId}", { appInfo(app, pkg, user)?.let(app.packageManager::getApplicationLabel) ?: pkg },
+            { labels[e.appId] = it ?: pkg })
         return ""
+    }
+
+    /** [pkg] as installed here, or for [user] when it's only in another profile, or null when it's in neither. */
+    private fun appInfo(app: Context, pkg: String, user: android.os.UserHandle): android.content.pm.ApplicationInfo? = try {
+        app.packageManager.getApplicationInfo(pkg, 0)
+    } catch (_: PackageManager.NameNotFoundException) {
+        if (user == Process.myUserHandle()) null
+        else runCatching { app.getSystemService(android.content.pm.LauncherApps::class.java).getApplicationInfo(pkg, 0, user) }.getOrNull()
     }
 
     /** Apps with no icon to show, so a failed load isn't retried on every redraw. */
@@ -582,12 +587,11 @@ object Apps {
         val small = e.n.smallIcon
         apps.load("i:${e.appId}", {
             val pm = app.packageManager
-            val icon = try {
-                val plain = pm.getApplicationIcon(pkg)
-                if (user == Process.myUserHandle()) plain
-                else runCatching { pm.getUserBadgedIcon(plain, user) }.getOrDefault(plain)
-            } catch (_: PackageManager.NameNotFoundException) {
-                small?.loadDrawable(app)
+            val plain = appInfo(app, pkg, user)?.let(pm::getApplicationIcon)
+            val icon = when {
+                plain == null -> small?.loadDrawable(app)
+                user == Process.myUserHandle() -> plain
+                else -> runCatching { pm.getUserBadgedIcon(plain, user) }.getOrDefault(plain)
             }
             if (icon is AdaptiveIconDrawable) runCatching { DrawnIcon(icon, app.resources.displayMetrics, app.dp(ICON_DP)) }.getOrDefault(icon) else icon
         }, { d -> if (d != null) icons.put(e.appId, d) else remember(noIcon, e.appId) })
@@ -641,7 +645,7 @@ object Apps {
         val rv = e.n.contentView ?: e.n.bigContentView ?: return null
         if (k in noPicture) return null
         val app = context.applicationContext
-        content.load("p:$k", { biggestPhoto(app, rv) }, { d ->
+        content.load("p:$k", { fitted(app, biggestPhoto(app, rv)) }, { d ->
             if (d == null) remember(noPicture, k) else large.put(k, d)
         })
         return null
@@ -781,7 +785,7 @@ object Apps {
         done: (Drawable?) -> Unit, then: (() -> Unit)? = null,
     ) {
         val app = context.applicationContext
-        (if (isUri(icon)) content else apps).load(key, { decode(app, icon, maxPx) }, done, then)
+        (if (isUri(icon)) content else apps).load(key, { fitted(app, decode(app, icon, maxPx)) }, done, then)
     }
 
     private fun decode(context: Context, icon: Icon, maxPx: Int): Drawable? {
@@ -790,17 +794,27 @@ object Apps {
         val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             // In memory, as Icon.loadDrawable gives it: the lock screen draws artwork into a small canvas to blur it.
             decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
-            val scale = minOf(1f, maxPx / maxOf(info.size.width, info.size.height).toFloat())
-            if (scale < 1f) {
-                decoder.setTargetSize(
-                    (info.size.width * scale).toInt().coerceAtLeast(1),
-                    (info.size.height * scale).toInt().coerceAtLeast(1),
-                )
-            }
+            decoder.shrinkTo(info, maxPx)
         }
         val d = BitmapDrawable(context.resources, bitmap)
         // As Icon.loadDrawable wraps an adaptive bitmap.
         return if (icon.type == Icon.TYPE_URI_ADAPTIVE_BITMAP) android.graphics.drawable.AdaptiveIconDrawable(null, d) else d
+    }
+
+    /**
+     * [d] made small enough for [large] to keep. On a phone with little memory one big picture can
+     * outweigh the whole cache, which then drops it as it's added, and the card would load it again
+     * at every redraw.
+     */
+    private fun fitted(context: Context, d: Drawable?): Drawable? {
+        val bitmap = (d as? BitmapDrawable)?.bitmap ?: return d
+        val room = large.maxSize()
+        if (bitmap.allocationByteCount <= room) return d
+        // Rounded down and a little under, so the smaller one is sure to fit.
+        val scale = 0.99f * kotlin.math.sqrt(room / bitmap.allocationByteCount.toFloat())
+        val small = Bitmap.createScaledBitmap(bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+        return BitmapDrawable(context.resources, small)
     }
 
     /** What [large] counts a drawable as: its bitmap's bytes, or its drawn size for one without a bitmap. */
@@ -829,6 +843,8 @@ object Apps {
         labels.clear()
         if (diff and android.content.pm.ActivityInfo.CONFIG_LOCALE != 0) AppButtons.drop()
         icons.evictAll()
+        Launchables.dropIcons()
+        app.chronotif.ui.AppLevelsView.dropIcons()
         noIcon.clear()
         actionIcons.evictAll()
         noAction.clear()
@@ -842,7 +858,9 @@ object Apps {
      * changed. Its [texts] only change with an install or update.
      */
     fun packageChanged(pkg: String, texts: Boolean = true) {
-        labels.remove(pkg)
+        labels.keys.removeAll { it.substringBefore('|') == pkg }
+        Launchables.packageChanged(pkg)
+        app.chronotif.ui.AppLevelsView.packageChanged(pkg)
         if (texts) AppButtons.packageChanged(pkg)
         for (k in icons.snapshot().keys) if (k.substringBefore('|') == pkg) icons.remove(k)
         noIcon.removeAll { it.substringBefore('|') == pkg }
@@ -878,12 +896,7 @@ object Apps {
             addDataScheme("package")
         }
         // Sent by the system, which reaches non-exported receivers.
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // The flags only exist from API 33.
-            context.registerReceiver(receiver, filter)
-        }
+        context.registerReceiver(receiver, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
         // Those broadcasts stay within the user's own profile. This hears about a work profile's apps.
         context.getSystemService(android.content.pm.LauncherApps::class.java)?.registerCallback(object : android.content.pm.LauncherApps.Callback() {
             private fun heard(pkg: String, user: android.os.UserHandle) {

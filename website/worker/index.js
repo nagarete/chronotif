@@ -35,7 +35,6 @@ const FEEDBACK_CSP = CSP
   .replace("default-src 'none'", `default-src 'none'; frame-src ${TURNSTILE}`);
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": CSP,
   "X-Content-Type-Options": "nosniff",
   // Links out (GitHub, Ko-fi) still show chronotif.com as the referrer, but never the path.
   "Referrer-Policy": "strict-origin-when-cross-origin",

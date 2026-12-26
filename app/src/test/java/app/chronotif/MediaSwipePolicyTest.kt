@@ -40,7 +40,6 @@ class MediaSwipePolicyTest {
 
     @Test
     fun clearablePlayersKeepTheOriginalPlayingOnlyBlocklist() {
-        // Upstream's original playing() considers only these three states active.
         for (state in listOf(
             PlaybackState.STATE_FAST_FORWARDING,
             PlaybackState.STATE_REWINDING,

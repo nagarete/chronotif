@@ -15,7 +15,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +22,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.Display
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -37,6 +35,7 @@ import android.view.inputmethod.EditorInfo
 import app.chronotif.core.HandleAction
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Usage
+import app.chronotif.ui.Motion
 import app.chronotif.ui.Panel
 import kotlin.math.abs
 
@@ -115,11 +114,7 @@ class StatusBarSwipe : AccessibilityService() {
      * count as obscuring other apps' touches. Without it the strip isn't shown at all, rather
      * than risk covering fullscreen apps.
      */
-    private val probeCtx by lazy {
-        getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-            .let { createDisplayContext(it) }
-            .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-    }
+    private val probeCtx by lazy { overlayContext() }
     private val probeWm by lazy { probeCtx.getSystemService(WindowManager::class.java) }
 
     @SuppressLint("RtlHardcoded")
@@ -472,6 +467,7 @@ class StatusBarSwipe : AccessibilityService() {
         val pulling get() = pull != null || starting
 
         private companion object {
+            /** A little over the Panel's own slide, at Quick. */
             const val SETTLE_MS = 300L
         }
 
@@ -542,7 +538,7 @@ class StatusBarSwipe : AccessibilityService() {
                 UsageData.panelOpened(Usage.PanelFrom.STATUS_BAR)
             }
             // Once the panel has settled: stepping aside lays windows out, which would stutter it.
-            postDelayed(onPullEnd, SETTLE_MS)
+            postDelayed(onPullEnd, Motion.ms(SETTLE_MS))
         }
     }
 }

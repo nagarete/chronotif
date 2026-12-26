@@ -14,7 +14,10 @@ import android.widget.NumberPicker
 import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.allowSetup
 import app.chronotif.core.SnoozeFor
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,7 +30,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
-import org.robolectric.shadows.ShadowSettings
 
 /** The Custom Snooze length in Settings (ADR 0094): its tile and its two wheels. */
 @RunWith(RobolectricTestRunner::class)
@@ -37,17 +39,10 @@ class SnoozeLengthTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
         Prefs.swipeActions = true
-        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
-            android.content.ComponentName(context, app.chronotif.ListenerService::class.java).flattenToString())
-        ShadowSettings.setCanDrawOverlays(true)
+        allowSetup(context)
     }
-
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
     private fun open(): SetupActivity =
         Robolectric.buildActivity(SetupActivity::class.java, Intent(context, SetupActivity::class.java).putExtra(SETTINGS_SECTION, "PANEL"))
@@ -57,8 +52,8 @@ class SnoozeLengthTest {
 
     /** The names on Snooze length's tiles, in order. */
     private fun SetupActivity.tiles(): List<TextView> {
-        val row = all(window.decorView).first { it.tag == R.string.swipe_snooze_length } as ViewGroup
-        return all(row.getChildAt(1)).filterIsInstance<TextView>()
+        val row = views(window.decorView).first { it.tag == R.string.swipe_snooze_length } as ViewGroup
+        return views(row.getChildAt(1)).filterIsInstance<TextView>()
     }
 
     private fun SetupActivity.names() = tiles().map { it.text.toString().replace('\u00A0', ' ') }
@@ -69,7 +64,7 @@ class SnoozeLengthTest {
         return ShadowAlertDialog.getLatestAlertDialog()
     }
 
-    private fun wheels(d: AlertDialog) = all(d.window!!.decorView).filterIsInstance<NumberPicker>()
+    private fun wheels(d: AlertDialog) = views(d.window!!.decorView).filterIsInstance<NumberPicker>()
 
     @Test fun `OK saves the picked minutes and the tile shows them`() {
         val activity = open()

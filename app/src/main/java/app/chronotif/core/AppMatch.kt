@@ -35,9 +35,6 @@ object AppMatch {
      * 0: the name starts with the query. 1: a later word starts with it ("music" → "YouTube
      * Music"). 2: it appears anywhere ("tok" → "TikTok"). null: no match.
      */
-    fun tier(name: String, query: String): Int? = tier(Key(name), fold(query))
-
-    /** [tier] for a name folded ahead and a query already [fold]ed. */
     fun tier(key: Key, foldedQuery: String): Int? {
         val q = foldedQuery
         if (q.isEmpty()) return null

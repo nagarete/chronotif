@@ -12,10 +12,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -73,11 +71,12 @@ class ColourPicker(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
             InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         imeOptions = EditorInfo.IME_ACTION_DONE
-        // "#" and six hex digits, nothing else; a pasted code with "#" fits too.
-        filters = arrayOf(InputFilter.LengthFilter(7), InputFilter { src, start, end, _, _, _ ->
+        // "#" and six hex digits, nothing else; a pasted code with "#" fits too. The length is
+        // counted last, so a space pasted in front doesn't push the last digit out.
+        filters = arrayOf(InputFilter { src, start, end, _, _, _ ->
             val kept = src.subSequence(start, end).filter { it in "#0123456789abcdefABCDEF" }
             if (kept.length == end - start) null else kept
-        })
+        }, InputFilter.LengthFilter(7))
         contentDescription = context.getString(R.string.colour_hex)
     }
     private val moved = Ui.text(context, 13f, 0, lines = 2)
@@ -127,13 +126,7 @@ class ColourPicker(
         moved.setTextColor(labelColour)
         moved.visibility = GONE
         controls.addView(moved, LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        hexField.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                if (!filling) typed(s.toString())
-            }
-        })
+        hexField.onTyped { if (!filling) typed(it) }
         hexField.setOnEditorActionListener { v, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) {
                 fillHex()
@@ -306,8 +299,6 @@ class ColourPicker(
             return true
         }
 
-        override fun performClick(): Boolean = super.performClick()
-
         private fun set(h: Int, v: Int) {
             if (h == hue && v == vividness) return
             show(h, v)
@@ -397,8 +388,6 @@ class ColourPicker(
             }
             return true
         }
-
-        override fun performClick(): Boolean = super.performClick()
 
         private fun set(v: Int) {
             val n = v.coerceIn(0, max)

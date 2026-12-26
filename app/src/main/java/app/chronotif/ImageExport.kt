@@ -15,8 +15,6 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -26,7 +24,6 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Executors
 
 /** An image the viewer shows: a message's attachment, or a notification's picture. */
 class Viewable(val attachment: Content.Attachment?, val picture: Drawable?) {
@@ -43,13 +40,12 @@ class Viewable(val attachment: Content.Attachment?, val picture: Drawable?) {
 /** Saves to the gallery and hands images to other apps. Both copy, so nothing depends on the source staying readable. */
 object ImageExport {
     private const val ALBUM = "Chronotif"
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-export")
 
     /** Into Pictures/Chronotif via MediaStore: visible in the gallery at once, no storage permission. */
     fun save(context: Context, v: Viewable, done: (Boolean) -> Unit) {
         val app = context.applicationContext
-        io.execute {
+        lane.run({
             val resolver = app.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName(v))
@@ -66,21 +62,21 @@ object ImageExport {
                 written && resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) > 0
             }.getOrDefault(false)
             if (uri != null && !ok) runCatching { resolver.delete(uri, null, null) }
-            main.post { done(ok) }
-        }
+            ok
+        }, done)
     }
 
     /** Copies into our cache and calls back with a share sheet for it, or null if it couldn't be read. */
     fun share(context: Context, v: Viewable, done: (Intent?) -> Unit) {
         val app = context.applicationContext
-        io.execute {
+        lane.run({
             val dir = ShareProvider.dir(app)
             val week = System.currentTimeMillis() - 7 * 24 * 3600_000L
             dir.listFiles()?.filter { it.lastModified() < week }?.forEach { it.delete() }
             val file = File(dir, fileName(v))
             val ok = runCatching { file.outputStream().use { write(app, v, it) } }.getOrDefault(false)
             if (!ok) file.delete()
-            val intent = if (!ok) null else {
+            if (!ok) null else {
                 val uri = ShareProvider.uri(app, file)
                 val send = Intent(Intent.ACTION_SEND)
                     .setType(v.mime)
@@ -89,12 +85,14 @@ object ImageExport {
                 send.clipData = ClipData.newRawUri(null, uri)
                 Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            main.post { done(intent) }
-        }
+        }, done)
     }
 
     private fun write(context: Context, v: Viewable, out: OutputStream): Boolean {
-        v.attachment?.let { return Images.copy(context, it, out) }
+        v.attachment?.let {
+            Images.copy(context, it, out)
+            return true
+        }
         val bitmap = v.picture?.let(::bitmapOf) ?: return false
         return bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
     }

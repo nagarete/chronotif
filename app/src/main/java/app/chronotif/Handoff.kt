@@ -24,11 +24,11 @@ enum class Handoff(val pkg: String) {
         return when (this) {
             PLAY_STORE -> listOf(view("market://search?q=$q&c=apps"))
             MAPS -> listOf(view("geo:0,0?q=$q"))
-            // Spotify's documented search link.
             YOUTUBE -> listOf(
                 Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query.trim()),
                 view("https://www.youtube.com/results?search_query=$q"),
             )
+            // Spotify's documented search link.
             SPOTIFY -> listOf(view("spotify:search:$q"))
             YOUTUBE_MUSIC -> listOf(
                 Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query.trim()),

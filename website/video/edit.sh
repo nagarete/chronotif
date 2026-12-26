@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cuts a video from raw/takes (phone), raw/demo (website demo) and its captions, 1080x1920 at
 # 30 fps. The cut is cuts/NAME.sh (segments) with cuts/NAME.json (captions):
-#   ./edit.sh promo            -> out/chronotif-promo.mp4
-#   MUSIC=raw/music/x.mp3 MUSIC_START=12 ./edit.sh features
+#   ./edit.sh features         -> out/chronotif-features.mp4
+#   MUSIC=raw/music/x.mp3 MUSIC_START=12 ./edit.sh features   (with music)
 #
 # Phone footage is cropped before anything else: the top 150 px (status bar, whose icons belong to
 # the phone's real apps) and 28 px on each side (the HyperOS Sidebar handle). Segment start times
@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 cut=${1:?usage: ./edit.sh NAME}
 raw=raw; tmp=raw/edit/$cut; out=out; caps=raw/captions/$cut
 mkdir -p "$tmp" "$out"
-PLAYWRIGHT_CORE=${PLAYWRIGHT_CORE:-/tmp/promo-tools/node_modules/playwright-core} node captions.mjs "cuts/$cut.json" "$caps" >/dev/null
+PLAYWRIGHT_CORE=${PLAYWRIGHT_CORE:-/usr/lib/node_modules/@playwright/cli/node_modules/playwright-core} node captions.mjs "cuts/$cut.json" "$caps" >/dev/null
 
 W=1080 H=1920 FPS=30 XF=0.35
 PW=672 PH=1440 PX=204 PY=440 R=48   # the phone screen inside the frame

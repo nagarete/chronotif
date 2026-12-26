@@ -10,12 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.service.notification.NotificationListenerService.Ranking
-import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
-import android.view.View
-import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.TextView
 import app.chronotif.ui.CardView
 import app.chronotif.ui.NotifList
 import org.junit.Assert.assertEquals
@@ -31,7 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.util.ReflectionHelpers
 
 /**
  * The Panel's list draws whatever [CardSource] it's given and sends what the user does there,
@@ -47,12 +42,25 @@ class CardSourceTest {
     fun setup() {
         context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs.init(context)
-        val ranking = ReflectionHelpers.callConstructor(RankingMap::class.java,
-            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
-        NotifStore.connect(emptyArray(), ranking)
+        NotifStore.connect(emptyArray(), noRanking())
     }
 
     private fun opens() = PendingIntent.getActivity(context, 0, Intent(context, Activity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    @Test
+    fun aCardWithOnlyAFullScreenPageOpensIt() {
+        val n = Notification.Builder(context, "alarms").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Wake up").setFullScreenIntent(opens(), true).build()
+        @Suppress("DEPRECATION")
+        val sbn = StatusBarNotification("example.clock", "example.clock", 1, null, 1000, 0, 0, n, Process.myUserHandle(), 1000)
+        NotifStore.post(sbn, noRanking())
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = LinearLayout(activity)
+        val list = NotifList(plainHost(activity), container, onLock = false)
+        val e = NotifStore.get(sbn.key)!!
+        list.onTap(e, Content.of(context, e, false))
+        assertEquals(Activity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
+    }
 
     @Suppress("DEPRECATION")
     private fun entry(pkg: String, title: String, time: Long, id: Int = 1): Entry {
@@ -91,29 +99,19 @@ class CardSourceTest {
         override fun dismissMedia(context: Context, e: Entry) = false
     }
 
-    private fun views(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-
-    private fun texts(v: View) = views(v).filterIsInstance<TextView>().map { it.text.toString() }
-
     @Test
     fun theListDrawsOnlyItsSourceSplitByThatSourcesOwnCheck() {
         // A real notification on the phone, which must not show.
         NotifStore.post(StatusBarNotification("example.bank", "example.bank", 9, null, Process.myUid(), 0, 0,
             Notification.Builder(context, "x").setContentTitle("Real secret").build(), Process.myUserHandle(), 5_000),
-            ReflectionHelpers.callConstructor(RankingMap::class.java,
-                ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>())))
+            noRanking())
         val pkg = Entry.SAMPLE_PREFIX + "chat"
         val samples = Samples(mutableListOf(entry(pkg, "Old sample", 1_000, 1), entry(pkg, "New sample", 3_000, 2)), lastCheck = 2_000)
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             val activity = controller.get()
             val container = LinearLayout(activity)
-            val list = NotifList(object : NotifList.Host {
-                override val context: Context = activity
-                override fun launched() {}
-                override fun guarded(action: () -> Unit) = action()
-            }, container, onLock = false, source = samples)
+            val list = NotifList(plainHost(activity), container, onLock = false, source = samples)
             list.render()
             val shown = texts(container)
             assertFalse("The phone's own notifications stay hidden", shown.contains("Real secret"))

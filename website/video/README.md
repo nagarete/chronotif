@@ -28,19 +28,21 @@ only made-up notifications posted by the demo apps in `poster/`.
 2. `./scenes.sh setup`, then `./scenes.sh earlier` about 40 minutes before the takes. Cards that
    aren't chats show their real posting time, so they have to age.
 3. Record the takes (`./scenes.sh rec NAME SECS` while driving them with `./scenes.sh lock|fresh|panel|arrive|tap`). A take can start or pass through the home screen: check every take and pick cut points that skip it.
-4. `node demo-capture.mjs raw/demo` records the website demo from `../dist` (run `vite build` first).
-   `node captions.mjs raw/captions` renders `captions.json` as overlays. Both need
-   `PLAYWRIGHT_CORE` pointing at an installed `playwright-core` and use `/usr/bin/chromium`.
+4. `node demo-capture.mjs raw/demo` records the website demo from `../dist` (run `vite build` first)
+   into `demo.mp4` and `still.png`. Like every `.mjs` script here, it uses `/usr/bin/chromium` and needs
+   `PLAYWRIGHT_CORE` pointing at an installed `playwright-core`; the `.sh` scripts have a default for it.
 5. `./edit.sh NAME` cuts `out/chronotif-NAME.mp4` from `cuts/NAME.sh` (segments) and `cuts/NAME.json`
-   (captions). Add `MUSIC=raw/music/x.mp3` (and `MUSIC_START=seconds`) for sound; `mux.sh` levels it. Then `./scenes.sh restore` and uninstall the demo apps.
+   (captions, which it renders with `captions.mjs`). Add `MUSIC=raw/music/x.mp3` (and `MUSIC_START=seconds`) for sound; `mux.sh` levels it. Then `./scenes.sh restore` and uninstall the demo apps.
 
-## Motion-graphics trailer
+## Motion-graphics videos
 
-`trailer/trailer.html` is a self-contained animation: `render(t)` sets every element from the time
-in seconds, so `trailer/render.mjs` steps through it frame by frame into `out/chronotif-trailer.mp4`.
-`node trailer/render.mjs out/x.mp4 --stills 2,8.5` writes stills next to the output to check a
-change. `trailer/vs.html` is a second trailer (`--page vs.html`) that sets the stock Android shade
-beside Chronotif; see `trailer-vs.md`. `trailer/search.html` is the Search video (`--page search.html`,
+Each page in `trailer/` is an animation: `render(t)` sets every element from the time in seconds, so
+`trailer/render.mjs` steps through it frame by frame into an mp4.
+`node trailer/render.mjs out/x.mp4 --page vs.html --stills 2,8.5` writes stills next to the output to
+check a change. The drawn pages share `phone.css` and `phone.js` (the phone, the captions and the render
+loop), `shots.css` and `shots.js` (real app screens), and `shades.css` and `shades.js` (the two shades side
+by side). `trailer/vs.html` is the trailer on the homepage, which sets the stock Android shade beside
+Chronotif; see `trailer-vs.md`. `trailer/search.html` is the Search video (`--page search.html`,
 see `search.md`). The 0.2.7 video comes in six parts, each with its page and notes: `whatsnew.html`
 (the panel and the edge handle, `whatsnew.md`), `lock.html` (the lock screen, `lock.md`), `unlocked.html`
 (without unlocking, `unlocked.md`), `preview.html` (the Preview and the panel, `preview.md`), and
@@ -80,20 +82,22 @@ the window in front, or a missed step captures the home screen.
 
 ## Music
 
-All tracks are by HoliznaCC0 on the Free Music Archive, released under CC0 1.0 (public domain; no
-credit needed, use anywhere). The licence was checked on each track's own page (2026-11-18 and
-2026-11-19). Use only CC0 music, so nothing needs crediting, and only tracks the page tags
-Instrumental. The files are kept in `raw/music/`, not in git. Each video uses a different track.
+All tracks but one are by HoliznaCC0 on the Free Music Archive, released under CC0 1.0 (public domain;
+no credit needed, use anywhere). The licence was checked on each track's own page (2026-11-18 and
+2026-11-19). The homepage trailer's track is CC BY 4.0, so the site credits it under the video; see
+`trailer-vs.md`. Prefer CC0 music, which needs no credit, and use only tracks the page tags
+Instrumental. The files are kept in `raw/music/`, not in git.
 
 | Video | Track | Source |
 |---|---|---|
-| Trailer | Tranquil Mindscape | freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/ |
+| Trailer, first cut | Tranquil Mindscape | freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/ |
+| Trailer, homepage cut | Aggressive Phonk Drift for Car Edits, by Alex Morgan (CC BY 4.0) | freemusicarchive.org/music/alex-morgan/phonk-drift |
 | Features | Phonk Remix | freemusicarchive.org/music/holiznacc0/phonk-aura-farming/phonk-remix/ |
-| Search | Pantheon | freemusicarchive.org/music/holiznacc0/phonk-aura-farming/pantheon/ |
+| Search and the Reddit trailer | Pantheon | freemusicarchive.org/music/holiznacc0/phonk-aura-farming/pantheon/ |
 | 0.2.7, part 1 | Re Adusjtment (FMA's spelling) | freemusicarchive.org/music/holiznacc0/phonk-aura-farming/re-adusjtment/ |
 | 0.2.7, part 2 | Phonk ish | freemusicarchive.org/music/holiznacc0/phonk-aura-farming/phonk-ish/ |
 
-Trailer: `node trailer/render.mjs raw/trailer-silent.mp4 && ./mux.sh raw/trailer-silent.mp4 raw/music/tranquil.mp3 out/chronotif-trailer.mp4`.
+Trailer: see `trailer-vs.md`. Reddit trailer: see `reddit.md`.
 Features: `MUSIC=raw/music/phonk-remix.mp3 MUSIC_START=28.75 ./edit.sh features`.
 Search: see `search.md`. 0.2.7: see `whatsnew.md` and `lock.md`; parts 3 to 6 have no music.
 

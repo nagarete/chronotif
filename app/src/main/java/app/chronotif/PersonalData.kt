@@ -11,14 +11,11 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.util.LruCache
 import app.chronotif.core.PersonalMatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class Contact(
@@ -29,7 +26,7 @@ class Contact(
     val numbers: List<String>,
     /** What the call and message buttons use; null when the contact has no number. */
     val callNumber: String?,
-    /** The contact's WhatsApp chat and voice-call entries, when WhatsApp or WhatsApp Business added them to Contacts. */
+    /** The contact's WhatsApp chat, voice-call and video-call entries, when WhatsApp or WhatsApp Business added them to Contacts. */
     val whatsapp: WhatsApp? = null,
 )
 
@@ -49,8 +46,7 @@ class CalendarEvent(val id: Long, val title: String, val begin: Long, val end: L
  * Search gets an empty list.
  */
 object PersonalData {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-personal")
     private val photos = LruCache<Uri, Drawable>(32)
 
     fun contactsOn(context: Context) = Prefs.searchContacts && granted(context, Manifest.permission.READ_CONTACTS)
@@ -65,9 +61,10 @@ object PersonalData {
     fun contacts(context: Context, done: (List<Contact>) -> Unit) {
         if (!contactsOn(context)) return done(emptyList())
         val app = context.applicationContext
-        io.execute {
-            val list = runCatching { readContacts(app) }.getOrDefault(emptyList())
-            main.post { done(list) }
+        lane.run({ runCatching { readContacts(app) }.getOrDefault(emptyList()) }) {
+            // A changed photo keeps its address, so photos are read again with the contacts.
+            photos.evictAll()
+            done(it)
         }
     }
 
@@ -116,9 +113,9 @@ object PersonalData {
     }
 
     /**
-     * WhatsApp adds a chat and a voice-call entry to each contact who uses it, and WhatsApp
-     * Business adds its own. Opening one of those entries is how the Contacts app starts a chat or
-     * call, and Search does the same, preferring WhatsApp when a contact has both.
+     * WhatsApp adds a chat, a voice-call and a video-call entry to each contact who uses it, and
+     * WhatsApp Business adds its own. Opening one of those entries is how the Contacts app starts a
+     * chat or call, and Search does the same, preferring WhatsApp when a contact has both.
      */
     private fun readWhatsApp(context: Context): Map<Long, WhatsApp> {
         val chats = HashMap<Long, WhatsApp.Entry>()
@@ -160,14 +157,11 @@ object PersonalData {
         val uri = contact.photo ?: return
         photos.get(uri)?.let { return done(it) }
         val app = context.applicationContext
-        io.execute {
-            val bitmap = runCatching { app.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream) }.getOrNull()
-                ?: return@execute
+        lane.run({ runCatching { app.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream) }.getOrNull() }) { bitmap ->
+            if (bitmap == null) return@run
             val d = BitmapDrawable(app.resources, bitmap)
-            main.post {
-                photos.put(uri, d)
-                done(d)
-            }
+            photos.put(uri, d)
+            done(d)
         }
     }
 
@@ -175,10 +169,7 @@ object PersonalData {
     fun events(context: Context, done: (List<CalendarEvent>) -> Unit) {
         if (!calendarOn(context)) return done(emptyList())
         val app = context.applicationContext
-        io.execute {
-            val list = runCatching { readEvents(app) }.getOrDefault(emptyList())
-            main.post { done(list) }
-        }
+        lane.run({ runCatching { readEvents(app) }.getOrDefault(emptyList()) }, done)
     }
 
     private fun readEvents(context: Context): List<CalendarEvent> {
@@ -216,10 +207,8 @@ object PersonalData {
      * a phone call. With it off, the dialer opens with the number ready.
      */
     fun call(context: Context, contact: Contact) {
-        val calls = callsOn(context)
-        if (calls && openWhatsApp(context, contact.whatsapp?.call)) return
-        val number = contact.callNumber ?: return
-        start(context, Intent(if (calls) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        if (callsOn(context) && openWhatsApp(context, contact.whatsapp?.call)) return
+        callNumber(context, contact.callNumber ?: return)
     }
 
     /** True when the video button shows: the contact is on WhatsApp and calls are allowed. */
@@ -233,8 +222,7 @@ object PersonalData {
     /** A WhatsApp chat when the contact is on WhatsApp, otherwise the SMS app. */
     fun message(context: Context, contact: Contact) {
         if (openWhatsApp(context, contact.whatsapp?.chat)) return
-        val number = contact.callNumber ?: return
-        start(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)))
+        messageNumber(context, contact.callNumber ?: return)
     }
 
     /**
@@ -268,16 +256,16 @@ object PersonalData {
         Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)))
 
     /**
-     * WhatsApp's chat link wants the international form, so a number typed without its country
-     * code gets the phone's, as the dialer would read it.
+     * [number] in the international form WhatsApp's chat link wants: one typed without its country
+     * code gets the phone's, as the dialer would read it. Null when it isn't a whole number here.
      */
-    fun whatsAppNumber(context: Context, number: String, app: String): Boolean {
-        val international = phoneCountries(context).firstNotNullOfOrNull {
-            android.telephony.PhoneNumberUtils.formatNumberToE164(number, it.uppercase())
-        } ?: number.takeIf { it.startsWith('+') } ?: return false
-        return start(context,
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=${international.trimStart('+')}")).setPackage(app))
-    }
+    fun international(context: Context, number: String): String? = phoneCountries(context).firstNotNullOfOrNull {
+        android.telephony.PhoneNumberUtils.formatNumberToE164(number, it.uppercase())
+    } ?: number.takeIf { it.startsWith('+') }
+
+    /** WhatsApp's chat with a number from [international]. */
+    fun whatsAppNumber(context: Context, international: String, app: String): Boolean = start(context,
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=${international.trimStart('+')}")).setPackage(app))
 
     /** WhatsApp first, then WhatsApp Business: which one a typed number opens in. */
     val whatsAppPackages get() = WHATSAPP_APPS

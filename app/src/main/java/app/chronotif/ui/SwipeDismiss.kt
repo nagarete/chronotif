@@ -11,7 +11,6 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
@@ -48,6 +47,8 @@ class SwipeDismiss(
     private var downY = 0f
     private var dragging = false
     private var resisting = false
+    /** The drag under way was stopped because the view can no longer be swiped away. */
+    private var refused = false
     private var drawn: BandDrawable? = null
     private var left: Plan? = null
     private var right: Plan? = null
@@ -55,25 +56,37 @@ class SwipeDismiss(
     internal var current: Band? = null
         private set
     internal val showsBand get() = drawn != null
-    private var tracker: VelocityTracker? = null
+    /** By the finger's place on the screen, since the view slides under it. */
+    private val speed = FlingTracker(onScreen = true)
     var dismissing = false
         private set
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, e: MotionEvent): Boolean {
-        if (dismissing || !canDismiss()) return false
+        if (dismissing) return false
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            dragging = false
+            refused = false
+        }
+        // The rest of a refused drag does nothing: it isn't a tap, and it doesn't pick the view up again.
+        if (refused) return true
+        if (!canDismiss()) {
+            if (!dragging) return false
+            // Refused with the finger still down, such as when a paused player starts to play.
+            dragging = false
+            refused = true
+            springBack(v)
+            return true
+        }
         val cfg = ViewConfiguration.get(v.context)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.rawX
                 downY = e.rawY
-                dragging = false
-                tracker?.recycle()
-                tracker = VelocityTracker.obtain()
-                track(e)
+                speed.start(e)
             }
             MotionEvent.ACTION_MOVE -> {
-                track(e)
+                speed.add(e)
                 val dx = e.rawX - downX
                 val dy = e.rawY - downY
                 if (!dragging && abs(dx) > cfg.scaledTouchSlop && abs(dx) > abs(dy) * 1.5f) {
@@ -110,20 +123,14 @@ class SwipeDismiss(
                 if (!dragging) return false
                 dragging = false
                 val dx = e.rawX - downX
-                val t = tracker
-                t?.computeCurrentVelocity(1000)
-                val vx = t?.xVelocity ?: 0f
-                t?.recycle()
-                tracker = null
-                val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
+                speed.end(e)
+                val fling = abs(speed.x) > cfg.scaledMinimumFlingVelocity * 6 && sign(speed.x) == sign(dx)
                 val side = sign(dx).toInt()
                 val going = towards(dx)
                 val b = going?.band
-                current = null
-                left = null
-                right = null
                 if (!resisting && b?.springs != true && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
+                    settle()
                     // Over a band the card stays solid, so the band's word reads beside it to the end.
                     v.animate().translationX(side * v.width.toFloat()).alpha(if (b != null) 1f else 0f).setDuration(Motion.ms(160))
                         .setUpdateListener { drawn?.invalidateSelf() }
@@ -134,17 +141,29 @@ class SwipeDismiss(
                             going?.run?.invoke()
                         }.start()
                 } else {
-                    v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160))
-                        .setUpdateListener { drawn?.invalidateSelf() }
-                        .withEndAction {
-                            v.animate().setUpdateListener(null)
-                            hideBand(v)
-                        }.start()
+                    springBack(v)
                 }
                 return true
             }
         }
         return dragging
+    }
+
+    /** The drag is over: the next one asks for its own plans. */
+    private fun settle() {
+        current = null
+        left = null
+        right = null
+    }
+
+    private fun springBack(v: View) {
+        settle()
+        v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160))
+            .setUpdateListener { drawn?.invalidateSelf() }
+            .withEndAction {
+                v.animate().setUpdateListener(null)
+                hideBand(v)
+            }.start()
     }
 
     private fun towards(dx: Float): Plan? = if (dx < 0) left else if (dx > 0) right else null
@@ -158,9 +177,13 @@ class SwipeDismiss(
     var swept = false
         private set
 
-    /** The view is being reused for fresh content: forget any finished dismissal. */
-    fun reset(v: View) {
+    /**
+     * The list drew the view again: a card swiped away that is still listed goes back in place. One
+     * still sliding off carries on and clears as it ends, unless it now shows something [fresh].
+     */
+    fun reset(v: View, fresh: Boolean = false) {
         if (dismissing) {
+            if (!swept && !fresh) return
             dismissing = false
             swept = false
             v.animate().cancel()
@@ -240,12 +263,5 @@ class SwipeDismiss(
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity() = PixelFormat.TRANSLUCENT
-    }
-
-    private fun track(e: MotionEvent) {
-        val copy = MotionEvent.obtain(e)
-        copy.setLocation(e.rawX, e.rawY)
-        tracker?.addMovement(copy)
-        copy.recycle()
     }
 }

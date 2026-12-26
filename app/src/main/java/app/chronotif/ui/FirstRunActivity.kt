@@ -3,8 +3,6 @@
 package app.chronotif.ui
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -15,7 +13,6 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -33,7 +30,7 @@ import app.chronotif.core.Usage
 /**
  * First run (ADR 0083): one page at a time, from a welcome whose See it opens the Panel with
  * sample cards, through each permission, to a done page that tells of Auto-update and Usage data.
- * Every page has Not now, and Skip setup leaves for Settings, whose General page keeps the checklist.
+ * Both permission pages have Not now, and Skip setup leaves for Settings, whose General page keeps the checklist.
  */
 class FirstRunActivity : Activity() {
 
@@ -66,12 +63,8 @@ class FirstRunActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         Prefs.firstRunStarted = true
         savedInstanceState?.let { s ->
             page = s.getString(PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: page
@@ -98,18 +91,14 @@ class FirstRunActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
             setOnClickListener {
-                FirstRun.reached(Usage.SetupStep.SKIPPED)
+                UsageData.setupStep(Usage.SetupStep.SKIPPED)
                 leave()
             }
         }
         val root = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
+            padForBars()
         }
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -145,9 +134,10 @@ class FirstRunActivity : Activity() {
         }
     }
 
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback only for apps that opt in.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // Before Android 13, Back arrives as a key.
-        if (Build.VERSION.SDK_INT < 33 && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) back()
             return true
         }
@@ -191,10 +181,10 @@ class FirstRunActivity : Activity() {
         if (changed) {
             scroll.scrollTo(0, 0)
             when (p) {
-                Page.WELCOME -> FirstRun.reached(Usage.SetupStep.WELCOME)
-                Page.LISTENER -> if (restricted && !granted(p)) FirstRun.reached(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
-                Page.XIAOMI -> FirstRun.reached(Usage.SetupStep.XIAOMI)
-                Page.DONE -> FirstRun.reached(Usage.SetupStep.DONE)
+                Page.WELCOME -> UsageData.setupStep(Usage.SetupStep.WELCOME)
+                Page.LISTENER -> if (restricted && !granted(p)) UsageData.setupStep(Usage.SetupStep.RESTRICTED_GUIDE_SHOWN)
+                Page.XIAOMI -> UsageData.setupStep(Usage.SetupStep.XIAOMI)
+                Page.DONE -> UsageData.setupStep(Usage.SetupStep.DONE)
                 else -> {}
             }
         }
@@ -206,7 +196,7 @@ class FirstRunActivity : Activity() {
         heading(getString(R.string.app_name), getString(R.string.first_run_welcome_body))
         val seeIt = {
             seen = true
-            FirstRun.reached(Usage.SetupStep.SEE_IT)
+            UsageData.setupStep(Usage.SetupStep.SEE_IT)
             startActivity(Intent(this, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_SEE_IT, true))
         }
         val setUp = { next() }
@@ -230,9 +220,9 @@ class FirstRunActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); marginStart = dp(36) })
             numbered(3, getString(R.string.first_run_restricted_3))
         }
-        buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
+        buttons(getString(R.string.not_now) to ::next, getString(R.string.allow) to {
             asked = Page.LISTENER
-            openListenerSettings()
+            openListenerPage()
         })
     }
 
@@ -244,8 +234,8 @@ class FirstRunActivity : Activity() {
             return
         }
         // Android 11+ opens the whole list of apps, whatever package the intent names.
-        if (Build.VERSION.SDK_INT >= 30) body(getString(R.string.first_run_overlay_find), top = 16)
-        buttons(getString(R.string.first_run_not_now) to ::next, getString(R.string.first_run_allow) to {
+        body(getString(R.string.first_run_overlay_find), top = 16)
+        buttons(getString(R.string.not_now) to ::next, getString(R.string.allow) to {
             asked = Page.OVERLAY
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
@@ -253,16 +243,8 @@ class FirstRunActivity : Activity() {
 
     private fun xiaomi() {
         heading(getString(R.string.first_run_xiaomi_title), getString(R.string.first_run_xiaomi_body))
-        row(getString(R.string.perm_autostart), getString(R.string.perm_autostart_desc)) {
-            open(Intent().setComponent(
-                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            ))
-        }
-        row(getString(R.string.perm_xiaomi), getString(R.string.perm_xiaomi_desc)) {
-            open(Intent("miui.intent.action.APP_PERM_EDITOR")
-                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
-                .putExtra("extra_pkgname", packageName))
-        }
+        row(getString(R.string.perm_autostart), getString(R.string.perm_autostart_desc)) { openXiaomiAutostart() }
+        row(getString(R.string.perm_xiaomi), getString(R.string.perm_xiaomi_desc)) { openXiaomiPermissions() }
         buttons(null, getString(R.string.first_run_next) to ::next)
     }
 
@@ -313,7 +295,7 @@ class FirstRunActivity : Activity() {
     }
 
     private fun allowed() {
-        content.addView(Ui.text(this, 16f, c.good, bold = true).apply { setText(R.string.first_run_allowed) },
+        content.addView(Ui.text(this, 16f, c.good, bold = true).apply { setText(R.string.step_allowed) },
             Ui.lp().apply { topMargin = dp(24) })
     }
 
@@ -356,6 +338,7 @@ class FirstRunActivity : Activity() {
                 addView(Ui.text(context, 13.5f, c.textSecondary).apply { text = desc }, Ui.lp().apply { topMargin = dp(3) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(switch, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+            accessibilityDelegate = M3Switch.RowAccessibility(switch)
             setOnClickListener { set(!switch.isChecked) }
         }, Ui.lp().apply { topMargin = dp(16) })
     }
@@ -381,27 +364,5 @@ class FirstRunActivity : Activity() {
         setTextColor(if (filled) c.onPrimary else c.primary)
         background = Ui.pressable(if (filled) c.primary else 0, dp(24).toFloat(), if (filled) 0x33FFFFFF else c.ripple)
         setOnClickListener { onClick() }
-    }
-
-    private fun openListenerSettings() {
-        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-            ComponentName(this, ListenerService::class.java).flattenToString(),
-        )
-        if (!tryOpen(detail)) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    /** Opens a settings screen, falling back to this app's info page. */
-    private fun open(intent: Intent) {
-        if (!tryOpen(intent)) tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-    }
-
-    private fun tryOpen(intent: Intent) = try {
-        startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
     }
 }

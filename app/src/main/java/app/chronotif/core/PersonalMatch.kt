@@ -2,6 +2,10 @@
 
 package app.chronotif.core
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
 /**
  * Search's rules for contacts and calendar events (ADR 0008). Both match a name or title from its
  * start or a later word's start: "bu" finds "Budi Santoso" and "Lunch with Budi", but not "Ibu".
@@ -28,12 +32,9 @@ object PersonalMatch {
 
     /**
      * Contacts whose name matches, best tier first and alphabetical within it. A query of digits
-     * also finds contacts whose number contains them, after the name matches.
+     * also finds contacts whose number contains them, after the name matches. Names are folded
+     * ahead, and numbers kept as their digits only.
      */
-    fun <T> contacts(all: List<T>, query: String, name: (T) -> String, numbers: (T) -> List<String>): List<T> =
-        rankContacts(all, query, { AppMatch.Key(name(it)) }, { c -> numbers(c).map { n -> n.filter(Char::isDigit) } })
-
-    /** [contacts] for names folded ahead with [AppMatch.Key] and numbers kept as their digits only. */
     fun <T> rankContacts(all: List<T>, query: String, key: (T) -> AppMatch.Key, digits: (T) -> List<String>): List<T> {
         val q = AppMatch.fold(query)
         val byName = all.mapNotNull { c -> val k = key(c); wordStart(k, q)?.let { Triple(it, k.folded, c) } }
@@ -48,17 +49,16 @@ object PersonalMatch {
         return byName + byNumber
     }
 
+    /** Android keeps an [allDay] event's times at midnight UTC; this is the same day's midnight in [zone]. */
+    fun eventTime(time: Long, allDay: Boolean, zone: ZoneId): Long =
+        if (!allDay) time
+        else Instant.ofEpochMilli(time).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
     /**
      * Events whose title matches, soonest first: those not over yet by start time, then past ones,
      * the most recent first. A repeating event shows once, at its next (or last) time, and the
-     * same event in two calendars (a holiday in two holiday calendars) shows once.
+     * same event in two calendars (a holiday in two holiday calendars) shows once. Titles are folded ahead.
      */
-    fun <T> events(all: List<T>, query: String, now: Long, id: (T) -> Long, title: (T) -> String, begin: (T) -> Long, end: (T) -> Long): List<T> {
-        val keys = all.associateWith { AppMatch.Key(title(it)) }
-        return rankEvents(all, query, now, id, { keys.getValue(it) }, begin, end)
-    }
-
-    /** [events] for titles folded ahead with [AppMatch.Key]. */
     fun <T> rankEvents(all: List<T>, query: String, now: Long, id: (T) -> Long, key: (T) -> AppMatch.Key, begin: (T) -> Long, end: (T) -> Long): List<T> {
         val q = AppMatch.fold(query)
         val matching = all.filter { wordStart(key(it), q) != null }

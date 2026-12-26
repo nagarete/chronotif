@@ -2,11 +2,13 @@
 
 package app.chronotif.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
 import app.chronotif.Tutorial
@@ -37,7 +39,6 @@ class PanelActivity : Activity(), NotifList.Host {
         showPanel()
 
         if (Build.VERSION.SDK_INT >= 33) {
-            // Older versions fall back to the default back behaviour (finish).
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { panel.close() }
         }
     }
@@ -48,15 +49,22 @@ class PanelActivity : Activity(), NotifList.Host {
         lateinit var view: PanelView
         view = PanelView(this, this, blur, source = source, seeIt = seeIt) {
             // One replaced while it was closing has nothing left to close.
-            if (view === panel) {
-                finish()
-                noTransition()
-            }
+            if (view === panel) finishQuietly()
         }
         panel = view
         setContentView(panel)
         handleFocus(intent)
         panel.animateIn()
+    }
+
+    // Back arrives as a key before Android 13, and wherever Android doesn't send it to callbacks.
+    @SuppressLint("GestureBackNavigation")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !Overlay.dismissTop(panel)) panel.close()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /**
@@ -96,19 +104,7 @@ class PanelActivity : Activity(), NotifList.Host {
 
     // --- Host ---
 
-    override fun launched() {
-        finish()
-        noTransition()
-    }
+    override fun launched() = finishQuietly()
 
     override fun guarded(action: () -> Unit) = action()
-
-    @Suppress("DEPRECATION")
-    private fun noTransition() {
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-        } else {
-            overridePendingTransition(0, 0)
-        }
-    }
 }

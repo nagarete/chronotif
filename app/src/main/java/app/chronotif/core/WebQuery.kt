@@ -24,8 +24,8 @@ object WebQuery {
         val t = text.trim()
         if (t.isEmpty() || t.any(Char::isWhitespace)) return false
         if (t.startsWith("http://", true) || t.startsWith("https://", true)) return true
-        // "1.5" or "3.14" are numbers, not addresses.
-        return ADDRESS.matches(t) && !t.substringBefore('/').all { it.isDigit() || it == '.' }
+        // Its ending is letters, so "1.5" is a number, not an address.
+        return ADDRESS.matches(t)
     }
 
     fun address(text: String): String {

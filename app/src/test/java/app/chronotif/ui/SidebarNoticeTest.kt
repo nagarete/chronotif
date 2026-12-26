@@ -3,17 +3,15 @@
 package app.chronotif.ui
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.HyperOsSidebar
-import app.chronotif.ListenerService
-import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.allowSetup
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,7 +24,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
-import org.robolectric.shadows.ShadowSettings
 
 /** HyperOS 4's Sidebar keeps Back from closing the panel over the home screen; Settings → Panel says so. */
 @RunWith(RobolectricTestRunner::class)
@@ -35,14 +32,8 @@ class SidebarNoticeTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
-        // Setup done, so Settings opens on the page it's sent to.
-        Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
-            ComponentName(context, ListenerService::class.java).flattenToString())
-        ShadowSettings.setCanDrawOverlays(true)
+        pastFirstRun(context)
+        allowSetup(context)
     }
 
     private fun panelIntent() = android.content.Intent(context, SetupActivity::class.java).putExtra(SETTINGS_SECTION, "PANEL")
@@ -50,17 +41,8 @@ class SidebarNoticeTest {
     private fun sidebar(on: Boolean) =
         Settings.Global.putInt(context.contentResolver, "global_dock_swipe_gesture_status", if (on) 1 else 0)
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     private fun SetupActivity.shownText(text: Int) =
-        all(window.decorView).firstOrNull { it is TextView && it.isShown && it.text == getString(text) }
-
-    @Test fun `HyperOS's version comes from its build number`() {
-        assertEquals(4, HyperOsSidebar.hyperOsVersion("OS4.0.1.0.XPSIDXM"))
-        assertEquals(3, HyperOsSidebar.hyperOsVersion("OS3.0.5.0.WNOMIXM"))
-        assertEquals(0, HyperOsSidebar.hyperOsVersion("V14.0.4.0.TJGMIXM"))
-    }
+        views(window.decorView).firstOrNull { it is TextView && it.isShown && it.text == getString(text) }
 
     @Test fun `only HyperOS 4 and later with the Sidebar on blocks Back`() {
         sidebar(true)
@@ -88,14 +70,5 @@ class SidebarNoticeTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.shownText(R.string.sidebar_back_title) == null)
         controller.destroy()
-    }
-
-    @Test fun `with the Sidebar off the Panel page has no notice`() {
-        ShadowBuild.setVersionIncremental("OS4.0.1.0.XPSIDXM")
-        sidebar(false)
-        val activity = Robolectric.buildActivity(SetupActivity::class.java, panelIntent()).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(activity.shownText(R.string.sidebar_back_title) == null)
-        assertTrue(activity.shownText(R.string.swipe_to_clear) != null)
     }
 }

@@ -127,9 +127,20 @@ object Template {
 
     private val web = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
 
-    /** The first web address in [text], trailing punctuation left off, or null. */
-    fun firstUrl(text: String): String? =
-        web.find(text)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}')
+    /**
+     * The first web address in [text], or null. Trailing punctuation is left off, and so is a closing
+     * bracket the address doesn't open itself: `/Mercury_(planet)` keeps its own.
+     */
+    fun firstUrl(text: String): String? {
+        var url = web.find(text)?.value ?: return null
+        while (true) {
+            val last = url.last()
+            val open = when (last) { ')' -> '('; ']' -> '['; '}' -> '{'; else -> null }
+            val trims = if (open == null) last in ".,;:!?" else url.count { it == last } > url.count { it == open }
+            if (!trims) return url
+            url = url.dropLast(1)
+        }
+    }
 
     /** How the text is written into a template. */
     enum class Mode {
@@ -190,12 +201,12 @@ object Template {
 
     /**
      * An address the user typed, with `https://` added when it has no scheme. A link to an app
-     * (`rustdesk://`, `ssh://`, `intent:`) keeps its own. A host and port (`nas.local:8080/hook`)
-     * isn't a scheme, though it looks like one.
+     * (`rustdesk://`, `ssh://`, `intent:`) keeps its own, and so does a phone number (`tel:`, `sms:`).
+     * A host and port (`nas.local:8080/hook`) isn't a scheme, though it looks like one.
      */
     fun address(s: String): String {
         val t = s.trim()
-        return if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\\d+(/|\\?|#|$))").containsMatchIn(t)) t else "https://$t"
+        return if (Regex("^((?i:tel|sms|smsto|mms|mmsto):|[a-zA-Z][a-zA-Z0-9+.-]*:(?!\\d+(/|\\?|#|$)))").containsMatchIn(t)) t else "https://$t"
     }
 }
 
@@ -218,9 +229,11 @@ object ActionMatch {
         val whole = AppMatch.fold(query)
         if (whole.length < 2) return emptyList()
         return actions.filter { a ->
+            val name = AppMatch.Key(a.name)
             (a.keyword.isNotBlank() && AppMatch.fold(a.keyword).startsWith(whole)) ||
-                AppMatch.fold(a.name).startsWith(whole) ||
-                a.name.split(' ').any { w -> AppMatch.fold(w).startsWith(whole) }
+                (AppMatch.tier(name, whole) ?: 2) < 2 ||
+                // A word with punctuation of its own: "c++" in "My C++ notes".
+                " $whole" in name.folded
         }.map { Hit(it, "", keyword = false) }
     }
 }

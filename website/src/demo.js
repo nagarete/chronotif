@@ -282,7 +282,6 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function initDemo(root) {
   const list = root.querySelector("#demo-list");
   const status = root.querySelector("#demo-status");
-  if (!list) return;
 
   let state = initialState();
   let undoTimer;

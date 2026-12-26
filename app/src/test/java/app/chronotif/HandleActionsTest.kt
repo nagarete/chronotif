@@ -5,8 +5,10 @@ package app.chronotif
 import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
@@ -29,6 +31,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowCameraCharacteristics
+import org.robolectric.shadows.ShadowCameraManager
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * Lock screen and Sleep share the service's lock, and differ only without it (ADR 0039, ADR 0073).
@@ -116,6 +123,65 @@ class HandleActionsTest {
         assertEquals(listOf("Select all needs Android 13 or later"), notes)
     }
 
+    /** Holds the callback for the test to answer, as Android's camera service would. */
+    @Implements(CameraManager::class)
+    class HeldTorch : ShadowCameraManager() {
+        @Implementation
+        override fun registerTorchCallback(callback: CameraManager.TorchCallback, handler: Handler?) {
+            answer = callback
+        }
+
+        @Implementation
+        override fun setTorchMode(id: String, on: Boolean) {
+            set += on
+        }
+
+        companion object {
+            var answer: CameraManager.TorchCallback? = null
+            val set = ArrayList<Boolean>()
+        }
+    }
+
+    /** Runs the first Flashlight gesture of the process, up to where it waits to hear the torch's state. */
+    private fun firstFlashlight(): CameraManager.TorchCallback {
+        for (f in listOf("listening", "flipWhenKnown", "torchOn")) ReflectionHelpers.setStaticField(HandleActions::class.java, f, false)
+        ReflectionHelpers.setStaticField(HandleActions::class.java, "torchId", null)
+        HeldTorch.answer = null
+        HeldTorch.set.clear()
+        val camera = ShadowCameraCharacteristics.newCameraCharacteristics()
+        shadowOf(camera).set(CameraCharacteristics.FLASH_INFO_AVAILABLE, true)
+        shadowOf(camera).set(CameraCharacteristics.LENS_FACING, CameraCharacteristics.LENS_FACING_BACK)
+        shadowOf(context.getSystemService(CameraManager::class.java)).addCamera("0", camera)
+        run(HandleAction.FLASHLIGHT)
+        repeat(300) {
+            idle(0)
+            HeldTorch.answer?.let { return it }
+            Thread.sleep(10)
+        }
+        error("The torch was never asked about")
+    }
+
+    @Test
+    @Config(shadows = [HeldTorch::class])
+    fun theFirstFlashlightGestureWhileTheCameraIsBusySaysSoAndNeverTurnsItOnLater() {
+        val torch = firstFlashlight()
+        torch.onTorchModeUnavailable("0")
+        assertEquals(listOf("The camera is using the flashlight"), notes)
+        torch.onTorchModeChanged("0", false)
+        assertTrue("Not when the other app lets go of the camera", HeldTorch.set.isEmpty())
+        run(HandleAction.FLASHLIGHT)
+        assertEquals("The next gesture works", listOf(true), HeldTorch.set)
+    }
+
+    @Test
+    @Config(shadows = [HeldTorch::class])
+    fun aFlashlightGestureStillWaitingEndsWhenTheHandleGoes() {
+        val torch = firstFlashlight()
+        HandleActions.handleHidden()
+        torch.onTorchModeChanged("0", false)
+        assertTrue(HeldTorch.set.isEmpty())
+    }
+
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** Runs the hop Android would start for [intent], as it would on resume. */
@@ -125,26 +191,8 @@ class HandleActionsTest {
 
     /** Sets Swipe up to a Clock app that LauncherApps lists, and runs it. */
     private fun runClock() {
-        val user = Process.myUserHandle()
-        val info = android.content.pm.ActivityInfo().apply {
-            packageName = clock.packageName
-            name = clock.className
-            nonLocalizedLabel = "Clock"
-            applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = clock.packageName }
-        }
-        val internal = org.robolectric.util.ReflectionHelpers.callConstructor(
-            Class.forName("android.content.pm.LauncherActivityInfoInternal"),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.pm.ActivityInfo::class.java, info),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.IncrementalStatesInfo"), null),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(UserHandle::class.java, user),
-        )
-        val launcherInfo = org.robolectric.util.ReflectionHelpers.callConstructor(
-            android.content.pm.LauncherActivityInfo::class.java,
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Context::class.java, context),
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Class.forName("android.content.pm.LauncherActivityInfoInternal"), internal),
-        )
-        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addActivity(user, launcherInfo)
-        val serial = context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(user)
+        launcherApp(context, "Clock")
+        val serial = context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(Process.myUserHandle())
         Prefs.setHandleAction(HandleGesture.SWIPE_UP, HandleAction.APP, "${clock.flattenToString()}#$serial")
         HandleActions.run(context, HandleGesture.SWIPE_UP, { _, text, _ -> notes += text })
     }

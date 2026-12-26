@@ -2,7 +2,6 @@
 
 package app.chronotif
 
-import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -66,6 +65,7 @@ class ListenerService : NotificationListenerService() {
                     Prefs.flushNotified()
                 }
                 Intent.ACTION_USER_PRESENT -> LockSession.unlocked()
+                Intent.ACTION_TIME_CHANGED -> if (NotifStore.aheadOfClock()) resync()
             }
         }
     }
@@ -79,22 +79,16 @@ class ListenerService : NotificationListenerService() {
         instance = this
         // Notification access may just have been granted (ADR 0082).
         UsageData.setupChecked(connected = true)
-        val active = try {
-            activeNotifications
-        } catch (_: SecurityException) {
-            null
-        }
-        NotifStore.connect(active, currentRanking)
-        UndoClear.resume(active)
-        // The first panel after an update or restart would otherwise read every app's icon and name.
-        Apps.warm(this, NotifStore.visible())
+        // Warms icons and names too: the first panel after an update or restart would otherwise read every app's.
+        resync()
         if (!receiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_TIME_CHANGED)
             }
-            // Exported so USER_PRESENT is delivered; all three are protected system
+            // Exported so USER_PRESENT is delivered; all four are protected system
             // broadcasts, so no other app can send them to us.
             registerReceiver(screenReceiver, filter, if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0)
             receiverRegistered = true
@@ -102,12 +96,14 @@ class ListenerService : NotificationListenerService() {
         refreshHandle()
     }
 
-    /** Reloads every active notification, e.g. after demo mode stops dropping them. */
+    /** Reloads every active notification: on connecting, after the clock was set back, and after demo mode stops dropping them. */
     fun resync() {
         UndoClear.finish()
         val active = try {
             activeNotifications
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            // Notification access went away while Android was connecting the listener.
+            Log.w("ListenerService", "Couldn't read the notifications", e)
             null
         }
         NotifStore.connect(active, currentRanking)
@@ -174,7 +170,7 @@ class ListenerService : NotificationListenerService() {
         last?.let(calls::removed)
         if (reason == REASON_LISTENER_CANCEL) last?.let(::clearEmptiedGroup)
         // Tapped outside Chronotif, which with the Panel open means in its heads-up banner.
-        if (reason == REASON_CLICK && opensActivity(sbn.notification)) Panel.appOpened()
+        if (reason == REASON_CLICK && Act.tapIntent(sbn.notification)?.let(Act::launchesActivity) == true) Panel.appOpened()
     }
 
     /**
@@ -188,12 +184,6 @@ class ListenerService : NotificationListenerService() {
             NotifStore.hideUntilGone(summary, 900)
             Act.dismiss(summary)
         }
-    }
-
-    /** Whether tapping [n] brings up an activity, by the intent the system shade sends. */
-    private fun opensActivity(n: Notification): Boolean {
-        val tap = n.contentIntent ?: n.fullScreenIntent ?: return false
-        return Build.VERSION.SDK_INT < 31 || tap.isActivity
     }
 
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {

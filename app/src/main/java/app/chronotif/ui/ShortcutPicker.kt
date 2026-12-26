@@ -8,16 +8,12 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
 import android.widget.EditText
@@ -34,6 +30,7 @@ import app.chronotif.StatusBarSwipe
 import app.chronotif.core.AppMatch
 import app.chronotif.core.CustomAction
 import app.chronotif.core.HandleAction
+import app.chronotif.core.HandleGesture
 import app.chronotif.core.LockShortcut
 
 /**
@@ -80,12 +77,8 @@ internal class ShortcutPicker(
 
     private fun dp(v: Int) = activity.dp(v)
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(activity).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(activity, s, sp, weight, color, spacing = 1f)
 
     init {
         actions = LinearLayout(activity).apply {
@@ -96,7 +89,7 @@ internal class ShortcutPicker(
             // apart, under a heading that says so (ADR 0051).
             val system = choices.filter { it.system }
             if (system.isNotEmpty()) {
-                addView(text(activity.getString(R.string.handle_system_actions), 14f, weight = 600, color = c.primary).apply {
+                addView(text(activity.getString(R.string.superpowers_title), 14f, weight = 600, color = c.primary).apply {
                     setPadding(dp(8), 0, dp(8), 0)
                 }, Ui.lp().apply { topMargin = dp(20) })
                 addView(text(activity.getString(if (swipeService) R.string.handle_system_actions_desc else R.string.handle_system_actions_off),
@@ -106,21 +99,7 @@ internal class ShortcutPicker(
                 addView(tiles(system, lens), Ui.lp().apply { topMargin = dp(10) })
             }
         }
-        search = EditText(activity).apply {
-            background = null
-            hint = activity.getString(R.string.lock_shortcut_search_apps)
-            setHintTextColor(c.textSecondary)
-            setTextColor(c.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setPadding(0, 0, 0, 0)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = filter()
-            })
-        }
+        search = c.appSearchField(activity).apply { onTyped { filter() } }
         empty = text(activity.getString(R.string.lock_shortcut_no_apps), 14f, color = c.textSecondary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(32), dp(24), dp(32))
@@ -245,16 +224,7 @@ internal class ShortcutPicker(
         activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
     }
 
-    private fun searchBar() = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.rounded(c.high, dp(26).toFloat())
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_search)
-            imageTintList = ColorStateList.valueOf(c.textSecondary)
-            scaleType = ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams(dp(48), -1).apply { marginStart = dp(4) })
-        addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+    private fun searchBar() = c.appSearchBar(activity, search).apply {
         val clear = ImageView(context).apply {
             setImageResource(R.drawable.ic_close)
             imageTintList = ColorStateList.valueOf(c.textSecondary)
@@ -266,6 +236,7 @@ internal class ShortcutPicker(
                 search.setText("")
                 search.clearFocus()
                 hideKeyboard()
+                visibility = View.GONE
                 actions.visibility = View.VISIBLE
             }
         }
@@ -277,10 +248,6 @@ internal class ShortcutPicker(
                 clear.visibility = View.VISIBLE
             }
         }
-        setOnClickListener {
-            search.requestFocus()
-            activity.getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
-        }
     }
 
     /**
@@ -290,7 +257,7 @@ internal class ShortcutPicker(
      */
     private fun customActions(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(activity.getString(R.string.actions_heading), 14f, weight = 600, color = c.primary).apply {
+        addView(text(activity.getString(R.string.setup_actions), 14f, weight = 600, color = c.primary).apply {
             setPadding(dp(8), 0, dp(8), 0)
         }, Ui.lp().apply { topMargin = dp(20) })
         val holder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -303,20 +270,18 @@ internal class ShortcutPicker(
                 })
                 return@load
             }
-            ready.chunked(3).forEachIndexed { r, chunk ->
-                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                for (col in 0 until 3) {
-                    val a = chunk.getOrNull(col)
-                    val v = a?.let { actionTile(it) } ?: android.widget.Space(activity)
-                    row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
-                }
-                holder.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
-            }
+            holder.addView(grid(ready.map(::actionTile)))
         }
     }
 
-    private fun actionTile(a: CustomAction): View {
-        val on = current == HandleAction.ACTION && a.id == currentAction
+    private fun actionTile(a: CustomAction): View =
+        tileBox(a.name, current == HandleAction.ACTION && a.id == currentAction, { v, fg -> ActionLook.bind(activity, v, a, fg) }) {
+            dialog.dismiss()
+            onAction?.invoke(a)
+        }
+
+    /** An icon over its name, filled when it's [on], the one set now. */
+    private fun tileBox(name: String, on: Boolean, icon: (ImageView, Int) -> Unit, onClick: () -> Unit): LinearLayout {
         val fg = if (on) c.onPrimaryContainer else c.text
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -326,31 +291,30 @@ internal class ShortcutPicker(
             isSelected = on
             addView(ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                ActionLook.bind(context, this, a, fg)
+                icon(this, fg)
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(text(a.name, 13f, weight = 500, color = fg).apply {
+            addView(text(name, 13f, weight = 500, color = fg).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }, Ui.lp().apply { topMargin = dp(8) })
-            setOnClickListener {
-                dialog.dismiss()
-                onAction?.invoke(a)
-            }
+            setOnClickListener { onClick() }
         }
     }
 
-    /** The built-in actions, three to a row, the one set now filled. */
-    private fun tiles(kinds: List<HandleAction>, lens: Boolean): View {
+    /** The built-in actions, the one set now filled. */
+    private fun tiles(kinds: List<HandleAction>, lens: Boolean): View = grid(kinds.map { tile(it, lens) })
+
+    /** [tiles], three to a row. */
+    private fun grid(tiles: List<View>): View {
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        kinds.chunked(3).forEachIndexed { r, chunk ->
+        tiles.chunked(3).forEachIndexed { r, chunk ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             for (col in 0 until 3) {
                 // An empty cell is a Space matching the row's height: it keeps the column width and adds
                 // none. A cell of fixed height 0 makes the row take its height from that cell, so a row
                 // that isn't full collapsed and hid its tiles; a bare View would take all the sheet offers.
-                val kind = chunk.getOrNull(col)
-                val v = kind?.let { tile(it, lens) } ?: android.widget.Space(activity)
+                val v = chunk.getOrNull(col) ?: android.widget.Space(activity)
                 row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
             }
             grid.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
@@ -360,30 +324,17 @@ internal class ShortcutPicker(
 
     private fun tile(kind: HandleAction, lens: Boolean): View {
         val on = kind == current
-        val fg = if (on) c.onPrimaryContainer else c.text
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(6), dp(14), dp(6), dp(12))
-            background = c.pressable(if (on) c.primaryContainer else c.high, dp(if (on) 24 else 16).toFloat())
-            isSelected = on
-            addView(ImageView(context).apply {
-                setImageResource(icon(kind) ?: R.drawable.ic_none)
-                imageTintList = ColorStateList.valueOf(fg)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(text(activity.getString(label(kind)), 13f, weight = 500, color = fg).apply {
-                gravity = Gravity.CENTER
-                maxLines = 2
-            }, Ui.lp().apply { topMargin = dp(8) })
+        return tileBox(activity.getString(label(kind)), on, { v, fg ->
+            v.setImageResource(icon(kind) ?: R.drawable.ic_none)
+            v.imageTintList = ColorStateList.valueOf(fg)
+        }) { pick(kind, null) }.apply {
             if (kind == HandleAction.QR_SCANNER && !lens) {
-                addView(text(activity.getString(R.string.qr_tile_needs_lens), 11f, color = c.textSecondary).apply {
+                addView(text(activity.getString(R.string.qr_needs_lens), 11f, color = c.textSecondary).apply {
                     gravity = Gravity.CENTER
                 }, Ui.lp().apply { topMargin = dp(2) })
             }
             // Off, the System actions can still be picked, but read as not working yet.
             if (kind.system && !swipeService && !on) alpha = 0.6f
-            setOnClickListener { pick(kind, null) }
         }
     }
 
@@ -435,7 +386,7 @@ internal class ShortcutPicker(
             HandleAction.SCREENSHOT -> R.drawable.ic_screenshot
             HandleAction.QUICK_SETTINGS -> R.drawable.ic_quick_settings
             HandleAction.LOCK_SCREEN -> R.drawable.ic_lock
-            HandleAction.POWER_MENU -> R.drawable.ic_power
+            HandleAction.POWER_MENU -> R.drawable.ic_section_general
             HandleAction.SPLIT_SCREEN -> R.drawable.ic_split_screen
             HandleAction.CUT -> R.drawable.ic_cut
             HandleAction.COPY -> R.drawable.ic_copy
@@ -468,6 +419,16 @@ internal class ShortcutPicker(
             HandleAction.PASTE -> R.string.handle_action_paste
             HandleAction.SELECT_ALL -> R.string.handle_action_select_all
             else -> LockShortcuts.label(kind.shortcut ?: LockShortcut.NONE)
+        }
+
+        /** "Tap" and the like, as the Edge handle page and the Tutorial name a gesture. */
+        fun label(gesture: HandleGesture): Int = when (gesture) {
+            HandleGesture.TAP -> R.string.handle_gesture_tap
+            HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
+            HandleGesture.HOLD -> R.string.handle_gesture_hold
+            HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
+            HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
+            HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
         }
 
         fun action(kind: LockShortcut): HandleAction = HandleAction.of(kind.key, HandleAction.NONE)

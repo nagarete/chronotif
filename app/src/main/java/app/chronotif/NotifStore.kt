@@ -68,8 +68,8 @@ class Entry(
 /**
  * In-memory mirror of the active notifications, fed by [ListenerService].
  * Everything runs on the main thread (listener callbacks are delivered there).
- * The entries live only in memory; [put] keeps when each app last notified, and reads returning
- * snoozes, through [Prefs], and remembers the channels it sees in [SeenChannels].
+ * The entries live only in memory; [put] keeps when each app last notified and when a refreshed
+ * notification really arrived, and reads returning snoozes, through [Prefs], and remembers the channels it sees in [SeenChannels].
  */
 object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
@@ -225,8 +225,11 @@ object NotifStore {
         if (message != null && message.time == 0L && s.cleared.isEmpty() && alerted) return true
         if (arrived || was == null && message != null) return true
         if (message == null || was == null) return Content.signature(n) != s.signature
-        return message.time > was.time || message.time == was.time && message.signature != was.signature
+        return newer(message, was)
     }
+
+    private fun newer(message: MessageStamp, was: MessageStamp) =
+        message.time > was.time || message.time == was.time && message.signature != was.signature
 
     /** Whether [e] was posted after [since], in its place, and Android alerted for it again (ADR 0086). */
     private fun alerts(e: Entry, since: Entry): Boolean = e.sbn.postTime > since.sbn.postTime &&
@@ -277,10 +280,7 @@ object NotifStore {
         entries.values.any { !it.isSummary && it.groupId == e.groupId && it.key !in going }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
-    fun newCount(): Int {
-        val lastCheck = Prefs.lastCheck
-        return visible().count { showsNew(it, lastCheck) }
-    }
+    fun newCount(): Int = handleCounts(withPending = false).new
 
     /** The edge handle's New and Pending counts, from one pass over what shows. */
     class HandleCounts(val new: Int, val pending: Int)
@@ -327,20 +327,37 @@ object NotifStore {
         return ids.isEmpty() || !h.containsAll(ids)
     }
 
+    /**
+     * Starts over with [active], the notifications showing now, or null when Android wouldn't say.
+     * One stamped ahead of the clock, which was set back since, arrives now when it came after the
+     * last check, and just before it when it was checked.
+     */
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
+        flushRefreshed()
         entries.clear()
         forgetPresses()
-        hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
-        clock.clear(System.currentTimeMillis())
-        active?.sortedBy { it.postTime }?.forEach { put(it, map) }
-        Prefs.forgetOpened(entries.keys)
-        Prefs.forgetPins(entries.keys)
+        active?.let { all -> hidden.keys.retainAll(all.map { it.key }.toSet()) }
+        clock.clear(System.currentTimeMillis(), Prefs.refreshed)
+        val now = System.currentTimeMillis()
+        val seen = Prefs.lastCheck
+        Prefs.clockSetBack(now)
+        active?.sortedBy { it.postTime }?.forEach { put(it, map, if (it.postTime > seen) now else now - 1) }
+        // Without a list, nothing says these notifications are gone.
+        if (active != null) {
+            Prefs.forgetOpened(entries.keys)
+            Prefs.forgetPins(entries.keys)
+        }
         changed()
     }
 
+    /** Whether the clock was set back past a notification's arrival or the last check. */
+    fun aheadOfClock(now: Long = System.currentTimeMillis()): Boolean =
+        Prefs.aheadOf(now) || entries.values.any { it.alertTime > now }
+
     fun disconnect() {
         connected = false
+        flushRefreshed()
         entries.clear()
         forgetPresses()
         hidden.clear()
@@ -403,16 +420,18 @@ object NotifStore {
         swiped.clear()
     }
 
-    private fun put(sbn: StatusBarNotification, map: RankingMap) {
+    private fun put(sbn: StatusBarNotification, map: RankingMap, latest: Long = Long.MAX_VALUE) {
         if (DemoMode.hides(sbn.packageName)) return
         val n = sbn.notification
         presses[sbn.key]?.let { press ->
             val message = Content.incomingMessage(n)
+            // Without its newest message, only the older ones are left: still its answer to the press.
+            val answers = message == null || press.message != null && !newer(message, press.message)
             val late = SystemClock.elapsedRealtime() - press.at > CONFIRMATION_MS
             // A chat keeps its buttons when it's posted again without its read messages, so they say nothing there.
             val another = message == null && if (press.message != null) !Content.isChat(n)
                 else keepsButton(n, press) && Content.signature(n) != press.signature
-            if (!late && !another && (message == null || message == press.message)) confirming += sbn.key
+            if (!late && !another && answers) confirming += sbn.key
             else {
                 // A new message, another mail or a missed call, or too long after the press: that's no confirmation.
                 presses -= sbn.key
@@ -423,7 +442,7 @@ object NotifStore {
         val quiet = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live
         // Back from a snooze: Android reposts it with its old post time, but it arrives now.
         val returned = Prefs.unsnooze(sbn.key)
-        val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else sbn.postTime
+        val postTime = if (returned) maxOf(sbn.postTime, System.currentTimeMillis()) else minOf(sbn.postTime, latest)
         val ranking = rankingOf(sbn.key, map)
         val alertTime = clock.onPosted(sbn.key, postTime, Content.signature(n), quiet,
             conversation = !live && Content.isConversation(n),
@@ -440,6 +459,24 @@ object NotifStore {
         entries[sbn.key] = e
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)
+        if (e.kind == Kind.NOTIFICATION && alertTime < postTime && !main.hasCallbacks(saveRefreshed)) {
+            main.postDelayed(saveRefreshed, SAVE_REFRESHED_MS)
+        }
+    }
+
+    /** Some apps refresh every second, so refreshes are saved together, at most this often. */
+    private const val SAVE_REFRESHED_MS = 10_000L
+
+    /** Keeps the arrival times of refreshed notifications, so a checked one stays in Earlier after a restart. */
+    private val saveRefreshed = Runnable {
+        val refreshed = clock.refreshed().filterKeys { entries[it]?.kind == Kind.NOTIFICATION }
+        if (refreshed != Prefs.refreshed) Prefs.refreshed = refreshed
+    }
+
+    private fun flushRefreshed() {
+        if (!main.hasCallbacks(saveRefreshed)) return
+        main.removeCallbacks(saveRefreshed)
+        saveRefreshed.run()
     }
 
     /**

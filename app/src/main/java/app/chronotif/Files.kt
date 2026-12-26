@@ -15,14 +15,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.LruCache
 import android.util.Size
 import app.chronotif.core.AppMatch
-import java.util.concurrent.Executors
+import java.text.Normalizer
 
 data class FoundFile(
     val uri: Uri,
@@ -49,11 +47,11 @@ data class FoundFile(
  * build) finds what Android's media permissions allow.
  */
 object Files {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
-    private val thumbnails = LruCache<Uri, Drawable>(32)
-    /** Thumbnails still wanted by a row. Only touched on the main thread. */
-    private val loads = HashMap<Uri, Load>()
+    private val lane = Lane("chronotif-files")
+    /** By file and when it changed, so an edited picture shows as it is now. */
+    private val thumbnails = LruCache<Pair<Uri, Long>, Drawable>(32)
+    /** Thumbnails still wanted by a row, kept the same way. Only touched on the main thread. */
+    private val loads = HashMap<Pair<Uri, Long>, Load>()
 
     /** The most files one query finds; three show before Show more. */
     const val MAX = 20
@@ -102,7 +100,8 @@ object Files {
     fun allFilesPage(ctx: Context): Intent =
         Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
 
-    private fun words(query: String) = AppMatch.fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    /** The words of [query], each in every spelling the index may hold it in. */
+    private fun words(query: String) = query.split(Regex("\\s+")).filter { it.isNotEmpty() }.map(::spellings)
 
     /**
      * What the index answered to one query, newest first. [whole] is false when [MAX] cut it off.
@@ -110,7 +109,8 @@ object Files {
      * does the answer.
      */
     class Answer internal constructor(
-        private val words: List<String>,
+        /** Each word typed, in its [spellings]. */
+        private val words: List<Set<String>>,
         val files: List<FoundFile>,
         private val whole: Boolean,
         internal val generation: Long?,
@@ -126,15 +126,19 @@ object Files {
          */
         fun narrowedTo(query: String): Answer? {
             val asked = words(query)
-            if (asked.isEmpty() || !words.all { old -> asked.any { old in it } }) return null
+            if (asked.isEmpty() || !words.all { old -> asked.any { within(old, it) } }) return null
             val new = asked - words.toSet()
             // How SQLite's LIKE treats case outside ASCII depends on how the phone's was built.
-            val (other, ascii) = new.partition { w -> w.any { it.code > 127 } }
+            val (other, ascii) = new.partition { w -> w.any { s -> s.any { it.code > 127 } } }
             val left = files.filter { f ->
-                ascii.all { it in f.searched } && (other.isEmpty() || f.searched.lowercase().let { s -> other.all { it in s } })
+                ascii.all { w -> w.any { it in f.searched } } &&
+                    (other.isEmpty() || f.searched.lowercase().let { s -> other.all { w -> w.any { it.lowercase() in s } } })
             }
             return Answer(asked, left, whole, generation, certain && other.isEmpty())
         }
+
+        /** Every name holding [new] in some spelling holds [old] in one too: "cafe" gives nothing away about "café", "caf" does. */
+        private fun within(old: Set<String>, new: Set<String>) = new.all { n -> old.any { it in n } }
     }
 
     /** The best of [known] for [query]: an exact answer, else the one with the most files. */
@@ -145,8 +149,8 @@ object Files {
      * Files whose name, or a song's title, artist or album, holds every word of [query], newest
      * first; null when [signal] stopped it or it failed, which isn't the same as finding none.
      * Blocking: Search calls it off the main thread. An answer in [known] that already holds them
-     * saves the query, unless a file changed since. Android's index matches case but not accents,
-     * so "cafe" misses "Café" here, unlike apps and contacts.
+     * saves the query, unless a file changed since. A word typed with accents finds the name without
+     * them too, but "cafe" misses "Café" here, unlike apps and contacts.
      */
     fun search(ctx: Context, query: String, signal: CancellationSignal, known: List<Answer> = emptyList()): Answer? {
         val words = words(query)
@@ -157,13 +161,13 @@ object Files {
         val oneWord = "(${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.TITLE} LIKE ? ESCAPE '\\'" +
             " OR ${MediaStore.MediaColumns.ARTIST} LIKE ? ESCAPE '\\' OR ${MediaStore.MediaColumns.ALBUM} LIKE ? ESCAPE '\\')"
         // Folders have no MIME type; hidden files and folders (".thumbnails") aren't what anyone looks for.
-        val selection = (words.map { oneWord } + listOf(
+        val selection = (words.map { w -> w.joinToString(" OR ", "(", ")") { oneWord } } + listOf(
             "${MediaStore.MediaColumns.MIME_TYPE} IS NOT NULL",
             "${MediaStore.MediaColumns.DISPLAY_NAME} NOT LIKE '.%'",
             "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE '.%'",
             "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE '%/.%'",
         )).joinToString(" AND ")
-        val args = words.flatMap { w -> List(4) { "%" + like(w) + "%" } }.toTypedArray()
+        val args = words.flatten().flatMap { w -> List(4) { "%" + like(w) + "%" } }.toTypedArray()
         val extras = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
@@ -211,6 +215,16 @@ object Files {
         FoundFile.Kind.DOCUMENT -> MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
     }
 
+    /**
+     * [word] with its accents (or Korean syllables) as single characters, as most apps save a name,
+     * and split up, as a Mac does: they look the same, but the index only compares characters. And
+     * without them, as names are often typed: "résumé" finds "resume.pdf". In lower case, as [lower].
+     */
+    private fun spellings(word: String): Set<String> =
+        setOf(Normalizer.normalize(word, Normalizer.Form.NFC), Normalizer.normalize(word, Normalizer.Form.NFD),
+            // A lone accent folds to nothing, which every name would match.
+            AppMatch.fold(word).ifEmpty { word }).mapTo(LinkedHashSet(), ::lower)
+
     private fun like(w: String) = w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /** A thumbnail on its way, and every row waiting for it. */
@@ -227,29 +241,29 @@ object Files {
      */
     fun thumbnail(context: Context, f: FoundFile, px: Int, done: (Drawable) -> Unit): (() -> Boolean)? {
         if (f.kind == FoundFile.Kind.DOCUMENT) return null
-        thumbnails.get(f.uri)?.let {
+        val k = f.uri to f.modified
+        thumbnails.get(k)?.let {
             done(it)
             return null
         }
-        val load = loads.getOrPut(f.uri) { Load().also { start(context.applicationContext, f.uri, px, it) } }
+        val load = loads.getOrPut(k) { Load().also { start(context.applicationContext, k, px, it) } }
         load.waiting += done
         return {
             load.waiting -= done
             // A finished load has left [loads], so a late call can't stop a newer one for the same file.
-            (load.waiting.isEmpty() && loads.remove(f.uri, load)).also { if (it) load.signal.cancel() }
+            (load.waiting.isEmpty() && loads.remove(k, load)).also { if (it) load.signal.cancel() }
         }
     }
 
-    private fun start(app: Context, uri: Uri, px: Int, load: Load) = io.execute {
-        if (load.signal.isCanceled) return@execute
+    private fun start(app: Context, k: Pair<Uri, Long>, px: Int, load: Load) = lane.run({
+        if (load.signal.isCanceled) null
         // A load stopped too late to matter may have left the picture here already.
-        val d = thumbnails.get(uri)
-            ?: runCatching { app.contentResolver.loadThumbnail(uri, Size(px, px), load.signal) }.getOrNull()
-                ?.let { BitmapDrawable(app.resources, it) }?.also { thumbnails.put(uri, it) }
-        main.post {
-            // Without a picture nothing is remembered, so the next row for this file asks again.
-            if (loads.remove(uri, load) && d != null) load.waiting.forEach { it(d) }
-        }
+        else thumbnails.get(k)
+            ?: runCatching { app.contentResolver.loadThumbnail(k.first, Size(px, px), load.signal) }.getOrNull()
+                ?.let { BitmapDrawable(app.resources, it) }?.also { thumbnails.put(k, it) }
+    }) { d ->
+        // Without a picture nothing is remembered, so the next row for this file asks again.
+        if (loads.remove(k, load) && d != null) load.waiting.forEach { it(d) }
     }
 
     /** Opens [f] in the app that handles its type, which gets to read just this file. */

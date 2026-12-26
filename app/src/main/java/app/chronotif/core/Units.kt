@@ -9,7 +9,7 @@ package app.chronotif.core
 object Units {
     enum class Kind { LENGTH, MASS, TEMPERATURE, VOLUME, SPEED, AREA, DATA, TIME }
 
-    /** [factor] converts to the kind's base unit; temperatures convert through [toBase] instead. */
+    /** [factor] converts to the kind's base unit; temperatures are worked out in [convert] instead. */
     class Unit(
         val symbol: String,
         val kind: Kind,
@@ -105,7 +105,7 @@ object Units {
         val s = text.trim()
         var end = 0
         if (s.startsWith('-')) end++
-        while (end < s.length && numbers.isNumberChar(s[end])) end++
+        end = numbers.end(s, end)
         val numberText = s.substring(0, end).trimEnd()
         if (numberText.none(Char::isDigit)) return null
         val negative = numberText.startsWith('-')

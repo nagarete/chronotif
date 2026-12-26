@@ -9,14 +9,15 @@ Setup help, notification behaviour, privacy rules, and development details.
 | Piece | What it does | Cost when idle |
 |---|---|---|
 | Notification listener | Mirrors active notifications in memory; opens/dismisses/acts on them | Event-driven, no polling |
-| Edge handle | A slim pill on the screen edge. Tap or swipe it to open the panel. Tinted with your accent colour while something is NEW | One tiny overlay window, no timers |
+| Edge handle | A small button on the screen edge. Tap it for Search, swipe down on it for the panel, hold it for Sleep, or pick what each gesture does. Tinted with your accent colour while something is NEW | One tiny overlay window, no timers |
 | Status-bar swipe (optional) | An invisible touch area on the left half of the status bar. Tap or swipe down there to open the panel instead of the system notifications | Two tiny overlay windows, no timers |
 | Quick Settings tile | Another way into the panel; shows "N new" | Only when the shade is open |
 | Panel | The shade-like screen: blurred backdrop, calls and media, NEW / EARLIER, collapsed Running. Drawn over the current app like the system shade, so videos and games keep running underneath | Exists only while open |
 | Lock-screen view | Shown over the locked keyguard when the screen turns on | Started only on screen-on |
 
 No foreground service, wakelocks or alarms. The only scheduled work is the once-a-day update
-check, on any network, and an install that waits for the battery not to be low.
+check, on any network, an install that waits for the battery not to be low, and the dictionary's
+download once Definitions is turned on.
 
 ### What counts as a "meaningful check"
 
@@ -53,9 +54,13 @@ for everything Chronotif stores.
 
 Notifications stay in memory on the phone. Chronotif saves your settings, the time of your last
 check, when each of the last few apps notified (for Search's suggestions, never what they said),
-which cards you pinned or opened, the names of apps' notification channels (for App levels), and
-Usage data waiting to be sent, all in app-private storage. Android's backup carries your settings
-and nothing else (ADR 0030).
+which cards you pinned, snoozed or opened, the names of apps' notification channels (for App
+levels), the Custom actions you set up, copies of photos you pick for the lock screen, Search's
+currency rates and dictionary, and Usage data waiting to be sent, all in app-private storage.
+Android's backup carries your settings and nothing else (ADR 0030). They come along when you copy
+apps to a new phone or use *Back up now* in Android's settings. Android's own daily backup waits
+until an app isn't running, and Chronotif nearly always is, so don't count on that one alone.
+*Actions* aren't in the backup, since a request's headers may hold a token (ADR 0060).
 
 If you turn them on for Search, contacts and calendar events are read on the phone when you search
 and never stored, and files are looked up by name in Android's own index, using All files access
@@ -82,6 +87,9 @@ permission only when you tap a call button.
 5. **Feedback**, only when you write a message under *Settings → Send feedback* (or at
    [chronotif.com/feedback](https://chronotif.com/feedback)) and tap Send. It's emailed privately
    to the developer and never posted. A way to reach you is optional and only used to reply.
+6. **Custom actions**, only when you run one you set up under *Settings → Actions*. A web request
+   goes to the address you gave it, with the text or file you hand it. A public IP check asks
+   Cloudflare (`one.one.one.one`), and an online check asks Google (`gstatic.com`).
 
 ### The accessibility service
 
@@ -154,7 +162,7 @@ if you'd rather Obtainium decides when to install.
 
 Chronotif checks GitHub Releases once a day, on any network; the check reads a few kilobytes.
 It doesn't check while *Chronotif is on* is switched off.
-A newer version downloads on any network: the APK is under 1 MB (ADR 0027). A download cut
+A newer version downloads on any network, since the APK is small (ADR 0027). A download cut
 short by losing the network tries again later. The APK is checked against the release's
 `.sha256` file, then:
 
@@ -308,7 +316,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
 
 ## Using it
 
-- **Open the panel**: tap the edge handle, or swipe it down/inward; or use the QS tile. With the
+- **Open the panel**: swipe down on the edge handle, or use the QS tile. *Settings → Edge handle →
+  Gestures* picks what each gesture does. With the
   [status-bar swipe](#status-bar-swipe) on, tap or swipe down on the left half of the status bar.
 - **Close**: back, tap empty space, or fling up at the end of the list.
 - **Open a notification**: tap it.
@@ -319,9 +328,11 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   For Gmail, swiping to Archive needs *Archive* picked in Gmail under *Settings → General settings
   → Default notification action*. Mark as read works for Google accounts. *Snooze length* sets how
   long a swipe snoozes for; *Custom* takes any length from 5 minutes to 24 hours.
-- **Expand**: chevron or long-press. Expanded cards show full text, all conversation messages
+- **Expand**: tap the chevron. Expanded cards show full text, all conversation messages
   Android currently supplies, pictures and actions. Conversation history includes already-checked
   messages without requiring you to open EARLIER first.
+- **Preview**: press and hold a card to see its full message and photo, with its buttons, Pin and
+  Snooze. It doesn't open the app or mark the card read.
 - **Copy a one-time code**: tap *Copy 482913* on the card. On Android 15 and later, codes have to be
   [allowed over adb](#one-time-codes-android-15) first.
 - **Reply**: expand, tap the reply action, type, send. Once the app adds it to the chat, your reply
@@ -337,7 +348,7 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   double tap off.
 - **Search**: find and open apps, do quick math, convert units, check the time in another city,
   convert currencies, find a contact or calendar event, jump to a Settings page, or hand anything else to your browser, all without the accessibility
-  service. Pull down at the top of the panel or the lock-screen view, hold the edge handle, tap the
+  service. Pull down at the top of the panel or the lock-screen view, tap the edge handle or swipe it inward, tap the
   *Search* Quick Settings tile or home-screen widget, or long-press Chronotif's icon and pick
   *Search*. Before you type, it suggests the four apps that notified most recently, unless *Settings → Search → Suggestions* is off. Tap an answer
   to copy it. On the lock screen, opening anything asks you to unlock first. Contacts and events
@@ -359,7 +370,8 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   weekday and year show and whether the weekday and month are short, and hides the gear. The
   date's order follows your language. A date that doesn't fit beside the clock moves under it.
 - **Tutorial**: *Settings → Tutorial* runs the real panel with made-up notifications, a step at a
-  time, each with Back and Continue: Notifications, then Search, then the Lock screen on a stand-in. Your own notifications are hidden meanwhile and nothing reaches
+  time, each with Back and Continue. Its five parts are Notifications, Edge handle, Search, Actions
+  and Lock screen (on a stand-in). Your own notifications are hidden meanwhile and nothing reaches
   an app or counts as a check. The step you left at is kept.
 - **Turn it off**: switch off *Settings → Chronotif is on* to hide the edge handle, status-bar
   swipe and lock-screen view and stop everything in the background, update checks included. Your
@@ -509,37 +521,23 @@ it on Wi-Fi after the update, and keep the old one until then.
 
 ```
 app/src/main/java/app/chronotif/
-  core/Attention.kt     pure attention model: NEW/EARLIER split, stacks, arrival tracking (unit-tested)
+  core/                 logic that needs no Android, unit-tested; core/Attention.kt is the
+                        attention model: Priority, New and Earlier, and stacks
+  ListenerService.kt    the notification listener; screen on, off and unlock events
   NotifStore.kt         in-memory mirror of active notifications
-  CardSource.kt         where the panel and lock-screen list get notifications, their last check,
-                        and send what the user does: the real ones, or made-up samples that never reach Android
-  ListenerService.kt    the notification listener; screen on/off/unlock events
-  EdgeHandle.kt         edge overlay
-  PanelTile.kt          Quick Settings tile
+  CardSource.kt         where the panel and lock-screen list get notifications and send what the
+                        user does: the real ones, or made-up samples that never reach Android
+  EdgeHandle.kt, StatusBarSwipe.kt, PanelTile.kt   the ways into the panel
   LockPolicy.kt         when the lock view appears and what it may reveal
-  FingerprintSensor.kt  where an under-display fingerprint sensor is, so the lock view keeps clear of it
-                        (core/FingerprintSpot.kt does the sums)
-  Content.kt            extracting text/messages/pictures from notifications; app labels & icons
-  Act.kt                open / dismiss / action / inline reply
-  Updater.kt            Updates from GitHub Releases: daily check, download, install (network code)
-  ExchangeRates.kt      ECB daily rates for Search's currency, and Wider rates from currency-api
-                        for what the ECB doesn't publish, Binance's live coin prices (ADR 0052),
-                        on by default (network code); core/RateFeed.kt decides when each downloads;
-                        res/xml/network_security_config.xml trusts the ECB's root on older Androids
-  Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
-                        core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
-  UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
-                        docs/usage-data.md lists every field, core/Usage.kt the counts)
-  core/Version.kt       version comparison and checksum parsing (unit-tested)
-  ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)
-  ui/CardView.kt        notification card and collapsed stack
-  ui/PanelView.kt       the panel's content and gestures
-  ui/Panel.kt           opens the panel as an overlay window, or falls back to PanelActivity
-  ui/PanelActivity.kt   the panel as an activity (fallback)
-  ui/SearchActivity.kt  Search in its own window, and the one used over the lock screen
+  Prefs.kt              saved settings and the last check
+  ui/Panel.kt           opens the panel; ui/PanelView.kt is its content and gestures
   ui/LockActivity.kt    the lock-screen view
-  ui/SetupActivity.kt   one-time setup & settings
+  ui/NotifList.kt       draws the sections for both; ui/CardView.kt is one card or stack
+  ui/SearchOverlay.kt   Search
+  ui/FirstRunActivity.kt, ui/SetupActivity.kt   the first setup pages, and Settings
 ```
+
+The files that use the network are listed in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Contributing
 

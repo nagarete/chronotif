@@ -8,12 +8,15 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Looper
 import android.os.Process
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
+import android.util.LruCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -24,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /** Pictures, avatars and action icons that need reading load in the background, never while a card binds. */
 @RunWith(RobolectricTestRunner::class)
@@ -101,12 +105,53 @@ class BackgroundImagesTest {
     @Test
     fun anUpdatedAppsNameIsReadAgain() {
         val pkg = "example.updated"
-        assertEquals("", Apps.label(context, pkg))
+        @Suppress("DEPRECATION")
+        val e = Entry(StatusBarNotification(pkg, pkg, 9, null, 1000, 0, 0, builder().build(), Process.myUserHandle(), 1000), Ranking(), 1000)
+        assertEquals("", Apps.label(context, e))
         settle()
-        assertEquals(pkg, Apps.label(context, pkg).toString())
+        assertEquals(pkg, Apps.label(context, e).toString())
         Apps.packageChanged(pkg)
-        assertEquals("", Apps.label(context, pkg))
+        assertEquals("", Apps.label(context, e))
         settle()
-        assertEquals(pkg, Apps.label(context, pkg).toString())
+        assertEquals(pkg, Apps.label(context, e).toString())
+    }
+
+    @Test
+    fun aWorkProfileOnlyAppHasItsNameAndIcon() {
+        val work = android.os.UserHandle.getUserHandleForUid(10 * 100_000)
+        val pkg = "example.work"
+        val info = ApplicationInfo().apply {
+            packageName = pkg
+            nonLocalizedLabel = "Work mail"
+        }
+        shadowOf(context.getSystemService(LauncherApps::class.java)).addApplicationInfo(work, pkg, info)
+        @Suppress("DEPRECATION")
+        val e = Entry(StatusBarNotification(pkg, pkg, 10, null, 1_000_000, 0, 0, builder().build(), work, 1000), Ranking(), 1000)
+        Apps.label(context, e)
+        settle()
+        assertEquals("Work mail", Apps.label(context, e).toString())
+    }
+
+    @Test
+    fun aPictureBiggerThanTheCacheIsShownAndLoadedOnce() {
+        val cache = ReflectionHelpers.getStaticField<LruCache<String, *>>(Apps::class.java, "large")
+        val was = cache.maxSize()
+        cache.evictAll()
+        cache.resize(1024 * 1024)
+        try {
+            val png = java.io.ByteArrayOutputStream().also {
+                Bitmap.createBitmap(1000, 800, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+            }.toByteArray()
+            val e = entry(11, builder().setStyle(Notification.BigPictureStyle().bigPicture(Icon.createWithData(png, 0, png.size))).build())
+            assertNull(Apps.picture(context, e))
+            settle()
+            val loads = Apps.generation
+            val shown = Apps.picture(context, e)!!
+            assertEquals("Its shape is kept", 1.25f, shown.intrinsicWidth / shown.intrinsicHeight.toFloat(), 0.01f)
+            settle()
+            assertEquals("Drawn again, it isn't loaded again", loads, Apps.generation)
+        } finally {
+            cache.resize(was)
+        }
     }
 }

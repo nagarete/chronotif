@@ -2,25 +2,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Four uses: the updater (Updater.kt) reads GitHub Releases, Search's currency rates
-         (ExchangeRates.kt) read the ECB's daily rates, Wider rates and live coin prices (ADR 0052), Usage data (UsageData.kt) sends what
-         docs/usage-data.md lists, and a Custom action (ADR 0060) sends the request the user set up when they pick it.
-         Nothing from a notification is ever sent. -->
+    <!-- docs/guide.md, "What goes online", lists every use. Nothing from a notification is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 16 requires it for the update jobs' network constraints; the updater also reads whether the network is metered. -->
+    <!-- Android 16 requires it for the update jobs' network constraints; a Custom action also reads the phone's IP and whether it's online. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- "Update ready" / "Updated" notifications. -->
+    <!-- Lets Chronotif's own update install without a question on Android 12+; with Auto-update off,
+         Updater.kt still has Android ask. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Updates: one is out, one was installed, or one couldn't be. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Clock apps only open their alarms screen (tapping the panel clock) for apps that hold
-         this. Chronotif never sets an alarm. -->
+         this. Search also sets the timer or alarm the user typed. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <!-- The haptic click when a Lock-screen shortcut is held. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Edge handle overlay + launching the lock-screen view when the screen turns on. -->
+    <!-- The edge handle and the Panel, drawn over other apps, and launching the lock-screen view when the screen turns on. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Resolve app names/icons for every package that posts notifications (local only). -->
     <uses-permission
@@ -31,9 +31,9 @@
          in Settings → Search is turned on, and read only on the phone. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Search's Files (ADR 0023), each asked for only when Find files is turned on in
-         Settings → Search, and read only on the phone. All files access lets it find documents;
-         the Play build removes it and asks for the media permissions instead. -->
+    <!-- Search's Files (ADR 0023), asked for when Find files is turned on, and All files access also
+         when the lock clock's preview is allowed the wallpaper (ADR 0054). Read only on the phone.
+         The Play build removes All files access and asks for the media permissions instead. -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
@@ -56,9 +56,15 @@
         </intent>
     </queries>
 
+    <!-- Android backs up the settings file and nothing else (ADR 0030): fullBackupContent on Android 11,
+         dataExtractionRules from 12. backupInForeground is left off on purpose. A connected listener
+         counts as in the foreground, so Android's daily cloud backup waits until it isn't; turned on,
+         Android would stop the process after every backup, and the listener and edge handle with it. A
+         transfer to a new phone and Back up now don't wait. -->
     <application
         android:name=".App"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
@@ -123,6 +129,15 @@
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/*" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/tab-separated-values" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="text/xml" />
             </intent-filter>
         </activity-alias>
 
@@ -362,7 +377,7 @@
             android:name=".PanelTile"
             android:exported="true"
             android:icon="@drawable/ic_tile"
-            android:label="@string/tile_label"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

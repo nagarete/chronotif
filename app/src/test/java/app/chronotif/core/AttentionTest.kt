@@ -386,11 +386,14 @@ class AttentionTest {
         val day = 86_400_000L
         val today = 10 * day
         val now = today + 12 * 3_600_000
-        assertEquals(RelTime.Label.Now, RelTime.of(now, now - 5_000, today))
-        assertEquals(RelTime.Label.Minutes(5), RelTime.of(now, now - 5 * 60_000, today))
-        assertEquals(RelTime.Label.Hours(3), RelTime.of(now, now - 3 * 3_600_000, today))
-        assertEquals(RelTime.Label.Yesterday, RelTime.of(now, today - 8 * 3_600_000, today))
-        assertEquals(RelTime.Label.Older, RelTime.of(now, today - 3 * day, today))
+        assertEquals(RelTime.Label.Now, RelTime.of(now, now - 5_000, today, today - day))
+        assertEquals(RelTime.Label.Minutes(5), RelTime.of(now, now - 5 * 60_000, today, today - day))
+        assertEquals(RelTime.Label.Hours(3), RelTime.of(now, now - 3 * 3_600_000, today, today - day))
+        assertEquals(RelTime.Label.Yesterday, RelTime.of(now, today - 8 * 3_600_000, today, today - day))
+        assertEquals(RelTime.Label.Older, RelTime.of(now, today - 3 * day, today, today - day))
+        val hour = 3_600_000L
+        assertEquals("A 25-hour yesterday", RelTime.Label.Yesterday, RelTime.of(now, today - 25 * hour + 1, today, today - 25 * hour))
+        assertEquals("A 23-hour yesterday", RelTime.Label.Older, RelTime.of(now, today - 24 * hour, today, today - 23 * hour))
     }
 
     @Test

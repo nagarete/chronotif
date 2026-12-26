@@ -14,6 +14,9 @@ object WorldClock {
     private val PREFIXES = listOf("what time is it in ", "what's the time in ", "whats the time in ", "time in ", "time at ", "jam di ", "waktu di ", "time ")
     private val SUFFIXES = listOf(" time now", " time", " now")
 
+    /** The older id: Android 11 to 13 ship time-zone data without Europe/Kyiv. */
+    private const val KYIV = "Europe/Kiev"
+
     /** Places the database doesn't name, or names differently. */
     private val ALIASES: Map<String, String> = mapOf(
         "bali" to "Asia/Makassar", "denpasar" to "Asia/Makassar", "surabaya" to "Asia/Jakarta",
@@ -39,7 +42,7 @@ object WorldClock {
         "geneva" to "Europe/Zurich", "edinburgh" to "Europe/London", "manchester" to "Europe/London",
         "st petersburg" to "Europe/Moscow", "saint petersburg" to "Europe/Moscow", "cape town" to "Africa/Johannesburg",
         "canberra" to "Australia/Sydney", "gold coast" to "Australia/Brisbane", "wellington" to "Pacific/Auckland",
-        "hawaii" to "Pacific/Honolulu", "utc" to "UTC", "gmt" to "GMT",
+        "samoa" to "Pacific/Apia", "american samoa" to "Pacific/Pago_Pago", "hawaii" to "Pacific/Honolulu", "utc" to "UTC", "gmt" to "GMT",
         // Countries with one time zone.
         "japan" to "Asia/Tokyo", "korea" to "Asia/Seoul", "south korea" to "Asia/Seoul", "china" to "Asia/Shanghai",
         "taiwan" to "Asia/Taipei", "hong kong" to "Asia/Hong_Kong", "singapore" to "Asia/Singapore",
@@ -55,7 +58,7 @@ object WorldClock {
         "switzerland" to "Europe/Zurich", "austria" to "Europe/Vienna", "italy" to "Europe/Rome",
         "spain" to "Europe/Madrid", "portugal" to "Europe/Lisbon", "sweden" to "Europe/Stockholm",
         "norway" to "Europe/Oslo", "denmark" to "Europe/Copenhagen", "finland" to "Europe/Helsinki",
-        "poland" to "Europe/Warsaw", "greece" to "Europe/Athens", "ukraine" to "Europe/Kyiv",
+        "poland" to "Europe/Warsaw", "greece" to "Europe/Athens", "ukraine" to KYIV, "kyiv" to KYIV,
         "nigeria" to "Africa/Lagos", "kenya" to "Africa/Nairobi", "south africa" to "Africa/Johannesburg",
         "new zealand" to "Pacific/Auckland", "argentina" to "America/Argentina/Buenos_Aires",
         "colombia" to "America/Bogota", "peru" to "America/Lima", "chile" to "America/Santiago",

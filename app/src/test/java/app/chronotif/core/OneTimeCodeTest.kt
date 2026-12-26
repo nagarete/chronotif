@@ -151,4 +151,11 @@ class OneTimeCodeTest {
         val each = (System.nanoTime() - start) / 20 / 1_000_000
         assertTrue("$each ms", each < 50)
     }
+
+    @Test fun `cash on delivery isn't a code`() = check(
+        "Paket COD 88012345 sedang dikirim" to null,
+        "Tagihan COD: 85000" to null,
+        "COD de verificare: 482913" to "482913",
+        "Cod: 4821" to "4821",
+    )
 }

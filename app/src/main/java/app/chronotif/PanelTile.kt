@@ -4,6 +4,7 @@ package app.chronotif
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -23,7 +24,7 @@ class PanelTile : TileService() {
         val fresh = if (Prefs.enabled) NotifStore.newCount() else 0
         tile.state = if (fresh > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle = when {
-            !Prefs.enabled -> getString(R.string.tile_off)
+            !Prefs.enabled -> getString(R.string.value_off)
             fresh > 0 -> getString(R.string.tile_new, fresh)
             else -> getString(R.string.tile_nothing_new)
         }
@@ -54,17 +55,22 @@ class PanelTile : TileService() {
         UsageData.panelOpened(Usage.PanelFrom.TILE)
         openActivity(Intent(this, PanelActivity::class.java))
     }
-
-    @SuppressLint("StartActivityAndCollapseDeprecated")
-    @Suppress("DEPRECATION")
-    private fun openActivity(intent: Intent) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(
-                PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE),
-            )
-        } else {
-            startActivityAndCollapse(intent)
-        }
-    }
 }
+
+/** Opens [intent] from a Quick Settings tile and closes the shade; every Chronotif tile opens its page this way. */
+@SuppressLint("StartActivityAndCollapseDeprecated")
+@Suppress("DEPRECATION")
+internal fun TileService.openActivity(intent: Intent) {
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(tilePending(this, intent))
+    else startActivityAndCollapse(intent)
+}
+
+/**
+ * A tile's own request code. Android tells PendingIntents apart by it and the page, not by the
+ * extras, so with the update notification's code a tile would open Settings where that one does.
+ */
+private const val TILE_REQUEST = 1
+
+internal fun tilePending(context: Context, intent: Intent): PendingIntent = PendingIntent.getActivity(
+    context, TILE_REQUEST, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

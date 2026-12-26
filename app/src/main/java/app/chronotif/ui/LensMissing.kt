@@ -40,19 +40,11 @@ class ScanActivity : Activity() {
         }
         showLensMissing(this, unlockFirst = { then ->
             leaving = true
-            val km = getSystemService(KeyguardManager::class.java)
-            if (!km.isKeyguardLocked) {
+            val go = {
                 then()
                 finish()
-            } else km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() {
-                    then()
-                    finish()
-                }
-
-                override fun onDismissCancelled() = finish()
-                override fun onDismissError() = finish()
-            })
+            }
+            if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) askUnlock(refused = ::finish, unlocked = go) else go()
         }) { if (!leaving) finish() }
     }
 

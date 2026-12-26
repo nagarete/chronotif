@@ -52,7 +52,7 @@ class MoneyTest {
         assertNull(q("usd"))
         assertNull(q("5 pounds"))
         assertNull(q("5 km in mi"))
-        assertNull(q("100 usd to banana").takeIf { it?.to != null })
+        assertNull(q("100 usd to banana"))
     }
 
     @Test fun targetIsLocalOrDollarsWhenAlreadyLocal() {
@@ -86,6 +86,23 @@ class MoneyTest {
         assertEquals("16,500", en.money(16500.4, 0))
         assertEquals("12.50", en.money(12.5, 2))
         assertEquals("12,50", id.money(12.5, 2))
+    }
+
+    @Test fun anAmountThatWouldRoundToNothingShowsTwoSignificantDigits() {
+        fun shown(value: Double, code: String) = Money.decimals(code, value).let { (few, most) -> en.money(value, most, few) }
+        assertEquals("0.000054", shown(1 / 19900.0 * 1.08, "USD"))
+        assertEquals("0.0049", shown(0.0049, "USD"))
+        assertEquals("0.01", shown(0.0051, "USD"))
+        assertEquals("5.40", shown(5.4, "USD"))
+        assertEquals("0.00", shown(0.0, "USD"))
+        assertEquals("0.0081", shown(0.0081, "JPY"))
+        assertEquals("1", shown(0.6, "JPY"))
+    }
+
+    @Test fun moneyWithoutCentsKeepsDecimalsThatCantBeGrouping() {
+        assertEquals(Money.Query(1234.567, "JPY", null), Money.parse("1,234.567 jpy", en))
+        assertEquals(Money.Query(0.5, "JPY", null), Money.parse("0.500 jpy", en))
+        assertEquals(Money.Query(1234567.0, "JPY", null), Money.parse("1.234.567 jpy", en))
     }
 
     @Test fun newerRatesAreDueAfterTheEcbPublishesOnWorkingDays() {
@@ -171,8 +188,9 @@ class MoneyTest {
         assertEquals("0.0000104", en.money(0.0000104035, 8, 2))
     }
 
-    @Test fun everyCurrencyReadIsOneSearchCanName() {
-        for (c in Money.CODES) assertEquals(c, Money.code(c.lowercase()))
+    @Test fun everyCoinSearchReadsHasALivePrice() {
+        val asked = Regex("%22([A-Z]+)%22").findAll(Money.LIVE_URL).map { it.groupValues[1].removePrefix("EUR").removeSuffix("EUR") }.toList()
+        assertEquals(asked.sorted(), Money.CRYPTO.sorted())
     }
 
     private val binance = """[{"symbol":"BTCEUR","price":"42412.29000000"},{"symbol":"ETHEUR","price":"1311.95000000"},""" +

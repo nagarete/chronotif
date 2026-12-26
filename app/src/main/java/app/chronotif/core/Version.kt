@@ -7,8 +7,7 @@ object Version {
     /** Numeric parts of [v], ignoring a leading `v` and any `-suffix`/`+build`; null if not a version. */
     fun parse(v: String): List<Int>? {
         val core = v.trim().removePrefix("v").substringBefore('-').substringBefore('+')
-        val parts = core.split('.').map { it.toIntOrNull() ?: return null }
-        return parts.takeIf { it.isNotEmpty() && it.all { p -> p >= 0 } }
+        return core.split('.').map { it.toIntOrNull() ?: return null }
     }
 
     /** True if [candidate] is strictly newer than [current]. Unparseable versions are never newer. */

@@ -32,6 +32,51 @@ class AnswerTest {
         assertNull("Two decimal points", en.parse("1.2.3"))
     }
 
+    private fun n(tag: String) = Numbers(Locale.forLanguageTag(tag))
+
+    @Test fun aNumberTypedTheOtherWayIsReadWhereItCanBeTold() {
+        for (tag in listOf("en-US", "en-IN", "id-ID", "de-DE", "fr-FR", "ar-EG")) {
+            assertEquals(tag, 0.001, n(tag).parse("0.001"))
+            assertEquals(tag, 0.125, n(tag).parse("0.125"))
+            assertEquals(tag, 0.125, n(tag).parse("0,125"))
+            assertEquals(tag, 1234.567, n(tag).parse("1234.567"))
+        }
+        // Three digits after a lone separator is grouping where that separator groups.
+        for (tag in listOf("en-US", "en-IN", "ar-EG")) assertEquals(tag, 1.234, n(tag).parse("1.234"))
+        for (tag in listOf("id-ID", "de-DE")) assertEquals(tag, 1234.0, n(tag).parse("1.234"))
+        assertNull("Fifty, or fifty thousand", n("fr-FR").parse("50.000"))
+        assertEquals(1234.5, n("fr-FR").parse("1\u202F234,5"))
+        assertEquals(1234.5, n("ar-EG").parse("1,234.5"))
+    }
+
+    @Test fun indianGrouping() {
+        assertEquals(150000.0, n("en-IN").parse("1,50,000"))
+        assertEquals(1234567.5, n("en-IN").parse("12,34,567.5"))
+        assertEquals(300000.0, math("1,50,000*2", n("en-IN")))
+        assertEquals(1234567.0, n("en-IN").parse("1,234,567"))
+        assertNull(n("en-IN").parse("1,50,00"))
+    }
+
+    @Test fun aPlainSpaceGroupsWhereTheLanguageGroupsWithOne() {
+        val fr = n("fr-FR")
+        assertEquals(20000.0, math("10 000*2", fr))
+        assertEquals(1234567.0, math("1 234 567 + 0", fr))
+        assertEquals(10000.0, (Answer.of("10 000 km in mi", fr) as Answer.Converted).conversion.amount, 0.0)
+        assertEquals(Answer.Currency(Money.Query(10000.0, "EUR", "USD")), Answer.of("10 000 eur to usd", fr))
+        assertEquals(Answer.Currency(Money.Query(50000.0, "IDR", null)), Answer.of("rp 50 000", fr))
+        assertNull(math("10 00*2", fr))
+        assertNull(math("1234 567*2", fr))
+        assertNull(math("10 000*2"))
+    }
+
+    @Test fun aLanguagesOwnDigitsAreRead() {
+        val ar = n("ar-EG")
+        assertEquals(36.0, math("\u0661\u0662*\u0663", ar))
+        assertEquals(1234.5, math("\u0661\u066C\u0662\u0663\u0664\u066B\u0665 + \u0660", ar))
+        assertEquals(Answer.Currency(Money.Query(100.0, "USD", null)), Answer.of("\u0661\u0660\u0660 usd", ar))
+        assertEquals(Answer.Clock(ClockCommand.Timer(600)), Answer.of("timer \u0661\u0660", ar))
+    }
+
     @Test fun tenSignificantDigitsWithTrailingZerosDropped() {
         assertEquals("0.3333333333", en.format(1.0 / 3, 10))
         assertEquals("2.5", en.format(10.0 / 4, 10))
@@ -48,6 +93,14 @@ class AnswerTest {
         assertEquals(512.0, math("2^3^2"))
         assertEquals(2.5, math("10 ÷ 4"))
         assertEquals(-1.0, math("2-3"))
+    }
+
+    @Test fun aLeadingMinusAppliesAfterThePower() {
+        assertEquals(-4.0, math("-2^2"))
+        assertEquals(1.0, math("-3^2+10"))
+        assertEquals(-18.0, math("2*-3^2"))
+        assertEquals(4.0, math("(-2)^2"))
+        assertEquals(0.5, math("2^-1"))
     }
 
     @Test fun percentIsOfTheLeftSideWhenAddedOrTaken() {
@@ -103,6 +156,9 @@ class AnswerTest {
         assertEquals("Asia/Makassar", (Answer.of("bali time", en) as Answer.Time).place.zone.id)
         assertEquals("America/New_York", (Answer.of("Time in New York?", en) as Answer.Time).place.zone.id)
         assertEquals("Asia/Tokyo", (Answer.of("time in japan", en) as Answer.Time).place.zone.id)
+        assertEquals("Pacific/Apia", (Answer.of("time in samoa", en) as Answer.Time).place.zone.id)
+        // The id every supported Android has.
+        assertEquals("Europe/Kiev", (Answer.of("time in ukraine", en) as Answer.Time).place.zone.id)
         assertNull("A place alone isn't a time question", Answer.of("tokyo", en))
         assertNull(Answer.of("time in narnia", en))
     }

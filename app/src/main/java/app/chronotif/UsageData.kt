@@ -8,20 +8,15 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Level
 import app.chronotif.core.Usage
 import app.chronotif.ui.Backdrop
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executor
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -56,18 +51,13 @@ object UsageData {
      * Reading system services, writing counts and sending all happen here, one at a time, so a
      * send can't overtake the "turned off" event queued after it. The thread ends when idle.
      */
-    internal var worker: Executor = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
-        Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            r.run()
-        }, "usage-data")
-    }
+    internal var worker: Executor = JsonPost.worker("usage-data")
 
     /** PostHog's project key; empty in the debug build. Tests set one. */
     internal var key: String = BuildConfig.USAGE_DATA_KEY
 
     /** Posts a batch's request body and returns the HTTP status. Tests replace it. */
-    internal var transport: (String) -> Int = ::post
+    internal var transport: (String) -> Int = { JsonPost.send(ENDPOINT, it, readTimeoutMs = 15_000) }
 
     /** When the last send failed; only the worker reads or writes it. */
     internal var failedAt = 0L
@@ -109,6 +99,8 @@ object UsageData {
         if (!built) return
         if (on) {
             worker.execute {
+                // Turned off again while a slow send held the worker up.
+                if (!Prefs.usageData) return@execute
                 if (Prefs.usageId == null) start()
                 sendDue()
             }
@@ -133,7 +125,6 @@ object UsageData {
             Prefs.clearUsage()
             forget()
         }
-        Prefs.usageId = UUID.randomUUID().toString()
         Prefs.usageDay = today()
         Prefs.usageOnPending = true
         // Only the first Usage data install after a fresh install sends setup steps; turning it
@@ -141,6 +132,8 @@ object UsageData {
         Prefs.usageSetupSince = Prefs.takeFirstOpen()
         // Exits from before this install was counting aren't counted.
         Prefs.usageExitsSeen = System.currentTimeMillis()
+        // Last: with an ID, [setupStep] trusts that the rest is set.
+        Prefs.usageId = UUID.randomUUID().toString()
     }
 
     private fun forget() {
@@ -158,7 +151,7 @@ object UsageData {
         }
     }
 
-    /** A Panel open took [ms] from the request until its cards were drawn. */
+    /** A Panel open took [ms] from the request until its cards were built. */
     fun panelSpeed(ms: Long, cards: Int, kept: Boolean, pulled: Boolean) {
         if (!active || ms < 0) return
         synchronized(lock) {
@@ -175,10 +168,12 @@ object UsageData {
      * A setup step reached: queued once per install, keyed by [once] (each Tutorial part has its
      * own), and sent at once rather than with the next day's counts. Installs that started before
      * setup steps existed send none. The checks here read in-memory prefs, so it's cheap to call
-     * on every handle show or Panel open.
+     * on every handle show or Panel open. On the first start the worker may not have made the
+     * install yet; the step then waits behind it, and [queueStep] checks again.
      */
     fun setupStep(step: Usage.SetupStep, props: Map<String, String> = emptyMap(), once: String = step.key) {
-        if (!active || Prefs.usageSetupSince == 0L || once in Prefs.usageStepsSent) return
+        if (!built || !Prefs.usageData || once in Prefs.usageStepsSent) return
+        if (Prefs.usageId != null && Prefs.usageSetupSince == 0L) return
         worker.execute {
             if (queueStep(step, props, once)) sendDue()
         }
@@ -222,9 +217,7 @@ object UsageData {
      */
     private fun markFirstOpen() {
         if (Prefs.firstOpen != 0L) return
-        val info = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
-        val fresh = info != null && info.firstInstallTime == info.lastUpdateTime
-        Prefs.firstOpen = if (fresh) System.currentTimeMillis() else -1L
+        Prefs.firstOpen = if (AppVersion.fresh) System.currentTimeMillis() else -1L
     }
 
     // On the worker. True if anything new was queued.
@@ -414,36 +407,13 @@ object UsageData {
             }
             // Only unreadable crash records were due: they're dropped, and nothing is sent.
             val body = if (events.isEmpty()) null else Usage.batch(key, install, events)
-            Prefs.keepUsageBatch(
-                body, day,
-                Usage.encodeCounts(keptCounts()), Usage.encodeSpeeds(keptSpeeds()),
-                crashes().drop(crashes.size).joinToString(RECORD.toString()),
-                Usage.encodeSteps(Usage.decodeSteps(Prefs.usageSteps).drop(steps.size)),
-            )
+            Prefs.keepUsageBatch(body, day, Usage.encodeCounts(keptCounts()), Usage.encodeSpeeds(keptSpeeds()))
             unsaved = false
             return body
         }
     }
 
     private fun Usage.Event.withProps(more: Map<String, Any?>) = Usage.Event(name, at, more + props, uuid)
-
-    private fun post(body: String): Int {
-        val bytes = body.toByteArray()
-        val c = URL(ENDPOINT).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 15_000
-        c.requestMethod = "POST"
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
-        c.setFixedLengthStreamingMode(bytes.size)
-        return try {
-            c.outputStream.use { it.write(bytes) }
-            c.responseCode
-        } finally {
-            c.disconnect()
-        }
-    }
 
     private fun today() = LocalDate.now().toEpochDay()
 
@@ -476,23 +446,11 @@ object UsageData {
             "sdk" to Build.VERSION.SDK_INT,
             "\$device_manufacturer" to Build.MANUFACTURER,
             "\$device_model" to Build.MODEL,
-            "system" to Usage.system(::systemProperty),
+            "system" to Usage.system(SystemLook::property),
             "country" to country,
             "\$geoip_country_code" to country,
         )
     }
-
-    internal fun systemProperty(name: String): String? = runCatching {
-        val p = ProcessBuilder("getprop", name).redirectErrorStream(true).start()
-        // Waited for before reading: a read would block for as long as getprop hangs. One
-        // property's value fits in the pipe's buffer, so getprop can finish before it's read.
-        if (!p.waitFor(2, TimeUnit.SECONDS)) {
-            p.destroy()
-            Log.w(TAG, "getprop timed out")
-            return@runCatching null
-        }
-        p.inputStream.bufferedReader().use { it.readText() }.trim().ifEmpty { null }
-    }.getOrNull()
 
     /** Chronotif's settings and permissions, as they are now. */
     private fun settings(): Map<String, Any?> = mapOf(

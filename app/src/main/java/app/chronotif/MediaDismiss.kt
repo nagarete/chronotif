@@ -19,8 +19,8 @@ import java.util.Locale
  * A clearable notification uses the listener's normal cancellation path. A protected
  * notification needs an app-supplied deleteIntent and stronger evidence of inactivity.
  *
- * A delivered PendingIntent isn't proof of removal; NotifList restores the view if the
- * listener hasn't reported removal after the dismissal animation.
+ * A delivered PendingIntent isn't proof of removal; the card shows again if the listener
+ * hasn't reported removal in time ([NotifStore.hideUntilGone]).
  */
 object MediaDismiss {
     /**
@@ -108,15 +108,15 @@ object MediaDismiss {
  * player needs a real inactive state or a positive action hint, which is asked for only then.
  */
 internal object MediaSwipePolicy {
+    /** Whether a session in [state] is playing, or about to; false when it shares no state. */
+    fun playing(state: Int?) = state == PlaybackState.STATE_PLAYING ||
+        state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING
+
     fun canAttempt(
         state: Int?, clearable: Boolean, hasDeleteIntent: Boolean,
         hasPlayAction: () -> Boolean = { false },
     ): Boolean {
-        if (clearable) return state !in setOf(
-            PlaybackState.STATE_PLAYING,
-            PlaybackState.STATE_BUFFERING,
-            PlaybackState.STATE_CONNECTING,
-        )
+        if (clearable) return !playing(state)
         if (!hasDeleteIntent) return false
         return when (state) {
             PlaybackState.STATE_PAUSED,

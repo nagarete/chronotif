@@ -91,14 +91,9 @@ class WhatsNewSheet private constructor(
             val app = context.applicationContext
             val since = forgets
             Background.run({
-                if (bundled == null) Bundled(read(app), fresh(app)).let { if (since == forgets) bundled = it }
+                if (bundled == null) Bundled(read(app), AppVersion.fresh).let { if (since == forgets) bundled = it }
             }) { if (since == forgets) done() }
         }
-
-        private fun fresh(context: Context): Boolean = runCatching {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.firstInstallTime == info.lastUpdateTime
-        }.getOrDefault(false)
 
         /** Records everything this version has as seen, so it shows once. */
         private fun markSeen(releases: List<WhatsNew.Release>) {
@@ -200,11 +195,7 @@ class WhatsNewSheet private constructor(
             leftMargin = dp(16)
             rightMargin = dp(16)
         })
-        setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        padForBars(android.view.WindowInsets.Type.systemBars())
         alpha = 0f
         card.translationY = dp(24).toFloat()
         animate().alpha(1f).setDuration(Motion.ms(180)).start()

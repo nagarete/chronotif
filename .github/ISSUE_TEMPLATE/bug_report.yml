@@ -27,7 +27,7 @@ body:
     id: where
     attributes:
       label: Where does it happen?
-      options: [Panel, Lock screen, Edge handle, Quick Settings tile, Setup / permissions, Install]
+      options: [Panel, Lock screen, Search, Edge handle, Quick Settings tile, Settings, Setup / permissions, Install, Other]
     validations:
       required: true
   - type: textarea

@@ -56,11 +56,10 @@ object Images {
     /** Memory is short: lets go of decoded attachments, which decode again when shown. */
     fun trim() = cache.evictAll()
 
-    /** Off the main thread: the original bytes, for saving and sharing. */
-    fun copy(context: Context, a: Attachment, out: java.io.OutputStream): Boolean = runCatching {
+    /** Off the main thread: the original bytes, for saving and sharing. Throws when they can't be read. */
+    fun copy(context: Context, a: Attachment, out: java.io.OutputStream) {
         context.contentResolver.openInputStream(a.uri)!!.use { it.copyTo(out) }
-        true
-    }.getOrDefault(false)
+    }
 
     private fun decode(resolver: ContentResolver, a: Attachment, maxPx: Int): Bitmap? {
         if (a.isVideo) {
@@ -68,14 +67,17 @@ object Images {
         }
         return runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, a.uri)) { decoder, info, _ ->
-                val scale = min(1f, maxPx / max(info.size.width, info.size.height).toFloat())
-                if (scale < 1f) {
-                    decoder.setTargetSize(
-                        (info.size.width * scale).toInt().coerceAtLeast(1),
-                        (info.size.height * scale).toInt().coerceAtLeast(1),
-                    )
-                }
+                decoder.shrinkTo(info, maxPx)
             }
         }.getOrNull()
     }
+}
+
+/** Decodes at most [maxPx] on the long side, never larger than the picture is. */
+internal fun ImageDecoder.shrinkTo(info: ImageDecoder.ImageInfo, maxPx: Int) {
+    val scale = min(1f, maxPx / max(info.size.width, info.size.height).toFloat())
+    if (scale < 1f) setTargetSize(
+        (info.size.width * scale).toInt().coerceAtLeast(1),
+        (info.size.height * scale).toInt().coerceAtLeast(1),
+    )
 }

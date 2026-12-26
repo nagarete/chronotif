@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import app.chronotif.core.Appearance
 
 /**
  * HyperOS's Sidebar (Side toolbox), which opens from a swipe and hold at the screen edge. From
@@ -17,13 +18,9 @@ object HyperOsSidebar {
     /** HyperOS's Sidebar switch: 1 while it's on. */
     private const val SETTING = "global_dock_swipe_gesture_status"
 
-    /** HyperOS's major version, from a build number such as OS4.0.1.0.XPSIDXM, or 0 elsewhere. */
-    fun hyperOsVersion(build: String = Build.VERSION.INCREMENTAL): Int =
-        Regex("^OS(\\d+)\\.").find(build)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
     /** The Sidebar is on, on a HyperOS that drops Back over the home screen for it. */
     fun blocksBack(context: Context, build: String = Build.VERSION.INCREMENTAL): Boolean =
-        hyperOsVersion(build) >= 4 && try {
+        (Appearance.hyperOs(build) ?: 0) >= 4 && try {
             Settings.Global.getInt(context.contentResolver, SETTING, 0) == 1
         } catch (e: SecurityException) {
             false

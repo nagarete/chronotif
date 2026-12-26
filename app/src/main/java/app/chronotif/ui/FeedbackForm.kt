@@ -3,11 +3,8 @@
 package app.chronotif.ui
 
 import android.content.Context
-import android.graphics.Typeface
-import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -40,25 +37,18 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         body.addView(group, gap(16))
         group.addView(row(R.string.feedback_kind, content = kinds()), Ui.lp())
         group.addView(row(R.string.feedback_text, content = field(
-            draft.text, R.string.feedback_text_hint, FeedbackMessage.MAX_TEXT,
+            { draft.text }, R.string.feedback_text_hint, FeedbackMessage.MAX_TEXT,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
             lines = 5,
         ) { draft.text = it }), Ui.lp())
         group.addView(row(R.string.feedback_contact, context.getString(R.string.feedback_contact_desc), content = field(
-            draft.contact, R.string.feedback_contact_hint, FeedbackMessage.MAX_CONTACT,
+            { draft.contact }, R.string.feedback_contact_hint, FeedbackMessage.MAX_CONTACT,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             lines = 1,
         ) { draft.contact = it }), Ui.lp())
         group.addView(details(), Ui.lp())
 
-        send = text(context.getString(R.string.feedback_send), 14f, weight = 600).apply {
-            gravity = Gravity.CENTER
-            minHeight = dp(40)
-            setPadding(dp(24), 0, dp(24), 0)
-            setTextColor(c.onPrimary)
-            background = c.pressable(c.primary, dp(20).toFloat())
-            setOnClickListener { sendNow() }
-        }
+        send = c.pill(context, context.getString(R.string.send), filled = true) { sendNow() }.apply { setPadding(dp(24), 0, dp(24), 0) }
         body.addView(send, gap(16).apply { width = -2; marginStart = dp(4) })
         status = text("", 13f, secondary = true)
         body.addView(status, gap(8).apply { marginStart = dp(4); marginEnd = dp(4) })
@@ -90,13 +80,13 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
             Feedback.send(FeedbackMessage.body(kind, text, contact, details)) { result ->
                 draft.sending = false
                 draft.result = result
-                if (result == Feedback.Result.SENT) draft.clear()
+                if (result == Feedback.Result.SENT) draft.clearSent(text, contact)
                 draft.shown?.get()?.invoke()
             }
         if (draft.withDetails) Feedback.details(::post) else post(null)
     }
 
-    /** Empties each field after a send; [clearing] keeps that from reading as the user editing. */
+    /** Empties each field after a send, unless it was typed in since; [clearing] keeps that from reading as the user editing. */
     private val onCleared = ArrayList<() -> Unit>()
     private var clearing = false
 
@@ -160,9 +150,9 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         return row
     }
 
-    private fun field(value: String, hint: Int, max: Int, type: Int, lines: Int, onChange: (String) -> Unit) =
+    private fun field(value: () -> String, hint: Int, max: Int, type: Int, lines: Int, onChange: (String) -> Unit) =
         EditText(context).apply {
-            setText(value)
+            setText(value())
             this.hint = context.getString(hint)
             inputType = type
             filters = arrayOf(InputFilter.LengthFilter(max))
@@ -178,17 +168,13 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
             }
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = Ui.rounded(c.highest, dp(12).toFloat())
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    if (clearing) return
-                    onChange(s?.toString() ?: "")
-                    draft.result = null
-                    refresh()
-                }
-            })
-            onCleared += { if (text.isNotEmpty()) setText("") }
+            onTyped {
+                if (clearing) return@onTyped
+                onChange(it)
+                draft.result = null
+                refresh()
+            }
+            onCleared += { if (text.toString() != value()) setText(value()) }
         }
 
     /** The switch that leaves the phone's details in, and the details themselves under it. */
@@ -233,13 +219,7 @@ class FeedbackForm(private val context: Context, private val c: M3, private val 
         }
 
     private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) =
-        TextView(context).apply {
-            text = s
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-            setTextColor(if (secondary) c.textSecondary else c.text)
-            setLineSpacing(0f, 1.1f)
-        }
+        c.label(context, s, sp, weight, if (secondary) c.textSecondary else c.text)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 

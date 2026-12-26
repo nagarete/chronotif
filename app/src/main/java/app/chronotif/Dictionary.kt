@@ -30,7 +30,8 @@ import kotlin.concurrent.thread
  *
  * Turned on, the download starts at once on any network, since the user just asked for it; a
  * failure retries in a job. A newer [VERSION] shipped in an app update waits for Wi-Fi with the
- * battery not low, and the older file keeps answering until the new one is in place.
+ * battery not low, and the older file keeps answering until the new one is in place. A backup restored
+ * with it on has no file, and waits the same way.
  */
 object Dictionary {
     private const val TAG = "Dictionary"
@@ -111,16 +112,18 @@ object Dictionary {
      */
     fun turnOn(context: Context) {
         Prefs.definitions = true
+        Prefs.definitionsAsked = true
         cancelled = false
         val app = context.applicationContext
         download(app) {}
-        schedule(app, upgrade = false)
+        schedule(app, waits = false)
         changed()
     }
 
     /** Turns Definitions off and deletes the dictionary; the caller has asked the user first. */
     fun turnOff(context: Context) {
         Prefs.definitions = false
+        Prefs.definitionsAsked = false
         cancelled = true
         val app = context.applicationContext
         app.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
@@ -142,15 +145,16 @@ object Dictionary {
                 return@run
             }
             if (installed(app) == current(app)) return@run
-            // An older version still answers, so the new one can wait for Wi-Fi.
-            schedule(app, upgrade = installed(app) != null)
+            // An older version still answers, and after a restored backup nobody just asked (ADR 0030),
+            // so both can wait for Wi-Fi.
+            schedule(app, waits = installed(app) != null || !Prefs.definitionsAsked)
         }
     }
 
-    private fun schedule(context: Context, upgrade: Boolean) {
+    private fun schedule(context: Context, waits: Boolean) {
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, DictionaryJob::class.java))
-            .setRequiredNetworkType(if (upgrade) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
-            .setRequiresBatteryNotLow(upgrade)
+            .setRequiredNetworkType(if (waits) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+            .setRequiresBatteryNotLow(waits)
             .setPersisted(false)
             .build()
         runCatching { context.getSystemService(JobScheduler::class.java).schedule(job) }
@@ -176,6 +180,9 @@ object Dictionary {
                 have = true
                 finish(true)
             } else {
+                // The disk has been looked at: with no older file to answer from, [state] says it's downloading.
+                have = installed(app)?.let(::readable) == true
+                changed()
                 thread(name = "definitions") {
                     finish(runCatching { fetch(app) }.onFailure { Log.w(TAG, "Couldn't download definitions", it) }.getOrDefault(false))
                 }
@@ -295,7 +302,8 @@ object Dictionary {
         val listed = d.rawQuery("SELECT key FROM form WHERE form = ?", arrayOf(key)).use { c ->
             buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
-        for (base in listed + Definitions.bases(key)) {
+        // WordNet spells abbreviations with a final dot (etc., p.m.), which the asked word has lost.
+        for (base in listed + "$key." + Definitions.bases(key)) {
             entries(d, base)?.let { return Definitions.Found(word, it.first().word, it) }
         }
         return null

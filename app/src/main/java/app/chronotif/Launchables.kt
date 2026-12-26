@@ -7,12 +7,9 @@ import android.content.Context
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
-import android.os.Handler
-import android.os.Looper
 import android.os.UserHandle
 import android.util.LruCache
 import app.chronotif.core.AppMatch
-import java.util.concurrent.Executors
 
 /** One launcher entry, in one profile. A work-profile or dual copy of an app is its own entry. */
 class Launchable(val label: String, internal val info: LauncherActivityInfo) {
@@ -29,23 +26,21 @@ class Launchable(val label: String, internal val info: LauncherActivityInfo) {
  * thread, their badged icons, and the suggestion row built from [Prefs.lastNotified].
  */
 object Launchables {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val lane = Lane("chronotif-apps")
     private val icons = LruCache<String, Drawable>(64)
 
     /** Every launcher entry in every profile Chronotif can see, alphabetical. Delivered on the main thread. */
     fun load(context: Context, done: (List<Launchable>) -> Unit) {
         val app = context.applicationContext
-        io.execute {
+        lane.run({
             val la = app.getSystemService(LauncherApps::class.java)
-            val all = la.profiles.flatMap { user -> runCatching { la.getActivityList(null, user) }.getOrDefault(emptyList()) }
+            la.profiles.flatMap { user -> runCatching { la.getActivityList(null, user) }.getOrDefault(emptyList()) }
                 .filter { it.componentName.packageName != BuildConfig.APPLICATION_ID }
                 // Demo mode keeps the phone's real apps out of recordings, as it does their notifications.
                 .filter { !DemoMode.hides(it.componentName.packageName) }
                 .map { Launchable(it.label?.toString().orEmpty(), it) }
                 .sortedBy { AppMatch.fold(it.label) }
-            main.post { done(all) }
-        }
+        }, done)
     }
 
     /** The apps that notified most recently, newest first: one entry per app. */
@@ -60,14 +55,20 @@ object Launchables {
         val k = "${a.component.flattenToShortString()}|${a.appId}"
         icons.get(k)?.let { return done(it) }
         val density = context.resources.displayMetrics.densityDpi
-        io.execute {
-            val d = runCatching { a.info.getBadgedIcon(density) }.getOrNull() ?: return@execute
-            main.post {
-                icons.put(k, d)
-                done(d)
-            }
+        lane.run({ runCatching { a.info.getBadgedIcon(density) }.getOrNull() }) { d ->
+            if (d == null) return@run
+            icons.put(k, d)
+            done(d)
         }
     }
+
+    /** [pkg] was installed or updated: its icons are read again. */
+    fun packageChanged(pkg: String) {
+        for (k in icons.snapshot().keys) if (k.substringBefore('/') == pkg) icons.remove(k)
+    }
+
+    /** The phone draws icons differently now, such as after a theme change. */
+    fun dropIcons() = icons.evictAll()
 
     /** A lasting name for [a], kept by a Lock-screen shortcut: its activity and its profile's serial number. */
     fun key(context: Context, a: Launchable): String {

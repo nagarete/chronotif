@@ -4,12 +4,12 @@ package app.chronotif.ui
 
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import org.robolectric.RuntimeEnvironment
 import app.chronotif.R
 import app.chronotif.core.Appearance
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 class ColourPickerTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
-    private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
     private fun field(p: ColourPicker) = views(p).filterIsInstance<EditText>().single()
     private fun shownTexts(p: ColourPicker) = views(p).filterIsInstance<TextView>()
         .filter { it !is EditText && it.visibility == View.VISIBLE }.map { it.text.toString() }
@@ -119,5 +118,8 @@ class ColourPickerTest {
         val p = ColourPicker(context, Appearance.Custom.DEFAULT, readable = false)
         field(p).setText("#12zz34")
         assertEquals("#1234", field(p).text.toString())
+        // Pasted with a space in front, a whole code still fits.
+        field(p).setText(" #3A7BD5")
+        assertEquals(0x3A7BD5, p.rgb)
     }
 }

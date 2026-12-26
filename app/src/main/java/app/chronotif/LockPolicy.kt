@@ -18,11 +18,8 @@ object LockPolicy {
     /**
      * Mirrors SystemUI: content is only hidden when the device has a secure lock. The most
      * restrictive of the app's notification visibility and the channel override wins; the
-     * system "hide sensitive content" setting (or ours) redacts everything not marked public.
+     * system "hide sensitive content" setting (or ours) redacts everything not marked public. [lock] is read once for a whole list.
      */
-    fun visibility(context: Context, e: Entry): Vis = visibility(e, Snapshot(context))
-
-    /** [visibility] for one of many notifications, with what it reads from the system read once in [lock]. */
     fun visibility(e: Entry, lock: Snapshot): Vis {
         // The Tutorial's samples are made up: nothing in them is private.
         if (e.isSample) return Vis.SHOW
@@ -55,9 +52,7 @@ object LockPolicy {
      * with a secure lock. Search keeps contacts, events and Files back behind an unlock then.
      */
     fun hidesContent(context: Context): Boolean {
-        if (Prefs.lockHideContent) return true
-        val secure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
-        return secure && !systemAllowsPrivate(context)
+        return Snapshot(context).run { hideContent || secure && !allowsPrivate }
     }
 
     fun shouldShow(context: Context): Boolean {
@@ -73,12 +68,13 @@ object LockPolicy {
         if (busy(context)) return false
 
         val lastCheck = Prefs.lastCheck
+        val lock = Snapshot(context)
         // Playing media brings the view up, to show its artwork and controls (ADR 0012).
         // Paused players don't: apps leave them around for hours.
-        if (NotifStore.visible().any { it.kind == Kind.MEDIA && playing(context, it) && visibility(context, it) != Vis.HIDE }) return true
+        if (NotifStore.visible().any { it.kind == Kind.MEDIA && playing(context, it) && visibility(it, lock) != Vis.HIDE }) return true
         // Calls and running work never bring the view up on their own.
         val shown = NotifStore.visible().filter {
-            it.kind == Kind.NOTIFICATION && NotifStore.showsAnything(it) && visibility(context, it) != Vis.HIDE
+            it.kind == Kind.NOTIFICATION && NotifStore.showsAnything(it) && visibility(it, lock) != Vis.HIDE
         }
         return when (mode) {
             Prefs.LOCK_ALWAYS -> shown.isNotEmpty()
@@ -94,13 +90,7 @@ object LockPolicy {
         val state = MediaDismiss.mediaToken(e.n)?.let { token ->
             runCatching { android.media.session.MediaController(context.applicationContext, token).playbackState?.state }.getOrNull()
         }
-        return when (state) {
-            null -> e.n.flags and Notification.FLAG_ONGOING_EVENT != 0
-            android.media.session.PlaybackState.STATE_PLAYING,
-            android.media.session.PlaybackState.STATE_BUFFERING,
-            android.media.session.PlaybackState.STATE_CONNECTING -> true
-            else -> false
-        }
+        return if (state == null) e.n.flags and Notification.FLAG_ONGOING_EVENT != 0 else MediaSwipePolicy.playing(state)
     }
 
     /**

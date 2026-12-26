@@ -5,15 +5,11 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -30,6 +26,7 @@ class TutorialActivity : Activity() {
     companion object {
         private const val EXTRA_PART = "part"
         private const val EXTRA_FROM_START = "from_start"
+        private const val STATE_FINISHED = "finished"
 
         fun intent(context: Context, part: Tutorial.Part, fromStart: Boolean = false): Intent =
             Intent(context, TutorialActivity::class.java)
@@ -39,23 +36,32 @@ class TutorialActivity : Activity() {
 
     /** The part on screen: the one asked for, then whichever the run moves on to. */
     private var part = Tutorial.Part.NOTIFICATIONS
+    /** [part] was finished here: kept past the run's end, so coming back shows its finished card. */
+    private var finished = false
     private lateinit var title: TextView
     private val follow: () -> Unit = {
-        Tutorial.run?.part?.let {
-            part = it
-            title.setText(it.title)
+        Tutorial.run?.let {
+            part = it.part
+            finished = it.finished
+            title.setText(it.part.title)
         }
+    }
+
+    /** Light or dark as Settings, which it opens from. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
         val c = M3(this)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
-        part = intent.getStringExtra(EXTRA_PART)?.let { runCatching { Tutorial.Part.valueOf(it) }.getOrNull() } ?: part
-        Tutorial.start(this, part, fromStart = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FROM_START, false))
+        settingsPage(c)
+        part = (savedInstanceState?.getString(EXTRA_PART) ?: intent.getStringExtra(EXTRA_PART))
+            ?.let { runCatching { Tutorial.Part.valueOf(it) }.getOrNull() } ?: part
+        finished = savedInstanceState?.getBoolean(STATE_FINISHED) ?: false
+        Tutorial.start(this, part, fromStart = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FROM_START, false),
+            finished = finished)
 
         // One bar, as on a Settings page (ADR 0097), and the card at the bottom, where the Panel and
         // the lock-screen stand-in keep it too, so it stays put as they come and go.
@@ -69,14 +75,7 @@ class TutorialActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(16), 0)
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_back)
-                imageTintList = ColorStateList.valueOf(c.text)
-                scaleType = ImageView.ScaleType.CENTER
-                background = c.pressable(0, dp(24).toFloat())
-                contentDescription = getString(R.string.tutorial_leave)
-                setOnClickListener { finish() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.tutorial_leave) { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         }
         val scroll = ScrollView(this).apply {
@@ -93,11 +92,7 @@ class TutorialActivity : Activity() {
             addView(bar, Ui.lp(h = dp(64)))
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        root.padForBars()
         setContentView(root)
         Tutorial.addListener(follow)
     }
@@ -105,13 +100,19 @@ class TutorialActivity : Activity() {
     override fun onStart() {
         super.onStart()
         // Back after the run ended (the Panel closed while this screen was away): carry on where it was.
-        if (Tutorial.run == null) Tutorial.start(this, part)
+        if (Tutorial.run == null) Tutorial.start(this, part, finished = finished)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)
     }
 
     override fun onResume() {
         super.onResume()
         Tutorial.recheck(this)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString(EXTRA_PART, part.name)
+        out.putBoolean(STATE_FINISHED, finished)
     }
 
     override fun onDestroy() {

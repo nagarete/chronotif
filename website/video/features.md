@@ -33,14 +33,14 @@ Each chapter has a small label above its caption.
 | 0:40 | Running | Always-running services fold into one pill. | Phone: the Running pill opening |
 | 0:43 | Clear | Clear sweeps **Earlier** away. Music and Running stay. | Phone: Clear tapped |
 | 0:46 | Lock screen | When the screen turns on, what's new is up front. No unlocking. | Phone: the lock-screen view, then Maya's stack opened |
-| 0:53 | Private | Your notifications never leave your phone. No accounts, no analytics, no backend. | Card |
+| 0:53 | Private | Your notifications never leave your phone. No accounts. Anonymous usage data you can turn off. | Card |
 | 0:56 | Open source | Free, GPL-3.0. Read every line, change it, build it yourself. `github.com/nagarete/chronotif` | Card |
 | 1:00 | Help shape it | Ideas or bugs? Tell us. Chronotif gets better from what you report. `github.com/nagarete/chronotif/issues`, `chronotif.com` | End card |
 
 ## Why it ends on feedback
 
-Chronotif has no analytics, so what people report is the only way to learn what to improve. The
-end card sends viewers to the GitHub issues page, which has bug-report and feature-request
+Anonymous Usage data only counts things, so what people report is still the way to learn what to
+improve. The end card sends viewers to the GitHub issues page, which has bug-report and feature-request
 templates.
 
 ## Not in the video
@@ -51,5 +51,3 @@ templates.
 - Calls. Chronotif shows ongoing and incoming calls first, but no take recorded one.
 
 Search and the settings gear came later and have their own video (`search.md`).
-
-When a feature is added or changed, add or update its chapter here and in `cuts/features.*`.

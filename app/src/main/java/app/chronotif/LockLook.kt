@@ -30,26 +30,9 @@ data class LockLook(
 ) {
     companion object {
         /** The setup in use. */
-        fun inUse() = LockLook(
-            id = Prefs.lockSetup,
-            showTime = Prefs.lockShowTime,
-            showDate = Prefs.lockShowDate,
-            position = Prefs.lockClockPosition,
-            size = Prefs.lockClockSize,
-            style = Prefs.lockClockStyle,
-            colour = Prefs.lockClockColour,
-            align = Prefs.lockClockAlign,
-            picture = Prefs.lockPicture,
-            left = Prefs.lockShortcutLeft,
-            leftApp = Prefs.lockShortcutLeftApp,
-            leftAction = Prefs.lockShortcutLeftAction,
-            right = Prefs.lockShortcutRight,
-            rightApp = Prefs.lockShortcutRightApp,
-            rightAction = Prefs.lockShortcutRightAction,
-        )
+        fun inUse() = of(LockSetups.inUse())
 
-        /** A saved setup; the one in use is read from the settings instead. */
-        fun of(s: LockSetups.Setup): LockLook = if (s.id == Prefs.lockSetup) inUse() else LockLook(
+        fun of(s: LockSetups.Setup) = LockLook(
             id = s.id,
             showTime = s.bool("lock_show_time", true),
             showDate = s.bool("lock_show_date", true),

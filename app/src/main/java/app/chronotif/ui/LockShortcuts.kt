@@ -160,8 +160,7 @@ internal class LockShortcuts(
             Background.run {
                 val filter = IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
                 runCatching {
-                    if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(quietChanged, filter, Context.RECEIVER_NOT_EXPORTED)
-                    else activity.registerReceiver(quietChanged, filter)
+                    activity.registerReceiver(quietChanged, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
                 }
             }
             readQuiet()
@@ -205,12 +204,6 @@ internal class LockShortcuts(
         v.setImageDrawable(null)
         v.imageTintList = null
         val res = when (kind) {
-            LockShortcut.NONE -> null
-            LockShortcut.FLASHLIGHT -> R.drawable.ic_flashlight
-            LockShortcut.CAMERA -> R.drawable.ic_camera
-            LockShortcut.CAMERA_VIDEO -> R.drawable.ic_videocam
-            LockShortcut.QR_SCANNER -> R.drawable.ic_qr
-            LockShortcut.DO_NOT_DISTURB -> R.drawable.ic_dnd
             LockShortcut.APP -> {
                 appIcon(v, appKey, bound)
                 null
@@ -225,6 +218,7 @@ internal class LockShortcuts(
                 }
                 null
             }
+            else -> ShortcutPicker.icon(kind)
         }
         if (res != null) v.setImageResource(res)
         v.contentDescription = activity.getString(label(kind))
@@ -343,17 +337,14 @@ internal class LockShortcuts(
     })
 
     companion object {
-        @Volatile private var torchLooked = false
         @Volatile private var torchFound: String? = null
 
-        /** The flashlight's camera, looked up once per process: listing cameras asks the camera service. */
-        private fun torchCamera(context: Context): String? {
-            if (!torchLooked) {
-                torchFound = Torch.cameraId(context)
-                torchLooked = true
-            }
-            return torchFound
-        }
+        /**
+         * The flashlight's camera, kept once found: listing cameras asks the camera service. Finding
+         * none isn't kept, since the service lists no cameras while it restarts.
+         */
+        private fun torchCamera(context: Context): String? =
+            torchFound ?: Torch.cameraId(context).also { torchFound = it }
 
         /** Each app slot's app as last found, by its key; read and written on the main thread. */
         private val found = HashMap<String, Launchable>()

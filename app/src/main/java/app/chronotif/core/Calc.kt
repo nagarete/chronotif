@@ -41,12 +41,10 @@ object Calc {
                 c.isWhitespace() && !numbers.isNumberChar(c) -> i++
                 c.isDigit() || (numbers.isNumberChar(c) && i + 1 < s.length && s[i + 1].isDigit()) -> {
                     val start = i
-                    while (i < s.length && numbers.isNumberChar(s[i])) i++
-                    // A trailing separator ("12," while typing) isn't part of the number.
-                    var end = i
-                    while (end > start && !s[end - 1].isDigit()) end--
-                    out += Tok.Num(numbers.parse(s.substring(start, end)) ?: return null)
-                    if (end < i) return null
+                    i = numbers.end(s, i)
+                    // "12," is a number still being typed.
+                    if (!s[i - 1].isDigit()) return null
+                    out += Tok.Num(numbers.parse(s.substring(start, i)) ?: return null)
                 }
                 c == '+' -> { out += Tok.Op('+'); i++ }
                 c == '-' || c == '−' || c == '–' -> { out += Tok.Op('-'); i++ }
@@ -85,23 +83,24 @@ object Calc {
         }
 
         private fun term(): Double? {
-            var v = power() ?: return null
+            var v = unary() ?: return null
             while (true) {
                 val op = (peek() as? Tok.Op)?.c?.takeIf { it == '*' || it == '/' } ?: return v
                 i++
-                val r = power() ?: return null
+                val r = unary() ?: return null
                 v = if (op == '*') v * r else v / r
             }
         }
 
         private fun power(): Double? {
-            val base = unary() ?: return null
+            val base = postfix() ?: return null
             if ((peek() as? Tok.Op)?.c != '^') return base
             i++
-            val exp = power() ?: return null // right-associative
+            val exp = unary() ?: return null // right-associative
             return base.pow(exp)
         }
 
+        /** A leading minus applies after the power: -2^2 is -4. */
         private fun unary(): Double? {
             val op = (peek() as? Tok.Op)?.c
             if (op == '-' || op == '+') {
@@ -109,7 +108,7 @@ object Calc {
                 val v = unary() ?: return null
                 return if (op == '-') -v else v
             }
-            return postfix()
+            return power()
         }
 
         private fun postfix(): Double? {

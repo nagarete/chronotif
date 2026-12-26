@@ -56,8 +56,8 @@ sealed interface ClockCommand {
         }
 
         private fun timerOf(seconds: Double): Timer? {
-            val s = Math.round(seconds).toInt()
-            return if (s in 1..MAX_TIMER_SECONDS) Timer(s) else null
+            val s = Math.round(seconds)
+            return if (s in 1..MAX_TIMER_SECONDS) Timer(s.toInt()) else null
         }
 
         private fun alarm(words: List<String>): Alarm? {
@@ -68,8 +68,8 @@ sealed interface ClockCommand {
                 null -> h
                 "am", "a.m.", "pagi" -> if (h > 12) return null else if (h == 12) 0 else h
                 "pm", "p.m." -> if (h > 12) return null else if (h == 12) 12 else h + 12
-                // Indonesian parts of the day: siang is midday, sore the afternoon, malam the evening and night.
-                "siang" -> if (h > 12) return null else if (h <= 10) h + 12 else h
+                // Indonesian parts of the day: siang is late morning to mid-afternoon, sore the afternoon, malam the evening and night.
+                "siang" -> if (h > 12) return null else if (h in 1..5) h + 12 else h
                 "sore" -> if (h > 12) return null else if (h == 12) 12 else h + 12
                 "malam" -> if (h > 12) return null else if (h == 12) 0 else if (h >= 6) h + 12 else h
                 else -> return null

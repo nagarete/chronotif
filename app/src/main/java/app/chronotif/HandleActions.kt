@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
@@ -35,9 +34,10 @@ object HandleActions {
         fun show(icon: Int, text: CharSequence, onTap: (() -> Unit)?)
     }
 
-    /** Says [text] in a Handle note with [action]'s icon. */
+    /** Says [text], with [action]'s name wherever it has a %1$s, in a Handle note with [action]'s icon. */
     private fun say(context: Context, note: Note, action: HandleAction, text: Int, onTap: (() -> Unit)? = null) =
-        note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none, context.getString(text), onTap)
+        note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
+            context.getString(text, context.getString(ShortcutPicker.label(action))), onTap)
 
     /**
      * With the status-bar swipe's accessibility service already on, Sleep locks the phone as the
@@ -79,8 +79,7 @@ object HandleActions {
         val global = globalAction(action) ?: return
         val service = StatusBarSwipe.instance
         if (service == null) {
-            note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
-                context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))), null)
+            say(context, note, action, R.string.handle_needs_swipe)
             return
         }
         val perform = {
@@ -105,14 +104,12 @@ object HandleActions {
     private fun edit(context: Context, note: Note, action: HandleAction) {
         val service = StatusBarSwipe.instance
         if (service == null) {
-            note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
-                context.getString(R.string.handle_needs_swipe, context.getString(ShortcutPicker.label(action))), null)
+            say(context, note, action, R.string.handle_needs_swipe)
             return
         }
         when (service.edit(action)) {
             StatusBarSwipe.Edit.DONE -> Unit
-            StatusBarSwipe.Edit.NEEDS_ANDROID_13 -> note.show(ShortcutPicker.icon(action) ?: R.drawable.ic_none,
-                context.getString(R.string.handle_edit_needs_13, context.getString(ShortcutPicker.label(action))), null)
+            StatusBarSwipe.Edit.NEEDS_ANDROID_13 -> say(context, note, action, R.string.handle_edit_needs_13)
             StatusBarSwipe.Edit.NO_FIELD -> say(context, note, action, R.string.handle_edit_no_field)
             StatusBarSwipe.Edit.NO_SELECTION -> say(context, note, action, R.string.handle_edit_no_selection)
         }
@@ -235,6 +232,7 @@ object HandleActions {
         playRecheck = Runnable {}
         settleHop()
         torchNote = null
+        flipWhenKnown = false
     }
 
     /**
@@ -246,11 +244,10 @@ object HandleActions {
     /** Sound is playing, or a player is playing or buffering; the sessions need notification access. */
     private fun playing(context: Context, audio: AudioManager): Boolean {
         if (audio.isMusicActive) return true
-        val busy = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING)
         return runCatching {
             context.getSystemService(MediaSessionManager::class.java)
                 .getActiveSessions(ComponentName(context, ListenerService::class.java))
-                .any { it.playbackState?.state in busy }
+                .any { MediaSwipePolicy.playing(it.playbackState?.state) }
         }.getOrDefault(false)
     }
 
@@ -341,6 +338,13 @@ object HandleActions {
                 flip(appContext ?: return)
             }
         }
+
+        // Another app has the camera. Waiting on would turn the torch on by itself once it lets go.
+        override fun onTorchModeUnavailable(cameraId: String) {
+            if (cameraId != torchId || !flipWhenKnown) return
+            flipWhenKnown = false
+            sayBusy(appContext ?: return)
+        }
     }
     private var appContext: Context? = null
     /**
@@ -379,6 +383,10 @@ object HandleActions {
 
     private fun flip(context: Context) {
         val id = torchId ?: return
-        if (!Torch.set(context, id, !torchOn)) torchNote?.let { say(context, it, HandleAction.FLASHLIGHT, R.string.handle_flashlight_busy) }
+        if (!Torch.set(context, id, !torchOn)) sayBusy(context)
+    }
+
+    private fun sayBusy(context: Context) {
+        torchNote?.let { say(context, it, HandleAction.FLASHLIGHT, R.string.handle_flashlight_busy) }
     }
 }

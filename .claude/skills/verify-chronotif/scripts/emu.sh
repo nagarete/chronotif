@@ -215,7 +215,7 @@ cmd_install() {
   need_serial
   if [[ ${1:-} != --no-build ]]; then
     [[ -n ${JAVA_HOME:-} && -x $JAVA_HOME/bin/java ]] \
-      || die "set JAVA_HOME to a JDK (earlier runs used /tmp/chronotif-jdk), or pass --no-build"
+      || die "set JAVA_HOME to a JDK 21, or pass --no-build"
     (cd "$REPO" && ANDROID_HOME=$SDK ./gradlew -q assembleDebug)
   fi
   # -d: a shared instance may hold the previous thread's newer build.
@@ -310,7 +310,12 @@ cmd_chat() {
   echo "posted chat $tag"
 }
 
-cmd_logs() { need_serial; adb -s "$SERIAL" logcat -d -s Chronotif:V AndroidRuntime:E | tail -n "${1:-80}"; }
+cmd_logs() {
+  need_serial
+  # Many classes log under their own name, so the tags come from the source.
+  local tags; mapfile -t tags < <(grep -rhoP '(\bTAG = |\bLog\.\w+\()"\K\w+' "$REPO/app/src/main/java" | sort -u)
+  adb -s "$SERIAL" logcat -d -s "${tags[@]/%/:V}" AndroidRuntime:E | tail -n "${1:-80}"
+}
 
 # evidence NAME: create and print a fresh evidence directory for this run.
 cmd_evidence() {

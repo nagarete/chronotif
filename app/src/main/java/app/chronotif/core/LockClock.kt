@@ -46,7 +46,6 @@ object LockClock {
      * family, which every phone has, so nothing is bundled or downloaded. [key] is what's saved.
      */
     enum class Style(val key: String, val family: String?, val weight: Int) {
-        /** The weight the clock always had. */
         STANDARD("standard", null, 500),
         THIN("thin", null, 200),
         HEAVY("heavy", null, 800),
@@ -58,7 +57,7 @@ object LockClock {
         }
     }
 
-    /** Which side the date and the clock line up on (ADR 0063); centred, as they always were, unless moved. */
+    /** Which side the date and the clock line up on (ADR 0063); centred unless moved. */
     enum class Align(val key: String) {
         START("start"),
         CENTRE("centre"),
@@ -69,7 +68,6 @@ object LockClock {
         }
     }
 
-    /** The clock and date colour the view always had. */
     const val COLOUR_DEFAULT = 0xFFFFFFFF.toInt()
 
     /**

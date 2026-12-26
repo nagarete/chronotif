@@ -32,13 +32,18 @@ import app.chronotif.core.Usage
 import app.chronotif.ui.Ui
 import app.chronotif.ui.dp
 import kotlin.math.abs
+import kotlin.properties.Delegates
+
+/** A context for windows laid over other apps on the phone's own screen, which a service's context isn't. */
+internal fun Context.overlayContext(): Context =
+    createDisplayContext(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
+        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
 
 /**
- * An always-available handle on the screen edge, in the shape and style the user picks (a half
- * circle outline by default). Each Handle gesture runs the action the user set for it (ADR 0022):
- * on a new install a tap or a swipe inward opens Search, a swipe down the panel, and a hold is
- * Sleep (ADR 0024). Hold it and
- * drag to move it: it snaps to the nearer side at the height it's let go.
+ * An always-available handle on the screen edge, in the shape and style the user picks. Each
+ * Handle gesture runs the action the user set for it (ADR 0022): on a new install a tap or a swipe
+ * inward opens Search, a swipe down the panel, and a hold is Sleep (ADR 0024). Hold it and drag to
+ * move it: it snaps to the nearer side at the height it's let go.
  * What's drawn spans the area that takes touches, so it's easy to hit and never catches a touch
  * where nothing shows, except the thin line and the Button, which sit in a wider touch area. It
  * lights up while anything is NEW, in the accent colour unless another (or none) is picked, and
@@ -52,10 +57,7 @@ import kotlin.math.abs
  * reach the tab. Idle cost is one small window with no timers.
  */
 class EdgeHandle(service: Context) {
-    private val ctx: Context = service.getSystemService(DisplayManager::class.java)
-        .getDisplay(Display.DEFAULT_DISPLAY)
-        .let { service.createDisplayContext(it) }
-        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+    private val ctx: Context = service.overlayContext()
     private val wm = ctx.getSystemService(WindowManager::class.java)
     private var view: HandleView? = null
     private val params = WindowManager.LayoutParams(
@@ -192,6 +194,8 @@ class EdgeHandle(service: Context) {
                 alpha = Prefs.handleOpacity / 100f
             }
             return FrameLayout(context).apply {
+                // The handle draws itself on the physical right, so END has to be right in Arabic too.
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 addView(View(context).apply { setBackgroundColor(0x40808080) },
                     FrameLayout.LayoutParams(context.dp(2), -1, Gravity.END))
                 val gap = context.dp(gap(shape))
@@ -328,85 +332,30 @@ class EdgeHandle(service: Context) {
         /** Only drawn, for settings: no touches, no Back-gesture exclusion. */
         private val preview: Boolean = false,
     ) : View(context) {
-        var newCount = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var newCount by redrawing(0)
         /** How many notifications are Pending (ADR 0055); 0 unless [showsPending]. */
-        var pendingCount = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
-        var right = true
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var pendingCount by redrawing(0)
+        var right by redrawing(true)
         /** The usual colour, as RGB: see [Prefs.handleColour]. */
-        var idle = 0x9A9AA2
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var idle by redrawing(0x9A9AA2)
         /** The colour while anything is New, as RGB, or null to keep [idle]: see [Prefs.handleNewColour]. */
-        var lit: Int? = 0
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
+        var lit: Int? by redrawing(0)
         /** The colour while anything is Pending, as RGB, or null to keep [idle]: see [Prefs.handlePendingColour]. */
-        var pending: Int? = null
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
-            }
-        var shape = Prefs.SHAPE_HALF_SMALL
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
-        var look = Prefs.LOOK_FROSTED
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
+        var pending: Int? by redrawing(null)
+        var shape by redrawing(Prefs.SHAPE_HALF_SMALL, resize = true)
+        var look by redrawing(Prefs.LOOK_FROSTED, resize = true)
         /** How big the count is, in percent: see [Prefs.handleCountSize]. */
-        var countSize = HandleCount.DEFAULT_PERCENT
-            set(v) {
-                if (field != v) {
-                    field = v
-                    sizeCount()
-                    invalidate()
-                }
-            }
+        var countSize by redrawing(HandleCount.DEFAULT_PERCENT, resize = true)
         /** Which count shows, in either [look]: one of the COUNT_ constants, see [Prefs.handleCount]. */
-        var countMode = Prefs.COUNT_OFF
-            set(v) {
-                if (field != v) {
-                    field = v
-                    invalidate()
-                }
+        var countMode by redrawing(Prefs.COUNT_OFF)
+        /** A property that draws the handle again when it changes, with the count sized first for [resize]. */
+        private fun <T> redrawing(start: T, resize: Boolean = false) = Delegates.observable(start) { _, old, new ->
+            if (old != new) {
+                if (resize) sizeCount()
+                invalidate()
             }
+        }
+
         /** The opacity at rest, 0 to 1: see [Prefs.handleOpacity]. */
         var rest = 1f
             set(v) {

@@ -11,10 +11,13 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.chronotif.Prefs
@@ -28,6 +31,21 @@ import kotlin.math.roundToInt
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
 fun View.dp(v: Int): Int = context.dp(v)
+
+/** Pads a view clear of the system bars and the camera cutout, or of the [types] given. */
+internal fun View.padForBars(types: Int = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) =
+    setOnApplyWindowInsetsListener { v, insets ->
+        val bars = insets.getInsets(types)
+        v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        insets
+    }
+
+/** Calls [typed] with the text after every change to it. */
+internal fun TextView.onTyped(typed: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+    override fun afterTextChanged(s: Editable?) = typed(s?.toString().orEmpty())
+})
 
 /**
  * Colours for cards floating over a dimmed/blurred backdrop, following light/dark mode.
@@ -116,6 +134,21 @@ class Palette(context: Context, val overBlur: Boolean = !Ui.isLockView(context) 
 }
 
 object Ui {
+    /**
+     * Light or dark as picked in Settings, for an activity's attachBaseContext to apply over [base];
+     * null while it follows the phone.
+     */
+    fun settingsNight(base: Context): Configuration? {
+        val night = when (Prefs.settingsTheme) {
+            Prefs.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
+            Prefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
+            else -> return null
+        }
+        return Configuration().apply {
+            uiMode = (base.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        }
+    }
+
     /** Edge-to-edge is the default from Android 15; opt in explicitly before that. */
     @Suppress("DEPRECATION")
     fun edgeToEdge(window: android.view.Window) {
@@ -192,20 +225,22 @@ object Ui {
         LinearLayout.LayoutParams(w, h)
 
     /**
-     * The time as one pass over a list sees it: [now], the start of today and the date format,
+     * The time as one pass over a list sees it: [now], the starts of today and yesterday and the date format,
      * worked out once for every card rather than per card.
      */
     class Today(val now: Long = System.currentTimeMillis()) {
-        val start: Long = Calendar.getInstance().apply {
+        private val midnight = Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        }
+        val start: Long = midnight.timeInMillis
+        val yesterday: Long = midnight.apply { add(Calendar.DAY_OF_MONTH, -1) }.timeInMillis
         val dates: DateFormat by lazy(LazyThreadSafetyMode.NONE) { DateFormat.getDateInstance(DateFormat.SHORT) }
     }
 
     fun relTime(context: Context, t: Long, today: Today = Today()): String =
-        when (val l = RelTime.of(today.now, t, today.start)) {
+        when (val l = RelTime.of(today.now, t, today.start, today.yesterday)) {
             RelTime.Label.Now -> context.getString(R.string.time_now)
             is RelTime.Label.Minutes -> context.getString(R.string.time_min, l.m)
             is RelTime.Label.Hours -> context.getString(R.string.time_hour, l.h)

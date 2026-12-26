@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The delegate operators are inlined to keep a KProperty per setting out of start-up, not for speed.
+@file:Suppress("NOTHING_TO_INLINE")
+
 package app.chronotif
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import app.chronotif.core.AppLevel
 import app.chronotif.core.Appearance
 import app.chronotif.core.HandleCount
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
+import app.chronotif.core.AlertClock
 import app.chronotif.core.CardSize
 import app.chronotif.core.LockClock
+import kotlin.reflect.KProperty
 
 /**
  * What's kept across restarts: the settings (App levels among them), the last-check watermark, when
- * apps last notified, snoozes, pins, open times, a clear waiting for its Undo time, currency rates,
- * and Usage data waiting to be sent.
+ * apps last notified, when refreshed notifications arrived, snoozes, pins, open times, a clear
+ * waiting for its Undo time, currency rates, and Usage data waiting to be sent.
  */
 object Prefs {
     const val SHAPE_TAB = 0
@@ -55,12 +61,44 @@ object Prefs {
     const val LOCK_WHEN_NEW = 1
     const val LOCK_ALWAYS = 2
 
+    /** The settings: the only file Android backs up (ADR 0030), named in `res/xml/backup_rules.xml` and `data_extraction_rules.xml`. */
+    internal const val SETTINGS_FILE = "chronotif"
     private lateinit var sp: SharedPreferences
+
+    /**
+     * What belongs to this phone or comes from its notifications, never backed up (ADR 0030). A new
+     * key goes here unless it's something the user chose.
+     */
+    internal const val STATE_FILE = "chronotif_state"
+    private lateinit var state: SharedPreferences
+
+    // A setting that is one saved value: its key, what it is until it's set, and whether it belongs to
+    // this phone only ([state]). The operators are inlined into each property, so a read is one call
+    // to the store and nothing is allocated.
+    private class Flag(val key: String, val unset: Boolean, val onPhone: Boolean = false)
+    private class Whole(val key: String, val unset: Int, val onPhone: Boolean = false)
+    private class Moment(val key: String, val unset: Long, val onPhone: Boolean = false)
+    private class Fraction(val key: String, val unset: Float, val onPhone: Boolean = false)
+    private class Text(val key: String, val onPhone: Boolean = false)
+
+    private fun at(onPhone: Boolean) = if (onPhone) state else sp
+
+    private inline operator fun Flag.getValue(o: Any?, p: KProperty<*>): Boolean = at(onPhone).getBoolean(key, unset)
+    private inline operator fun Flag.setValue(o: Any?, p: KProperty<*>, v: Boolean) = at(onPhone).edit().putBoolean(key, v).apply()
+    private inline operator fun Whole.getValue(o: Any?, p: KProperty<*>): Int = at(onPhone).getInt(key, unset)
+    private inline operator fun Whole.setValue(o: Any?, p: KProperty<*>, v: Int) = at(onPhone).edit().putInt(key, v).apply()
+    private inline operator fun Moment.getValue(o: Any?, p: KProperty<*>): Long = at(onPhone).getLong(key, unset)
+    private inline operator fun Moment.setValue(o: Any?, p: KProperty<*>, v: Long) = at(onPhone).edit().putLong(key, v).apply()
+    private inline operator fun Fraction.getValue(o: Any?, p: KProperty<*>): Float = at(onPhone).getFloat(key, unset)
+    private inline operator fun Fraction.setValue(o: Any?, p: KProperty<*>, v: Float) = at(onPhone).edit().putFloat(key, v).apply()
+    private inline operator fun Text.getValue(o: Any?, p: KProperty<*>): String? = at(onPhone).getString(key, null)
+    private inline operator fun Text.setValue(o: Any?, p: KProperty<*>, v: String?) = at(onPhone).edit().putString(key, v).apply()
 
     fun init(context: Context) {
         // Here rather than in App, because tests set up Prefs without App and read the version too.
         AppVersion.init(context)
-        sp = context.applicationContext.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
+        sp = context.applicationContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
+        state = context.applicationContext.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
         notifiedMemo = null
         levels = null
         channels = null
@@ -68,16 +106,33 @@ object Prefs {
         opened = null
         if (notifiedDirty) main.removeCallbacks(notifiedWrite)
         notifiedDirty = false
-        // Asked before either writes its marker, which would make a new install look old.
-        val old = existingInstall(context)
+        // Asked at most once, and before the first marker is written, which would make a new install look old.
+        val old = lazy(LazyThreadSafetyMode.NONE) { existingInstall() }
         keepOldDefaults(old)
         keepOldGestures(old)
         keepOldOpacity(old)
         keepOldLook(old)
         splitCountFromLook()
         countFromSwitch()
+        moveStateOut()
+        // A fit made before the phone's model was saved with it was made on this phone.
+        if (sp.contains(FINGERPRINT_TOP) && !sp.contains(FINGERPRINT_MODEL)) {
+            sp.edit().putString(FINGERPRINT_MODEL, Build.MODEL).apply()
+        }
+        if (!state.contains(RUNNING_IN_NEW)) state.edit().putLong(RUNNING_IN_NEW, System.currentTimeMillis()).apply()
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
         if (!sp.contains(SUPPORT_SINCE)) sp.edit().putLong(SUPPORT_SINCE, System.currentTimeMillis()).apply()
+    }
+
+    /**
+     * Runs once per install, told by [marker]: an [old] one has [keep] write the defaults it had.
+     * [old] is a package lookup, so it's only asked while a marker is missing.
+     */
+    private inline fun once(marker: String, old: Lazy<Boolean>, keep: (SharedPreferences.Editor) -> Unit) {
+        if (sp.getBoolean(marker, false)) return
+        val edit = sp.edit()
+        if (old.value) keep(edit)
+        edit.putBoolean(marker, true).apply()
     }
 
     /**
@@ -86,42 +141,25 @@ object Prefs {
      * first start after the update writes the old default into each of these it never set. A new
      * install, with nothing saved yet, gets the new ones. Runs once.
      */
-    private fun keepOldDefaults(old: Boolean) {
-        if (sp.getBoolean(DEFAULTS_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            if (!sp.contains("lock_mode")) edit.putInt("lock_mode", LOCK_WHEN_NEW)
-            if (!sp.contains("currency_rates")) edit.putBoolean("currency_rates", false)
-        }
-        edit.putBoolean(DEFAULTS_SETTLED, true).apply()
+    private fun keepOldDefaults(old: Lazy<Boolean>) = once(DEFAULTS_SETTLED, old) { edit ->
+        if (!sp.contains("lock_mode")) edit.putInt("lock_mode", LOCK_WHEN_NEW)
+        if (!sp.contains("currency_rates")) edit.putBoolean("currency_rates", false)
     }
 
     private const val DEFAULTS_SETTLED = "defaults_0_2_7"
 
     /** Updated from an older version, or with settings already saved (a restored backup, say). */
-    private fun existingInstall(context: Context): Boolean {
-        val info = try {
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            null
-        }
-        return (info != null && info.firstInstallTime != info.lastUpdateTime) || sp.all.isNotEmpty()
-    }
+    private fun existingInstall() = !AppVersion.fresh || sp.all.isNotEmpty()
 
     /**
      * The edge handle's defaults changed in 0.3.3 (ADR 0024): tap and swipe inward open Search and
      * hold is Sleep. An install from before keeps the map it had, written into each gesture it
      * never set, so nobody's handle changes under their finger. Runs once.
      */
-    private fun keepOldGestures(old: Boolean) {
-        if (sp.getBoolean(GESTURES_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            for (g in app.chronotif.core.HandleGesture.entries) {
-                if (!sp.contains("handle_gesture_${g.key}")) edit.putString("handle_gesture_${g.key}", g.before.key)
-            }
+    private fun keepOldGestures(old: Lazy<Boolean>) = once(GESTURES_SETTLED, old) { edit ->
+        for (g in app.chronotif.core.HandleGesture.entries) {
+            if (!sp.contains("handle_gesture_${g.key}")) edit.putString("handle_gesture_${g.key}", g.before.key)
         }
-        edit.putBoolean(GESTURES_SETTLED, true).apply()
     }
 
     private const val GESTURES_SETTLED = "defaults_0_3_3"
@@ -130,11 +168,8 @@ object Prefs {
      * A new install's edge handle starts faint, at [HANDLE_OPACITY_NEW]. An install from before
      * keeps the full-strength handle it had until the user moves the slider. Runs once.
      */
-    private fun keepOldOpacity(old: Boolean) {
-        if (sp.getBoolean(OPACITY_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old && !sp.contains("handle_opacity")) edit.putInt("handle_opacity", HANDLE_OPACITY_MAX)
-        edit.putBoolean(OPACITY_SETTLED, true).apply()
+    private fun keepOldOpacity(old: Lazy<Boolean>) = once(OPACITY_SETTLED, old) { edit ->
+        if (!sp.contains("handle_opacity")) edit.putInt("handle_opacity", HANDLE_OPACITY_MAX)
     }
 
     private const val OPACITY_SETTLED = "defaults_handle_opacity"
@@ -144,14 +179,9 @@ object Prefs {
      * before keeps the wallpaper's accent and the small half circle it had, written into each it
      * never set, so nobody's look changes on an update. Runs once.
      */
-    private fun keepOldLook(old: Boolean) {
-        if (sp.getBoolean(LOOK_SETTLED, false)) return
-        val edit = sp.edit()
-        if (old) {
-            if (!sp.contains("appearance_accent")) edit.putString("appearance_accent", Appearance.Accent.WALLPAPER.key)
-            if (!sp.contains("handle_shape")) edit.putInt("handle_shape", SHAPE_HALF_SMALL)
-        }
-        edit.putBoolean(LOOK_SETTLED, true).apply()
+    private fun keepOldLook(old: Lazy<Boolean>) = once(LOOK_SETTLED, old) { edit ->
+        if (!sp.contains("appearance_accent")) edit.putString("appearance_accent", Appearance.Accent.WALLPAPER.key)
+        if (!sp.contains("handle_shape")) edit.putInt("handle_shape", SHAPE_HALF_SMALL)
     }
 
     private const val LOOK_SETTLED = "defaults_blue_button"
@@ -175,15 +205,72 @@ object Prefs {
         sp.edit().putInt("handle_count_mode", if (on) COUNT_NEW else COUNT_OFF).remove("handle_count").apply()
     }
 
+    /** What the settings file also held before [STATE_FILE] was split from it. */
+    private val MOVED_OUT = listOf(
+        "last_check", "snoozed", "pins", "opened", "last_notified", "clearing",
+        "exchange_rates", "exchange_rates_at", "wider_rates", "wider_rates_at", "live_rates", "live_rates_at",
+        "qr_tile_added", "superpowers_tile_added", "search_tile_added", "tutorial_place",
+        "update_failed_version", "update_available", "update_offered", "update_daily_at",
+        "update_outcome", "update_outcome_code", "update_outcome_manual",
+        "running_in_new_since", "first_open",
+        "usage_id", "usage_day", "usage_counts", "usage_speeds", "usage_crashes", "usage_batch", "usage_exits_seen",
+        "usage_on_pending", "usage_setup_since", "usage_steps", "usage_steps_sent",
+    )
+
+    /**
+     * Moves [MOVED_OUT] into its own file, once, on the first start after the update. Written to
+     * disk before anything is removed, so a stop in between loses nothing; the mark goes with the
+     * copies, so a second try only finishes the removal and never puts an old value back.
+     */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private fun moveStateOut() {
+        val left = MOVED_OUT.filter(sp::contains)
+        if (left.isEmpty()) return
+        if (!state.getBoolean(STATE_MOVED, false)) {
+            val all = sp.all
+            val copy = state.edit().putBoolean(STATE_MOVED, true).putBoolean("definitions_asked", definitions)
+            for (key in left) when (val v = all[key]) {
+                is Boolean -> copy.putBoolean(key, v)
+                is Int -> copy.putInt(key, v)
+                is Long -> copy.putLong(key, v)
+                is String -> copy.putString(key, v)
+                is Set<*> -> copy.putStringSet(key, v.mapTo(HashSet()) { it as String })
+            }
+            if (!copy.commit()) return
+        }
+        val edit = sp.edit()
+        left.forEach(edit::remove)
+        edit.commit()
+    }
+
+    private const val STATE_MOVED = "moved_from_settings"
+
     /** Wall-clock time up to which the user has seen notifications. */
-    val lastCheck: Long get() = sp.getLong("last_check", 0L)
+    val lastCheck: Long get() = state.getLong("last_check", 0L)
 
     fun markChecked(seenUpTo: Long) {
-        val next = Attention.advance(lastCheck, seenUpTo)
+        // Nothing seen can be later than now; a list drawn before the clock was set back may say so.
+        val next = Attention.advance(lastCheck, minOf(seenUpTo, System.currentTimeMillis()))
         if (next != lastCheck) {
-            sp.edit().putLong("last_check", next).apply()
+            state.edit().putLong("last_check", next).apply()
             NotifStore.changed()
         }
+    }
+
+    /** Whether something New is measured from is later than [now], as after the clock was set back. */
+    fun aheadOf(now: Long): Boolean = lastCheck > now || runningInNewSince > now ||
+        appLevels.values.any { it.since > now } || channelLevels.values.any { it.since > now }
+
+    /**
+     * After the clock was set back to [now], moves the last check and the times levels were set to
+     * just before it: ahead of the clock they would keep everything out of New until it caught up.
+     */
+    fun clockSetBack(now: Long) {
+        if (!aheadOf(now)) return
+        val before = now - 1
+        state.edit().putLong("last_check", minOf(lastCheck, before)).putLong(RUNNING_IN_NEW, minOf(runningInNewSince, before)).apply()
+        if (appLevels.values.any { it.since > now }) keepLevels(appLevels.mapValues { (_, l) -> AppLevel(l.level, minOf(l.since, before)) })
+        if (channelLevels.values.any { it.since > now }) keepChannels(channelLevels.mapValues { (_, c) -> ChannelLevel(c.level, minOf(c.since, before)) })
     }
 
     private const val SEP = '\u001F'
@@ -239,8 +326,7 @@ object Prefs {
         val next = Attention.relevel(from, level, lastCheck, now)
         // A Normal app's own split matters only until the next check passes it.
         val kept = (appLevels + (appId to next)).filter { (_, l) -> l.level != Level.NORMAL || l.since > lastCheck }
-        levels = kept
-        sp.edit().putStringSet("app_levels", kept.entries.map { (id, l) -> "$id$SEP${l.level}$SEP${l.since}" }.toSet()).apply()
+        keepLevels(kept)
         // Excluding counts as a check of every channel's cards, those with a level of their own too
         // (ADR 0031); following channels take it from the app's split.
         if (level == Level.EXCLUDED && from.level != Level.EXCLUDED) {
@@ -251,6 +337,11 @@ object Prefs {
             })
         }
         NotifStore.changed()
+    }
+
+    private fun keepLevels(all: Map<String, AppLevel>) {
+        levels = all
+        sp.edit().putStringSet("app_levels", all.entries.map { (id, l) -> "$id$SEP${l.level}$SEP${l.since}" }.toSet()).apply()
     }
 
     /** Gives [channelId] its own [level] now, or with null makes it follow its app again. */
@@ -341,38 +432,38 @@ object Prefs {
         writeTimes("opened", all)
     }
 
+    /** Refreshed notifications' post and arrival times by key ([AlertClock.refreshed]), as "arrival<TAB>post<TAB>key". */
+    var refreshed: Map<String, AlertClock.Refreshed>
+        get() = state.getStringSet("refreshed", null).orEmpty().mapNotNull { s ->
+            val (arrival, post, key) = s.split('\t', limit = 3).takeIf { it.size == 3 } ?: return@mapNotNull null
+            key to AlertClock.Refreshed(post.toLongOrNull() ?: return@mapNotNull null, arrival.toLongOrNull() ?: return@mapNotNull null)
+        }.toMap()
+        set(all) = state.edit().putStringSet("refreshed", all.map { (k, r) -> "${r.alertTime}\t${r.postTime}\t$k" }.toSet()).apply()
+
     /** A notification key to a time, kept as "time<TAB>key" strings under [name]. */
-    private fun readTimes(name: String): Map<String, Long> = sp.getStringSet(name, null).orEmpty().mapNotNull { s ->
+    private fun readTimes(name: String): Map<String, Long> = state.getStringSet(name, null).orEmpty().mapNotNull { s ->
         s.substringBefore('\t').toLongOrNull()?.let { s.substringAfter('\t') to it }
     }.toMap()
 
     private fun writeTimes(name: String, all: Map<String, Long>) {
-        sp.edit().putStringSet(name, all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
+        state.edit().putStringSet(name, all.entries.map { (k, t) -> "$t\t$k" }.toSet()).apply()
         NotifStore.changed()
     }
 
-    /** Off withholds the edge handle and lock-screen view without touching their settings. */
-    var enabled: Boolean
-        get() = sp.getBoolean("enabled", true)
-        set(v) = sp.edit().putBoolean("enabled", v).apply()
+    /** Off stops Chronotif in the background, the listener and update checks included (ADR 0075); its settings are kept. */
+    var enabled by Flag("enabled", true)
 
     /** One app's one-message chats from different people fold into one App stack; off, each chat stands alone (ADR 0049). */
-    var stackChats: Boolean
-        get() = sp.getBoolean("stack_chats", true)
-        set(v) = sp.edit().putBoolean("stack_chats", v).apply()
+    var stackChats by Flag("stack_chats", true)
 
     /**
      * The Held order (ADR 0068): while the Panel is open or the lock-screen view awake, a clear
      * leaves the other cards where they were until the next open or wake sorts again.
      */
-    var keepOrder: Boolean
-        get() = sp.getBoolean("keep_order", true)
-        set(v) = sp.edit().putBoolean("keep_order", v).apply()
+    var keepOrder by Flag("keep_order", true)
 
     /** Swipe actions (ADR 0069): off, a swipe either way clears; on, [swipeLeft] and [swipeRight] say what it does. */
-    var swipeActions: Boolean
-        get() = sp.getBoolean("swipe_actions", false)
-        set(v) = sp.edit().putBoolean("swipe_actions", v).apply()
+    var swipeActions by Flag("swipe_actions", false)
 
     var swipeLeft: app.chronotif.core.SwipeAction
         get() = app.chronotif.core.SwipeAction.of(sp.getString("swipe_left", null))
@@ -394,19 +485,17 @@ object Prefs {
         set(v) = sp.edit().putInt("swipe_snooze_minutes", app.chronotif.core.Snooze.custom(v)).apply()
 
     /** Swiping a card sideways clears it; off, cards clear from their Preview or a section's Clear. */
-    var swipeToClear: Boolean
-        get() = sp.getBoolean("swipe_to_clear", true)
-        set(v) = sp.edit().putBoolean("swipe_to_clear", v).apply()
+    var swipeToClear by Flag("swipe_to_clear", true)
 
     /**
      * Notifications snoozed from Chronotif, as "until<TAB>key", kept across restarts: when Android
      * posts one again it has come back from its snooze and counts as New (ADR 0010).
      */
-    private fun snoozes(): Set<String> = sp.getStringSet("snoozed", null).orEmpty()
+    private fun snoozes(): Set<String> = state.getStringSet("snoozed", null).orEmpty()
 
     fun snoozed(key: String, until: Long) {
         val kept = snoozes().filterNot { it.substringAfter('\t') == key } + "$until\t$key"
-        sp.edit().putStringSet("snoozed", kept.toSet()).apply()
+        state.edit().putStringSet("snoozed", kept.toSet()).apply()
     }
 
     /**
@@ -423,7 +512,7 @@ object Prefs {
             if (k == key) found = true
             k != key && until + 86_400_000L > now
         }.toSet()
-        if (kept != all) sp.edit().putStringSet("snoozed", kept).apply()
+        if (kept != all) state.edit().putStringSet("snoozed", kept).apply()
         return found
     }
 
@@ -432,26 +521,18 @@ object Prefs {
      * clear can be undone (ADR 0099).
      */
     var clearing: Set<String>
-        get() = sp.getStringSet("clearing", null).orEmpty()
-        set(v) = if (v.isEmpty()) sp.edit().remove("clearing").apply() else sp.edit().putStringSet("clearing", v).apply()
+        get() = state.getStringSet("clearing", null).orEmpty()
+        set(v) = if (v.isEmpty()) state.edit().remove("clearing").apply() else state.edit().putStringSet("clearing", v).apply()
 
     /** The status-bar swipe; it also needs Chronotif's accessibility service turned on. */
-    var statusSwipeEnabled: Boolean
-        get() = sp.getBoolean("status_swipe_enabled", true)
-        set(v) = sp.edit().putBoolean("status_swipe_enabled", v).apply()
+    var statusSwipeEnabled by Flag("status_swipe_enabled", true)
 
-    var handleEnabled: Boolean
-        get() = sp.getBoolean("handle_enabled", true)
-        set(v) = sp.edit().putBoolean("handle_enabled", v).apply()
+    var handleEnabled by Flag("handle_enabled", true)
 
-    var handleRight: Boolean
-        get() = sp.getBoolean("handle_right", true)
-        set(v) = sp.edit().putBoolean("handle_right", v).apply()
+    var handleRight by Flag("handle_right", true)
 
     /** Vertical position of the handle as a fraction of screen height. */
-    var handleY: Float
-        get() = sp.getFloat("handle_y", 0.22f)
-        set(v) = sp.edit().putFloat("handle_y", v).apply()
+    var handleY by Fraction("handle_y", 0.22f)
 
     /** What's new: the release notes already shown, as [app.chronotif.core.WhatsNew.key]s; null before any. */
     var whatsNewSeen: Set<String>?
@@ -459,9 +540,7 @@ object Prefs {
         set(v) = sp.edit().putStringSet("whats_new_seen", v).apply()
 
     /** What's new: the version code last looked at, so the notes are read once per update. */
-    var whatsNewCode: Long
-        get() = sp.getLong("whats_new_code", 0L)
-        set(v) = sp.edit().putLong("whats_new_code", v).apply()
+    var whatsNewCode by Moment("whats_new_code", 0L)
 
     private const val SUPPORT_SINCE = "support_since"
 
@@ -469,19 +548,13 @@ object Prefs {
     val supportSince: Long get() = sp.getLong(SUPPORT_SINCE, 0L)
 
     /** When the Support sheet last showed; 0 before it ever has. */
-    var supportShown: Long
-        get() = sp.getLong("support_shown", 0L)
-        set(v) = sp.edit().putLong("support_shown", v).apply()
+    var supportShown by Moment("support_shown", 0L)
 
     /** Support was tapped once, on the sheet or the Ko-fi button. Whether anyone paid, nothing here knows. */
-    var supportTapped: Boolean
-        get() = sp.getBoolean("support_tapped", false)
-        set(v) = sp.edit().putBoolean("support_tapped", v).apply()
+    var supportTapped by Flag("support_tapped", false)
 
     /** The name of the settings section last open, reopened next time on a wide screen unless a permission is missing. */
-    var settingsSection: String?
-        get() = sp.getString("settings_section_name", null)
-        set(v) = sp.edit().putString("settings_section_name", v).apply()
+    var settingsSection by Text("settings_section_name")
 
     /**
      * The Tab last open in a settings section, by the name of its title's string resource, so a
@@ -492,9 +565,7 @@ object Prefs {
     fun setSettingsTab(section: String, tab: String) = sp.edit().putString("settings_tab_$section", tab).apply()
 
     /** Settings in light or dark: one of the THEME_ constants. */
-    var settingsTheme: Int
-        get() = sp.getInt("settings_theme", THEME_SYSTEM)
-        set(v) = sp.edit().putInt("settings_theme", v).apply()
+    var settingsTheme by Whole("settings_theme", THEME_SYSTEM)
 
     /** The Panel's notification cards, in percent of their usual size (ADR 0065). */
     var cardSize: Int
@@ -510,9 +581,7 @@ object Prefs {
      * How long Chronotif's own animations take: one of the ANIMATION_ constants. Android's
      * animation scale applies on top, so Remove animations still turns them off.
      */
-    var animationSpeed: Int
-        get() = sp.getInt("animation_speed", ANIMATION_QUICK)
-        set(v) = sp.edit().putInt("animation_speed", v).apply()
+    var animationSpeed by Whole("animation_speed", ANIMATION_QUICK)
 
     /** What [animationSpeed] multiplies each animation's length by. */
     val animationFactor: Float
@@ -537,16 +606,7 @@ object Prefs {
 
     /** Stock's numbers saved as the user's own, so a change made under Stock starts from them. */
     private fun leaveStock() {
-        if (!stock) return
-        val s = stockStyle
-        sp.edit()
-            .putBoolean("appearance_stock", false)
-            .putInt("appearance_blur", s.blur)
-            .putInt("appearance_dim_blurred", s.dimBlurred)
-            .putInt("appearance_dim_plain", s.dimPlain)
-            .putInt("appearance_card_opacity", s.opacity)
-            .putString("appearance_finish", s.finish.key)
-            .apply()
+        if (stock) applyStyle(stockStyle)
     }
 
     /** The Backdrop's blur in percent of [Appearance.BLUR_MAX_DP] (ADR 0033). */
@@ -561,9 +621,7 @@ object Prefs {
      * A status-bar pull lays the Backdrop's blur from its start instead of fading it in once the
      * Panel has opened (ADR 0053). Not part of a Style.
      */
-    var instantBlur: Boolean
-        get() = sp.getBoolean("instant_blur", false)
-        set(v) = sp.edit().putBoolean("instant_blur", v).apply()
+    var instantBlur by Flag("instant_blur", false)
 
     /** The Backdrop's dim in percent while it blurs; see [dimPlain] for without. */
     var dimBlurred: Int
@@ -664,29 +722,19 @@ object Prefs {
     const val THEME_DARK = 2
 
     /** The edge handle's shape: one of the SHAPE_ constants. */
-    var handleShape: Int
-        get() = sp.getInt("handle_shape", SHAPE_BUTTON)
-        set(v) = sp.edit().putInt("handle_shape", v).apply()
+    var handleShape by Whole("handle_shape", SHAPE_BUTTON)
 
     /** The edge handle's usual colour: one of the COLOUR_ constants. */
-    var handleColour: Int
-        get() = sp.getInt("handle_colour", COLOUR_GREY)
-        set(v) = sp.edit().putInt("handle_colour", v).apply()
+    var handleColour by Whole("handle_colour", COLOUR_GREY)
 
     /** The edge handle's colour while anything is New: one of the NEW_ constants. */
-    var handleNewColour: Int
-        get() = sp.getInt("handle_new_colour", NEW_ACCENT)
-        set(v) = sp.edit().putInt("handle_new_colour", v).apply()
+    var handleNewColour by Whole("handle_new_colour", NEW_ACCENT)
 
     /** The edge handle's style: [LOOK_FROSTED] (Subtle) or [LOOK_SOLID] (Bold). */
-    var handleLook: Int
-        get() = sp.getInt("handle_look", LOOK_FROSTED)
-        set(v) = sp.edit().putInt("handle_look", v).apply()
+    var handleLook by Whole("handle_look", LOOK_FROSTED)
 
     /** The count the edge handle shows, in either style: one of the COUNT_ constants (ADR 0045, ADR 0055). */
-    var handleCount: Int
-        get() = sp.getInt("handle_count_mode", COUNT_OFF)
-        set(v) = sp.edit().putInt("handle_count_mode", v).apply()
+    var handleCount by Whole("handle_count_mode", COUNT_OFF)
 
     /** How big the handle's count is, in percent from 80 to 160 (ADR 0089); 100 is the size it always had. */
     var handleCountSize: Int
@@ -697,9 +745,7 @@ object Prefs {
      * The edge handle's colour while anything is Pending and its New colour doesn't apply: one of
      * the NEW_ constants, [NEW_UNCHANGED] unless picked (ADR 0055).
      */
-    var handlePendingColour: Int
-        get() = sp.getInt("handle_pending_colour", NEW_UNCHANGED)
-        set(v) = sp.edit().putInt("handle_pending_colour", v).apply()
+    var handlePendingColour by Whole("handle_pending_colour", NEW_UNCHANGED)
 
     /** The edge handle's own usual colour as RGB, used while [handleColour] is [COLOUR_CUSTOM]; kept while another is picked. */
     var handleColourRgb: Int
@@ -745,33 +791,21 @@ object Prefs {
     const val HANDLE_OPACITY_NEW = 25
     const val HANDLE_OPACITY_STEP = 5
 
-    var handleHideLandscape: Boolean
-        get() = sp.getBoolean("handle_hide_landscape", true)
-        set(v) = sp.edit().putBoolean("handle_hide_landscape", v).apply()
+    var handleHideLandscape by Flag("handle_hide_landscape", true)
 
     /** When the lock-screen view shows. Whenever there are notifications, unless the install predates 0.2.7. */
-    var lockMode: Int
-        get() = sp.getInt("lock_mode", LOCK_ALWAYS)
-        set(v) = sp.edit().putInt("lock_mode", v).apply()
+    var lockMode by Whole("lock_mode", LOCK_ALWAYS)
 
-    var lockHideContent: Boolean
-        get() = sp.getBoolean("lock_hide_content", false)
-        set(v) = sp.edit().putBoolean("lock_hide_content", v).apply()
+    var lockHideContent by Flag("lock_hide_content", false)
 
     /** Double-tapping empty space on the lock-screen view puts the display to sleep (ADR 0014). */
-    var lockDoubleTapSleep: Boolean
-        get() = sp.getBoolean("lock_double_tap_sleep", true)
-        set(v) = sp.edit().putBoolean("lock_double_tap_sleep", v).apply()
+    var lockDoubleTapSleep by Flag("lock_double_tap_sleep", true)
 
     /** The lock-screen view shows the time, part of the Clock face (ADR 0046). */
-    var lockShowTime: Boolean
-        get() = sp.getBoolean("lock_show_time", true)
-        set(v) = sp.edit().putBoolean("lock_show_time", v).apply()
+    var lockShowTime by Flag("lock_show_time", true)
 
     /** The lock-screen view shows the date, part of the Clock face (ADR 0046). */
-    var lockShowDate: Boolean
-        get() = sp.getBoolean("lock_show_date", true)
-        set(v) = sp.edit().putBoolean("lock_show_date", v).apply()
+    var lockShowDate by Flag("lock_show_date", true)
 
     /** How far down the lock-screen view's clock rests, 0 (top) to [LockClock.POSITION_MAX] (ADR 0036). */
     var lockClockPosition: Int
@@ -796,22 +830,14 @@ object Prefs {
         set(v) = sp.edit().putString("lock_shortcut_right", v.key).apply()
 
     /** The app a slot set to An app opens, as [Launchables.key]; never sent anywhere. */
-    var lockShortcutLeftApp: String?
-        get() = sp.getString("lock_shortcut_left_app", null)
-        set(v) = sp.edit().putString("lock_shortcut_left_app", v).apply()
+    var lockShortcutLeftApp by Text("lock_shortcut_left_app")
 
-    var lockShortcutRightApp: String?
-        get() = sp.getString("lock_shortcut_right_app", null)
-        set(v) = sp.edit().putString("lock_shortcut_right_app", v).apply()
+    var lockShortcutRightApp by Text("lock_shortcut_right_app")
 
     /** The Custom action a slot set to one runs, by its id (ADR 0060); never sent anywhere. */
-    var lockShortcutLeftAction: String?
-        get() = sp.getString("lock_shortcut_left_action", null)
-        set(v) = sp.edit().putString("lock_shortcut_left_action", v).apply()
+    var lockShortcutLeftAction by Text("lock_shortcut_left_action")
 
-    var lockShortcutRightAction: String?
-        get() = sp.getString("lock_shortcut_right_action", null)
-        set(v) = sp.edit().putString("lock_shortcut_right_action", v).apply()
+    var lockShortcutRightAction by Text("lock_shortcut_right_action")
 
     /** The lock-screen view clock's typeface (ADR 0063). */
     var lockClockStyle: LockClock.Style
@@ -819,9 +845,7 @@ object Prefs {
         set(v) = sp.edit().putString("lock_clock_style", v.key).apply()
 
     /** The colour of the lock-screen view's clock and date (ADR 0063), as ARGB. */
-    var lockClockColour: Int
-        get() = sp.getInt("lock_clock_colour", LockClock.COLOUR_DEFAULT)
-        set(v) = sp.edit().putInt("lock_clock_colour", v).apply()
+    var lockClockColour by Whole("lock_clock_colour", LockClock.COLOUR_DEFAULT)
 
     /** Which side the lock-screen view's clock and date line up on (ADR 0063). */
     var lockClockAlign: LockClock.Align
@@ -832,9 +856,7 @@ object Prefs {
      * The Lock setup in use draws its own picture behind the lock-screen view instead of letting
      * the phone's wallpaper show through (ADR 0064). The picture is [LockPicture.file] for [lockSetup].
      */
-    var lockPicture: Boolean
-        get() = sp.getBoolean("lock_picture", false)
-        set(v) = sp.edit().putBoolean("lock_picture", v).apply()
+    var lockPicture by Flag("lock_picture", false)
 
     /** The id of the Lock setup in use (ADR 0063). 1, the settings from before setups, until another is picked. */
     val lockSetup: Int get() = sp.getInt(LockSetups.CURRENT, 1)
@@ -843,20 +865,20 @@ object Prefs {
     internal val store: SharedPreferences get() = sp
 
     /** Whether the Chronotif QR scanner tile is in Quick Settings, as far as Android has told the tile. */
-    var qrTileAdded: Boolean
-        get() = sp.getBoolean("qr_tile_added", false)
-        set(v) = sp.edit().putBoolean("qr_tile_added", v).apply()
+    var qrTileAdded by Flag("qr_tile_added", false, onPhone = true)
 
     /** Whether the Chronotif Superpowers tile is in Quick Settings, as far as Android has told the tile. */
-    var superpowersTileAdded: Boolean
-        get() = sp.getBoolean("superpowers_tile_added", false)
-        set(v) = sp.edit().putBoolean("superpowers_tile_added", v).apply()
+    var superpowersTileAdded by Flag("superpowers_tile_added", false, onPhone = true)
 
     /** Where the person's touch put their under-display fingerprint sensor's top edge, as a
-     *  fraction of the screen's height; 0 when it hasn't been fitted (see FingerprintSpot). */
+     *  fraction of the screen's height; 0 when it hasn't been fitted (see FingerprintSpot). Backed up
+     *  with the phone's model, and 0 on any other model (ADR 0030). */
     var fingerprintTop: Float
-        get() = sp.getFloat("fingerprint_top", 0f)
-        set(v) = sp.edit().putFloat("fingerprint_top", v).apply()
+        get() = if (sp.getString(FINGERPRINT_MODEL, null) == Build.MODEL) sp.getFloat(FINGERPRINT_TOP, 0f) else 0f
+        set(v) = sp.edit().putFloat(FINGERPRINT_TOP, v).putString(FINGERPRINT_MODEL, Build.MODEL).apply()
+
+    private const val FINGERPRINT_TOP = "fingerprint_top"
+    private const val FINGERPRINT_MODEL = "fingerprint_model"
 
     // --- Panel header. These choose what shows, where and how big (ADR 0005); the locale decides
     // how the date reads, and Time format may choose 12 or 24 hours (ADR 0057).
@@ -868,9 +890,7 @@ object Prefs {
     // Room for a tablet's header; a phone's narrower header shrinks a clock that doesn't fit (ADR 0057).
     const val CLOCK_SIZE_MAX = 112
 
-    var headerClock: Boolean
-        get() = sp.getBoolean("header_clock", true)
-        set(v) = sp.edit().putBoolean("header_clock", v).apply()
+    var headerClock by Flag("header_clock", true)
 
     /** In sp, so it still grows with the system font size. */
     var headerClockSize: Int
@@ -878,27 +898,17 @@ object Prefs {
         set(v) = sp.edit().putInt("header_clock_size", v.coerceIn(CLOCK_SIZE_MIN, CLOCK_SIZE_MAX)).apply()
 
     /** The date line, hidden to give the cards its room (ADR 0044). */
-    var headerDate: Boolean
-        get() = sp.getBoolean("header_date", true)
-        set(v) = sp.edit().putBoolean("header_date", v).apply()
+    var headerDate by Flag("header_date", true)
 
     /** The date beside the clock instead of under it. */
-    var headerDateBeside: Boolean
-        get() = sp.getBoolean("header_date_beside", false)
-        set(v) = sp.edit().putBoolean("header_date_beside", v).apply()
+    var headerDateBeside by Flag("header_date_beside", false)
 
     /** How the date lines up with the clock beside it. */
-    var headerDateAlign: Int
-        get() = sp.getInt("header_date_align", DATE_ALIGN_BOTTOM)
-        set(v) = sp.edit().putInt("header_date_align", v).apply()
+    var headerDateAlign by Whole("header_date_align", DATE_ALIGN_BOTTOM)
 
-    var headerWeekday: Boolean
-        get() = sp.getBoolean("header_weekday", true)
-        set(v) = sp.edit().putBoolean("header_weekday", v).apply()
+    var headerWeekday by Flag("header_weekday", true)
 
-    var headerYear: Boolean
-        get() = sp.getBoolean("header_year", false)
-        set(v) = sp.edit().putBoolean("header_year", v).apply()
+    var headerYear by Flag("header_year", false)
 
     // Each falls back to the one Short names switch they replaced, so an install that had it on keeps its date (ADR 0057).
     var headerShortWeekday: Boolean
@@ -915,96 +925,65 @@ object Prefs {
         set(v) = sp.edit().putInt("time_format", v.ordinal).apply()
 
     /** A gear at the header's end that opens Android's Settings. */
-    var headerSettings: Boolean
-        get() = sp.getBoolean("header_settings", true)
-        set(v) = sp.edit().putBoolean("header_settings", v).apply()
+    var headerSettings by Flag("header_settings", true)
 
     /** Search: pulled down from the top of the panel or lock-screen view (ADR 0008). */
-    var pullDownSearch: Boolean
-        get() = sp.getBoolean("app_search", true)
-        set(v) = sp.edit().putBoolean("app_search", v).apply()
+    var pullDownSearch by Flag("app_search", true)
 
     /**
      * Search shows its Suggestions, the apps that notified most recently, before anything is typed.
      * [lastNotified] is kept either way, since the shortcut picker suggests from it too (ADR 0040).
      */
-    var searchSuggestions: Boolean
-        get() = sp.getBoolean("search_suggestions", true)
-        set(v) = sp.edit().putBoolean("search_suggestions", v).apply()
+    var searchSuggestions by Flag("search_suggestions", true)
 
     /** Search's web row: an index into [app.chronotif.core.WebQuery.Engine], Google by default. */
-    var searchEngine: Int
-        get() = sp.getInt("search_engine", 0)
-        set(v) = sp.edit().putInt("search_engine", v).apply()
+    var searchEngine by Whole("search_engine", 0)
 
     /** Search finds contacts. Off until turned on, which asks for the Contacts permission. */
-    var searchContacts: Boolean
-        get() = sp.getBoolean("search_contacts", false)
-        set(v) = sp.edit().putBoolean("search_contacts", v).apply()
+    var searchContacts by Flag("search_contacts", false)
 
     /** Search's call buttons place calls, WhatsApp ones included. Off until turned on, which asks for the Phone permission. */
-    var searchCalls: Boolean
-        get() = sp.getBoolean("search_calls", false)
-        set(v) = sp.edit().putBoolean("search_calls", v).apply()
+    var searchCalls by Flag("search_calls", false)
 
     /**
      * Search converts currencies with the ECB's daily rates, and Wider rates for what the ECB
      * doesn't publish (ADR 0052), each downloaded when a currency question needs it.
      * On, unless the install predates 0.2.7, when it was opt-in (ADR 0015).
      */
-    var currencyRates: Boolean
-        get() = sp.getBoolean("currency_rates", true)
-        set(v) = sp.edit().putBoolean("currency_rates", v).apply()
+    var currencyRates by Flag("currency_rates", true)
 
     /** The last downloaded rates, in [app.chronotif.core.Money.encode]'s form. */
-    var exchangeRates: String?
-        get() = sp.getString("exchange_rates", null)
-        set(v) = sp.edit().putString("exchange_rates", v).apply()
+    var exchangeRates by Text("exchange_rates", onPhone = true)
 
-    var exchangeRatesFetchedAt: Long
-        get() = sp.getLong("exchange_rates_at", 0L)
-        set(v) = sp.edit().putLong("exchange_rates_at", v).apply()
+    var exchangeRatesFetchedAt by Moment("exchange_rates_at", 0L, onPhone = true)
 
     /** The last downloaded Wider rates (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
-    var widerRates: String?
-        get() = sp.getString("wider_rates", null)
-        set(v) = sp.edit().putString("wider_rates", v).apply()
+    var widerRates by Text("wider_rates", onPhone = true)
 
-    var widerRatesFetchedAt: Long
-        get() = sp.getLong("wider_rates_at", 0L)
-        set(v) = sp.edit().putLong("wider_rates_at", v).apply()
+    var widerRatesFetchedAt by Moment("wider_rates_at", 0L, onPhone = true)
 
     /** The last live coin prices (ADR 0052), in [app.chronotif.core.Money.encode]'s form. */
-    var liveRates: String?
-        get() = sp.getString("live_rates", null)
-        set(v) = sp.edit().putString("live_rates", v).apply()
+    var liveRates by Text("live_rates", onPhone = true)
 
-    var liveRatesFetchedAt: Long
-        get() = sp.getLong("live_rates_at", 0L)
-        set(v) = sp.edit().putLong("live_rates_at", v).apply()
+    var liveRatesFetchedAt by Moment("live_rates_at", 0L, onPhone = true)
 
     /**
      * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on
      * new installs, since turning it on downloads 6 MB.
      */
-    var definitions: Boolean
-        get() = sp.getBoolean("definitions", false)
-        set(v) = sp.edit().putBoolean("definitions", v).apply()
+    var definitions by Flag("definitions", false)
+
+    /** *Definitions* was turned on on this phone, not by a restored backup, which waits for Wi-Fi to download (ADR 0030). */
+    var definitionsAsked by Flag("definitions_asked", false, onPhone = true)
 
     /** Search finds calendar events. Off until turned on, which asks for the Calendar permission. */
-    var searchCalendar: Boolean
-        get() = sp.getBoolean("search_calendar", false)
-        set(v) = sp.edit().putBoolean("search_calendar", v).apply()
+    var searchCalendar by Flag("search_calendar", false)
 
     /** Search finds Files. Off until turned on, which asks for All files access or the media permissions (ADR 0023). */
-    var searchFiles: Boolean
-        get() = sp.getBoolean("search_files", false)
-        set(v) = sp.edit().putBoolean("search_files", v).apply()
+    var searchFiles by Flag("search_files", false)
 
     /** The Tutorial part and step the user left at, as "PART:step", or null. */
-    var tutorialPlace: String?
-        get() = sp.getString("tutorial_place", null)
-        set(v) = sp.edit().putString("tutorial_place", v).apply()
+    var tutorialPlace by Text("tutorial_place", onPhone = true)
 
     /** Tutorial parts the user has finished, by [Tutorial.Part] name. */
     var tutorialDone: Set<String>
@@ -1017,9 +996,7 @@ object Prefs {
         set(v) = sp.edit().putStringSet("search_setup_skipped", v).apply()
 
     /** Whether the Search tile is in Quick Settings, as far as Android has told the tile. */
-    var searchTileAdded: Boolean
-        get() = sp.getBoolean("search_tile_added", false)
-        set(v) = sp.edit().putBoolean("search_tile_added", v).apply()
+    var searchTileAdded by Flag("search_tile_added", false, onPhone = true)
 
     /**
      * When each app last notified, for Search's suggestion row: app id (package|user) to
@@ -1038,7 +1015,7 @@ object Prefs {
     private val notifiedWrite = Runnable { flushNotified() }
 
     private fun notifiedNow(): MutableMap<String, Long> = notifiedMemo
-        ?: sp.getString("last_notified", null).orEmpty().split(';').mapNotNull { pair ->
+        ?: state.getString("last_notified", null).orEmpty().split(';').mapNotNull { pair ->
             val i = pair.lastIndexOf('=')
             if (i <= 0) null else pair.substring(i + 1).toLongOrNull()?.let { pair.substring(0, i) to it }
         }.toMap(HashMap()).also { notifiedMemo = it }
@@ -1061,7 +1038,7 @@ object Prefs {
         notifiedDirty = false
         main.removeCallbacks(notifiedWrite)
         val kept = notifiedNow().entries.sortedByDescending { it.value }
-        sp.edit().putString("last_notified", kept.joinToString(";") { "${it.key}=${it.value}" }).apply()
+        state.edit().putString("last_notified", kept.joinToString(";") { "${it.key}=${it.value}" }).apply()
     }
 
     /** How long arrivals gather before [lastNotified] is written. */
@@ -1074,9 +1051,7 @@ object Prefs {
      * Auto-update (ADR 0025): on unless turned off, including installs from before it was, which
      * never stored a choice. Someone who turned it off keeps it off.
      */
-    var autoUpdate: Boolean
-        get() = sp.getBoolean("auto_update", true)
-        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+    var autoUpdate by Flag("auto_update", true)
 
     /**
      * The notice that Auto-update is on has been answered. Someone who already chose, on or off,
@@ -1089,62 +1064,56 @@ object Prefs {
     /** Nightly APKs opt into nightly updates on first install; existing choices persist. */
     var nightlyUpdates: Boolean
         get() = sp.getBoolean("nightly_updates", BuildConfig.NIGHTLY)
-        set(v) = sp.edit().putBoolean("nightly_updates", v).apply()
+        set(v) {
+            // The other channel's update is no longer what a check would install.
+            if (v != nightlyUpdates) {
+                updateAvailable = null
+                // Back on this channel, its update is offered again.
+                updateOffered = null
+            }
+            sp.edit().putBoolean("nightly_updates", v).apply()
+        }
 
     // --- First run (ADR 0083) ---
 
     /** First run was finished or skipped; it isn't shown again unless replayed from Settings. */
-    var firstRunDone: Boolean
-        get() = sp.getBoolean("first_run_done", false)
-        set(v) = sp.edit().putBoolean("first_run_done", v).apply()
+    var firstRunDone by Flag("first_run_done", false)
 
     /**
      * See it's Set it up was tapped: back on Welcome, First run moves on to the first permission.
      * Saved, so it survives Android stopping Chronotif while the See it Panel is open; read once.
      */
-    var firstRunSetUpAsked: Boolean
-        get() = sp.getBoolean("first_run_set_up_asked", false)
-        set(v) = sp.edit().putBoolean("first_run_set_up_asked", v).apply()
+    var firstRunSetUpAsked by Flag("first_run_set_up_asked", false)
 
     /** First run has begun, so it carries on even once Notification access is allowed. */
-    var firstRunStarted: Boolean
-        get() = sp.getBoolean("first_run_started", false)
-        set(v) = sp.edit().putBoolean("first_run_started", v).apply()
+    var firstRunStarted by Flag("first_run_started", false)
 
     // --- Usage data (ADR 0016) ---
 
     /** Usage data is sent; on unless turned off. */
-    var usageData: Boolean
-        get() = sp.getBoolean("usage_data", true)
-        set(v) = sp.edit().putBoolean("usage_data", v).apply()
+    var usageData by Flag("usage_data", true)
 
     /** The notice that Usage data is on was shown on First run's done page or answered in Settings (ADR 0083). */
-    var usageNoticed: Boolean
-        get() = sp.getBoolean("usage_noticed", false)
-        set(v) = sp.edit().putBoolean("usage_noticed", v).apply()
+    var usageNoticed by Flag("usage_noticed", false)
 
     /** The random install ID events carry; null while Usage data is off. */
-    var usageId: String?
-        get() = sp.getString("usage_id", null)
-        set(v) = sp.edit().putString("usage_id", v).apply()
+    var usageId by Text("usage_id", onPhone = true)
 
     /** The day (epoch day) the waiting counts began. */
-    var usageDay: Long
-        get() = sp.getLong("usage_day", 0L)
-        set(v) = sp.edit().putLong("usage_day", v).apply()
+    var usageDay by Moment("usage_day", 0L, onPhone = true)
 
     /** The day's counts, in [app.chronotif.core.Usage.encodeCounts]'s form. */
-    val usageCounts: String? get() = sp.getString("usage_counts", null)
+    val usageCounts: String? get() = state.getString("usage_counts", null)
 
     /** The day's timed Panel opens, in [app.chronotif.core.Usage.encodeSpeeds]'s form. */
-    val usageSpeeds: String? get() = sp.getString("usage_speeds", null)
+    val usageSpeeds: String? get() = state.getString("usage_speeds", null)
 
     /** Crashes waiting to be sent. */
-    val usageCrashes: String? get() = sp.getString("usage_crashes", null)
+    val usageCrashes: String? get() = state.getString("usage_crashes", null)
 
     /** The counts and speeds kept in memory; null leaves that one as it is. */
     fun keepUsage(counts: String?, speeds: String?) {
-        sp.edit().apply {
+        state.edit().apply {
             if (counts != null) putString("usage_counts", counts)
             if (speeds != null) putString("usage_speeds", speeds)
         }.apply()
@@ -1153,7 +1122,7 @@ object Prefs {
     /** Written at once with the counts and speeds kept in memory: it's called as the process ends. */
     @android.annotation.SuppressLint("ApplySharedPref")
     fun keepUsageCrashes(v: String, counts: String?, speeds: String?) {
-        sp.edit().apply {
+        state.edit().apply {
             putString("usage_crashes", v)
             if (counts != null) putString("usage_counts", counts)
             if (speeds != null) putString("usage_speeds", speeds)
@@ -1161,52 +1130,47 @@ object Prefs {
     }
 
     /** A batch built and not yet taken by PostHog: its exact request body, sent again unchanged. */
-    val usageBatch: String? get() = sp.getString("usage_batch", null)
+    val usageBatch: String? get() = state.getString("usage_batch", null)
 
     /**
-     * Keeps [batch] and takes what went into it out of what's waiting, in one write that's on disk
+     * Keeps [batch] and takes what went into it, every waiting crash and setup step among it, out of
+     * what's waiting, in one write that's on disk
      * before the batch is sent: a lost answer then resends this batch, never a second one.
      */
     @android.annotation.SuppressLint("ApplySharedPref")
-    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String, crashes: String, steps: String) {
-        sp.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
-            .putString("usage_speeds", speeds).putString("usage_crashes", crashes).putBoolean("usage_on_pending", false)
-            .putString("usage_steps", steps)
+    fun keepUsageBatch(batch: String?, day: Long, counts: String, speeds: String) {
+        state.edit().putString("usage_batch", batch).putLong("usage_day", day).putString("usage_counts", counts)
+            .putString("usage_speeds", speeds).putString("usage_crashes", "").putBoolean("usage_on_pending", false)
+            .putString("usage_steps", "")
             .commit()
     }
 
     /** PostHog has [batch], or never will; a different batch kept since stays. */
     @android.annotation.SuppressLint("ApplySharedPref")
     fun dropUsageBatch(batch: String) {
-        if (usageBatch == batch) sp.edit().remove("usage_batch").commit()
+        if (usageBatch == batch) state.edit().remove("usage_batch").commit()
     }
 
     /** The newest app exit already looked at, so each ANR is counted once. */
-    var usageExitsSeen: Long
-        get() = sp.getLong("usage_exits_seen", 0L)
-        set(v) = sp.edit().putLong("usage_exits_seen", v).apply()
+    var usageExitsSeen by Moment("usage_exits_seen", 0L, onPhone = true)
 
     /**
-     * Since when Android's own Running work shows in New when it arrives (ADR 0090): set the first
-     * time it's read, so what was already running when the rule came in stays behind the pill.
+     * Since when Android's own Running work shows in New when it arrives (ADR 0090): the first start
+     * with the rule ([init]), so what was already running when it came in stays behind the pill.
      */
-    val runningInNewSince: Long
-        get() = sp.getLong("running_in_new_since", 0L).takeIf { it > 0L }
-            ?: System.currentTimeMillis().also { sp.edit().putLong("running_in_new_since", it).apply() }
+    val runningInNewSince: Long get() = state.getLong(RUNNING_IN_NEW, 0L)
+
+    private const val RUNNING_IN_NEW = "running_in_new_since"
 
     /** A new install of Usage data hasn't sent its first event yet. */
-    var usageOnPending: Boolean
-        get() = sp.getBoolean("usage_on_pending", false)
-        set(v) = sp.edit().putBoolean("usage_on_pending", v).apply()
+    var usageOnPending by Flag("usage_on_pending", false, onPhone = true)
 
     /**
      * When Chronotif was first opened after a fresh install, until the first Usage data install
      * takes it (ADR 0082). 0 before the first start has looked; -1 once taken, or when the first
      * start was an update from a version that didn't save it. Kept when Usage data is turned off.
      */
-    var firstOpen: Long
-        get() = sp.getLong("first_open", 0L)
-        set(v) = sp.edit().putLong("first_open", v).apply()
+    var firstOpen by Moment("first_open", 0L, onPhone = true)
 
     /** [firstOpen] for the Usage data install starting now, or 0; later installs get 0. */
     fun takeFirstOpen(): Long {
@@ -1220,61 +1184,49 @@ object Prefs {
      * long in they came (ADR 0082). 0 for an install that doesn't send setup steps: one turned
      * back on, or one that started before setup steps were sent.
      */
-    var usageSetupSince: Long
-        get() = sp.getLong("usage_setup_since", 0L)
-        set(v) = sp.edit().putLong("usage_setup_since", v).apply()
+    var usageSetupSince by Moment("usage_setup_since", 0L, onPhone = true)
 
     /** The setup steps already queued for this install, so each goes once. */
-    var usageStepsSent: Set<String>
-        get() = sp.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
-        set(v) = sp.edit().putStringSet("usage_steps_sent", v).apply()
+    val usageStepsSent: Set<String> get() = state.getStringSet("usage_steps_sent", null)?.toSet() ?: emptySet()
 
     /** Setup steps waiting to be sent, in [app.chronotif.core.Usage.encodeSteps]'s form. */
-    val usageSteps: String? get() = sp.getString("usage_steps", null)
+    val usageSteps: String? get() = state.getString("usage_steps", null)
 
     /** Queues setup steps and marks [sent] as queued, in one write. */
     fun keepUsageSteps(steps: String, sent: Set<String>) {
-        sp.edit().putString("usage_steps", steps).putStringSet("usage_steps_sent", sent).apply()
+        state.edit().putString("usage_steps", steps).putStringSet("usage_steps_sent", sent).apply()
     }
 
     /** Forgets the install ID and everything waiting to be sent. */
     fun clearUsage() {
-        sp.edit().remove("usage_id").remove("usage_day").remove("usage_counts").remove("usage_speeds")
+        state.edit().remove("usage_id").remove("usage_day").remove("usage_counts").remove("usage_speeds")
             .remove("usage_crashes").remove("usage_exits_seen").remove("usage_on_pending").remove("usage_batch")
             .remove("usage_setup_since").remove("usage_steps_sent").remove("usage_steps").apply()
     }
 
     /** A version that failed to install; automatic checks skip it until a manual retry. */
-    var updateFailedVersion: String?
-        get() = sp.getString("update_failed_version", null)
-        set(v) = sp.edit().putString("update_failed_version", v).apply()
+    var updateFailedVersion by Text("update_failed_version", onPhone = true)
 
     /** The newest version Update available asked about. */
-    var updateAvailable: String?
-        get() = sp.getString("update_available", null)
-        set(v) = sp.edit().putString("update_available", v).apply()
+    var updateAvailable by Text("update_available", onPhone = true)
 
     /** The version Update available last notified about; a Nightly build is notified once (ADR 0027). */
-    var updateOffered: String?
-        get() = sp.getString("update_offered", null)
-        set(v) = sp.edit().putString("update_offered", v).apply()
+    var updateOffered by Text("update_offered", onPhone = true)
 
     /** When the daily update job last started a check, in epoch ms; 0 if it never has. */
-    var updateDailyAt: Long
-        get() = sp.getLong("update_daily_at", 0L)
-        set(v) = sp.edit().putLong("update_daily_at", v).apply()
+    var updateDailyAt by Moment("update_daily_at", 0L, onPhone = true)
 
     /** How the last update check, or the install it started, ended: an [Updater.Outcome] key, or null before the first. */
-    val updateOutcome: String? get() = sp.getString("update_outcome", null)
+    val updateOutcome: String? get() = state.getString("update_outcome", null)
 
     /** The HTTP status or install status behind [updateOutcome], 0 when there's none. */
-    val updateOutcomeCode: Int get() = sp.getInt("update_outcome_code", 0)
+    val updateOutcomeCode: Int get() = state.getInt("update_outcome_code", 0)
 
     /** [updateOutcome] came from "Check for updates" in Settings, not the daily job. */
-    val updateOutcomeManual: Boolean get() = sp.getBoolean("update_outcome_manual", false)
+    val updateOutcomeManual: Boolean get() = state.getBoolean("update_outcome_manual", false)
 
     fun keepUpdateOutcome(outcome: String, code: Int, manual: Boolean) {
-        sp.edit().putString("update_outcome", outcome).putInt("update_outcome_code", code)
+        state.edit().putString("update_outcome", outcome).putInt("update_outcome_code", code)
             .putBoolean("update_outcome_manual", manual).apply()
     }
 }

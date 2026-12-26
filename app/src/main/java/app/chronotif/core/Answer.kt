@@ -18,8 +18,9 @@ sealed interface Answer {
     data class Define(val word: String) : Answer
 
     companion object {
-        fun of(query: String, numbers: Numbers): Answer? {
-            if (query.isBlank()) return null
+        fun of(typed: String, numbers: Numbers): Answer? {
+            if (typed.isBlank()) return null
+            val query = Numbers.latinDigits(typed)
             ClockCommand.parse(query)?.let { return Clock(it) }
             Definitions.ask(query)?.takeIf { it.explicit }?.let { return Define(it.word) }
             WorldClock.place(query)?.let { return Time(it) }

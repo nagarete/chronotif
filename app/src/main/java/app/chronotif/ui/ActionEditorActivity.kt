@@ -7,24 +7,19 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.CustomActions
 import app.chronotif.Launchables
-import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.core.ActionLines
 import app.chronotif.core.CustomAction
@@ -46,26 +41,20 @@ class ActionEditorActivity : Activity() {
     private var draft = CustomAction(CustomActions.newId(), "", CustomAction.Kind.LINK)
     private var saved: CustomAction? = null
     private var isNew = true
+    /** The library is read and the page built, so [draft] is what's on screen. */
+    private var ready = false
+    /** The draft from before Android made this screen again, until [ready]: as it was, or sealed. */
+    private var kept: CustomAction? = null
+    private var keptSealed: String? = null
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
-        }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
+        settingsPage(c)
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(32))
@@ -74,7 +63,7 @@ class ActionEditorActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(body)
         }
-        save = pill(getString(R.string.action_save), filled = true) { save() }.apply {
+        save = pill(getString(R.string.save), filled = true) { save() }.apply {
             // The library is read off the main thread; saving before it's read would write this
             // action alone over all the others.
             isEnabled = false
@@ -84,14 +73,7 @@ class ActionEditorActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_back)
-                imageTintList = ColorStateList.valueOf(c.text)
-                scaleType = ImageView.ScaleType.CENTER
-                background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
-                contentDescription = getString(R.string.close)
-                setOnClickListener { leave() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(c.iconButton(context, R.drawable.ic_arrow_back, R.string.close) { leave() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
             addView(save, Ui.lp(-2))
         }
@@ -110,7 +92,20 @@ class ActionEditorActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
         }
-        val id = intent.getStringExtra(EXTRA_ID)
+        // Dark mode or a text size change hands the draft straight over; after Android closed
+        // Chronotif it comes back from the saved state.
+        @Suppress("DEPRECATION")
+        kept = lastNonConfigurationInstance as? CustomAction
+        keptSealed = savedInstanceState?.getString(DRAFT)
+        val sealed = keptSealed
+        if (kept == null && sealed != null) CustomActions.unseal(sealed) {
+            kept = it
+            load()
+        } else load()
+    }
+
+    private fun load() {
+        val id = kept?.id ?: intent.getStringExtra(EXTRA_ID)
         CustomActions.load(this) { list ->
             all = list
             save.isEnabled = true
@@ -120,8 +115,21 @@ class ActionEditorActivity : Activity() {
                 saved = it
                 isNew = false
             }
+            kept?.let { draft = it }
+            ready = true
             build()
         }
+    }
+
+    @Deprecated("Activity API")
+    override fun onRetainNonConfigurationInstance(): Any? = if (ready) draft else kept
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // A change of configuration hands the draft over as it is, and an unchanged one is read from
+        // the library again, so the keystore works here only for a draft that would be lost. Android
+        // wants the state before this returns, and the screen is already out of sight.
+        if (!isChangingConfigurations) outState.putString(DRAFT, if (!ready) keptSealed else if (changed()) CustomActions.seal(draft) else null)
     }
 
     private fun build() {
@@ -327,11 +335,14 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Whether the draft can be saved and run; says what's missing when it can't. */
+    private fun canRun(): Boolean {
+        if (!draft.complete) say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
+        return draft.complete
+    }
+
     private fun save() {
-        if (!draft.complete) {
-            say(if (draft.name.isBlank()) R.string.action_needs_name else R.string.action_needs_more)
-            return
-        }
+        if (!canRun()) return
         val list = if (isNew) all + draft else all.map { if (it.id == draft.id) draft else it }
         store(list)
     }
@@ -358,10 +369,7 @@ class ActionEditorActivity : Activity() {
     }
 
     private fun tryIt() {
-        if (!draft.complete) {
-            say(R.string.action_needs_more)
-            return
-        }
+        if (!canRun()) return
         result.visibility = View.VISIBLE
         result.setTextColor(c.textSecondary)
         result.text = getString(R.string.action_running, draft.name)
@@ -376,8 +384,11 @@ class ActionEditorActivity : Activity() {
         }
     }
 
+    /** Something would be lost by leaving. For a new action, only having picked its kind doesn't count. */
+    private fun changed() = draft != (saved ?: CustomAction(draft.id, "", draft.kind))
+
     private fun leave() {
-        if (draft == saved || (isNew && draft.name.isBlank() && !draft.complete)) return finish()
+        if (!changed()) return finish()
         AlertDialog.Builder(this)
             .setMessage(R.string.action_discard_ask)
             .setPositiveButton(R.string.action_discard) { _, _ -> finish() }
@@ -385,9 +396,10 @@ class ActionEditorActivity : Activity() {
             .show()
     }
 
-    // Before Android 13, Back arrives as a key.
+    // Up to Android 15, Back arrives as a key: 13 to 15 use the callback above only for apps that opt in.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 33 && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) leave()
             return true
         }
@@ -470,21 +482,12 @@ class ActionEditorActivity : Activity() {
                 minLines = 2
                 gravity = Gravity.TOP or Gravity.START
             }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
-            })
+            onTyped(onChange)
         }
         row(title, note, content = edit)
     }
 
     private fun choice(title: Int, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(dp(4), 0) }
-            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        }
         val views = labels.map { l ->
             text(l, 13f, weight = 500).apply {
                 gravity = Gravity.CENTER
@@ -494,30 +497,15 @@ class ActionEditorActivity : Activity() {
                 setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 minHeight = dp(40)
                 setPadding(dp(4), dp(8), dp(4), dp(8))
-            }.also { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+            }
         }
-        fun paint(at: Int) = views.forEachIndexed { i, v -> c.segment(v, i == at) }
-        paint(selected)
-        views.forEachIndexed { i, v -> v.setOnClickListener { paint(i); onPick(i) } }
-        row(title, null, content = row)
+        row(title, null, content = c.segments(this, views, selected, onPick))
     }
 
-    private fun pill(label: String, filled: Boolean, onClick: () -> Unit) = text(label, 14f, weight = 600).apply {
-        gravity = Gravity.CENTER
-        minHeight = dp(40)
-        setPadding(dp(20), 0, dp(20), 0)
-        setTextColor(if (filled) c.onPrimary else c.text)
-        background = c.pressable(if (filled) c.primary else c.highest, dp(20).toFloat())
-        setOnClickListener { onClick() }
-    }
+    private fun pill(label: String, filled: Boolean, onClick: () -> Unit) = c.pill(this, label, filled, onClick)
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(this).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-        setLineSpacing(0f, 1.1f)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(this, s, sp, weight, color)
 
     private fun gap(top: Int) = Ui.lp().apply { topMargin = dp(top) }
 
@@ -537,6 +525,7 @@ class ActionEditorActivity : Activity() {
 
     companion object {
         const val EXTRA_ID = "id"
+        private const val DRAFT = "draft"
         private val METHODS = listOf("GET", "POST", "PUT", "PATCH", "DELETE")
 
         fun open(context: Context, id: String?) {

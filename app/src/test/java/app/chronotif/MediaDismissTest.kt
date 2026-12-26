@@ -11,8 +11,6 @@ import android.graphics.drawable.Icon
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Process
-import android.service.notification.NotificationListenerService.Ranking
-import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import app.chronotif.core.Kind
 import org.junit.After
@@ -23,19 +21,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.util.ReflectionHelpers
 
 /** Exercises MediaDismiss.dismiss itself, including the actual PendingIntent dispatch. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class MediaDismissTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private lateinit var ranking: RankingMap
+    private val ranking = noRanking()
     private val sessions = ArrayList<MediaSession>()
 
     @Before fun setup() {
-        ranking = ReflectionHelpers.callConstructor(RankingMap::class.java,
-            ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
         NotifStore.connect(emptyArray(), ranking)
     }
 
@@ -189,7 +184,13 @@ class MediaDismissTest {
     @Test fun unknownLanguageAndMixedLegacyActionsFailClosed() {
         val pi = intent(40)
         val unknown = Notification.Action.Builder(null, "再生", pi).build()
-        assertFalse(MediaDismiss.canSwipe(post(player(delete = pi,
-            actions = arrayOf(unknown))), null, context))
+        val play = Notification.Action.Builder(null, "Play", pi).build()
+        val pause = Notification.Action.Builder(null, "Pause", pi).build()
+        fun canSwipe(vararg actions: Notification.Action) =
+            MediaDismiss.canSwipe(post(player(delete = pi, actions = arrayOf(*actions))), null, context)
+        assertFalse(canSwipe(unknown))
+        assertTrue(canSwipe(play))
+        assertFalse("Pause alone means it's playing", canSwipe(pause))
+        assertFalse("Both leave it unclear", canSwipe(play, pause))
     }
 }

@@ -8,16 +8,16 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SearchSetup
 import app.chronotif.SearchSetup.Step
 import app.chronotif.SearchWidget
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,16 +35,10 @@ class SearchChecklistTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
-    private fun shown(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown }
+    private fun shown(v: View) = views(v).filterIsInstance<TextView>().filter { it.isShown }
 
     private fun texts(v: View) = shown(v).map { it.text.toString() }
 
@@ -54,16 +48,16 @@ class SearchChecklistTest {
     private fun openSearch(tab: Int? = null): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(R.string.setup_search)
-        all(activity.root()).filterIsInstance<TextView>()
+        views(activity.root()).filterIsInstance<TextView>()
             .first { it.text.toString() == name && (it.parent as View).isClickable }
             .let { (it.parent as View).performClick() }
         if (tab != null) activity.openTab(tab)
         return activity
     }
 
-    /** Taps a Tab's chip in the row under the search bar. */
+    /** Taps a Tab's chip in the row above the page. */
     private fun SetupActivity.openTab(tab: Int) {
-        all(root()).first { it.getTag(R.id.settings_tab) == tab }.performClick()
+        views(root()).first { it.getTag(R.id.settings_tab) == tab }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
@@ -81,11 +75,9 @@ class SearchChecklistTest {
         assertTrue("Currency rates are on for new installs", SearchSetup.done(context, Step.CURRENCY))
         assertFalse("Definitions are off until turned on (ADR 0026)", SearchSetup.done(context, Step.DEFINITIONS))
         assertEquals(5, SearchSetup.left(context))
-        assertEquals(Step.CONTACTS, SearchSetup.next(context))
 
         SearchSetup.skip(Step.CONTACTS)
         assertEquals(4, SearchSetup.left(context))
-        assertEquals(Step.CALLS, SearchSetup.next(context))
 
         Prefs.searchCalendar = true
         assertFalse("A switch on without its permission isn't done", SearchSetup.done(context, Step.CALENDAR))
@@ -102,7 +94,6 @@ class SearchChecklistTest {
 
         SearchSetup.skip(Step.CALLS)
         assertEquals(0, SearchSetup.left(context))
-        assertNull(SearchSetup.next(context))
     }
 
     @Test fun `Not now puts off what's left and takes the card away, and Finds keeps the switches`() {
@@ -127,18 +118,18 @@ class SearchChecklistTest {
         a.grantLast(Manifest.permission.READ_CONTACTS)
         assertTrue(Prefs.searchContacts)
         assertEquals(4, SearchSetup.left(a))
-        val row = all(a.root()).first { it.tag == R.string.search_find_contacts }
-        assertTrue("A check takes the button's place", all(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_on) })
+        val row = views(a.root()).first { it.tag == R.string.search_find_contacts }
+        assertTrue("A check takes the button's place", views(row).any { it.isShown && it.contentDescription == a.getString(R.string.value_on) })
         assertFalse(texts(row).contains(a.getString(R.string.allow)))
         // The switch on the Finds Tab follows.
         a.openTab(R.string.settings_tab_finds)
-        val switches = all(a.root()).filterIsInstance<M3Switch>()
+        val switches = views(a.root()).filterIsInstance<M3Switch>()
         assertTrue("The Find contacts switch is on", switches.any { it.isChecked && rowTitle(it) == a.getString(R.string.search_find_contacts) })
     }
 
     @Test fun `a switch on the Finds Tab still asks for its permission`() {
         val a = openSearch(R.string.settings_tab_finds)
-        val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_calls) }
+        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_calls) }
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
         a.grantLast(Manifest.permission.CALL_PHONE)
         assertTrue(Prefs.searchCalls)
@@ -149,7 +140,7 @@ class SearchChecklistTest {
     @Test fun `Find files opens Android's All files access page, and isn't done until it's allowed`() {
         val a = openSearch(R.string.settings_tab_finds)
         assertTrue("This build finds documents", app.chronotif.Files.allFilesBuild(a))
-        val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_find_files) }
+        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_find_files) }
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
         val opened = shadowOf(a).nextStartedActivity
         assertEquals(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, opened.action)
@@ -163,7 +154,7 @@ class SearchChecklistTest {
         a.tap(a.getString(R.string.turn_on))
         assertTrue(Prefs.currencyRates)
         a.openTab(R.string.settings_tab_finds)
-        val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_currency_rates) }
+        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_currency_rates) }
         assertTrue(sw.isChecked)
     }
 
@@ -181,8 +172,8 @@ class SearchChecklistTest {
         manager.setRequestPinAppWidgetSupported(true)
         manager.createWidget(SearchWidget::class.java, R.layout.search_widget)
         val a = openSearch()
-        val row = all(a.root()).first { it.tag == R.string.search_setup_widget }
-        assertTrue(all(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_added) })
+        val row = views(a.root()).first { it.tag == R.string.search_setup_widget }
+        assertTrue(views(row).any { it.isShown && it.contentDescription == a.getString(R.string.search_setup_added) })
         assertFalse(texts(row).contains(a.getString(R.string.add)))
     }
 
@@ -195,7 +186,7 @@ class SearchChecklistTest {
         Prefs.definitions = true
         app.chronotif.DictionaryFixture.install(context)
         val a = openSearch(R.string.settings_tab_finds)
-        val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_definitions) }
+        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_definitions) }
         assertTrue(sw.isChecked)
         // The row holds the switch: a tap on it is a tap on the switch.
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick()
@@ -218,7 +209,7 @@ class SearchChecklistTest {
     @Test fun `the Look row says Search follows Appearance and opens it`() {
         val a = openSearch()
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_look_desc)))
-        all(a.root()).first { it.tag == R.string.search_look }.performClick()
+        views(a.root()).first { it.tag == R.string.search_look }.performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("APPEARANCE", Prefs.settingsSection)
         assertTrue(texts(a.root()).contains(a.getString(R.string.appearance_backdrop)))
@@ -226,5 +217,5 @@ class SearchChecklistTest {
 
     /** The title of the settings row a switch sits in. */
     private fun rowTitle(sw: M3Switch): String? =
-        all(sw.parent as View).filterIsInstance<TextView>().firstOrNull()?.text?.toString()
+        views(sw.parent as View).filterIsInstance<TextView>().firstOrNull()?.text?.toString()
 }

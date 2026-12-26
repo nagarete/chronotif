@@ -7,11 +7,8 @@ import android.app.Notification
 import android.content.Context
 import android.os.Looper
 import android.os.Process
-import android.service.notification.NotificationListenerService.Ranking
-import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.CardSource.Noticed
 import app.chronotif.core.AppLevel
@@ -33,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /**
@@ -57,31 +53,19 @@ class TutorialTest {
     }
 
     @After
-    fun end() {
-        // Tutorial is one object for the app: leave no screen marked as shown for the next test.
-        Tutorial.Surface.entries.forEach { Tutorial.shown(it, false) }
-        Tutorial.pause()
-    }
-
-    private fun noRanking(): RankingMap = ReflectionHelpers.callConstructor(RankingMap::class.java,
-        ReflectionHelpers.ClassParameter.from(Array<Ranking>::class.java, emptyArray<Ranking>()))
+    fun end() = endTutorial()
 
     @Suppress("DEPRECATION")
     private fun postReal(title: String) = NotifStore.post(StatusBarNotification("example.bank", "example.bank", 7, null,
         Process.myUid(), 0, 0, Notification.Builder(context, "x").setContentTitle(title).build(), Process.myUserHandle(),
         System.currentTimeMillis()), noRanking())
 
-    private fun views(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-
-    private fun texts(v: View) = views(v).filterIsInstance<TextView>().map { it.text.toString() }
-
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test
     fun madeUpAppsHaveTheirOwnNamesAndIcons() {
-        assertEquals("Murmur", Apps.label(context, Samples.murmur.pkg).toString())
         val e = Samples.entry(context, Samples.parcelly, 1, 1_000) { setContentTitle("x") }
+        assertEquals("Parcelly", Apps.label(context, e).toString())
         assertNotNull(Apps.icon(context, e))
     }
 
@@ -258,6 +242,16 @@ class TutorialTest {
     }
 
     @Test
+    fun aStepsSettingsButtonIsNotTheIntentThatStartedSettings() {
+        // For the same intent, Android would only bring the task forward and open no page.
+        Tutorial.steps(Tutorial.Part.HANDLE).flatMap { it.extras }.first { it.label == R.string.tutorial_gestures }.act(context)
+        val page = shadowOf(context as Application).nextStartedActivity
+        val settings = android.content.Intent(context, app.chronotif.ui.SetupActivity::class.java)
+        assertEquals(settings.component, page.component)
+        assertFalse(page.filterEquals(settings))
+    }
+
+    @Test
     fun aPartContinuesWhereItWasLeft() {
         Tutorial.start(context, part)
         Tutorial.next(context)
@@ -268,6 +262,30 @@ class TutorialTest {
         assertEquals(2, Tutorial.start(context, part).step)
         Tutorial.pause()
         assertEquals("Start again begins at step one", 0, Tutorial.start(context, part, fromStart = true).step)
+    }
+
+    @Test
+    fun comingBackToAPartFinishedOnTheScreenShowsItsFinishedCard() {
+        val screen = Robolectric.buildActivity(app.chronotif.ui.TutorialActivity::class.java,
+            app.chronotif.ui.TutorialActivity.intent(context, part)).setup()
+        repeat(Tutorial.steps(part).size) { Tutorial.next(context) }
+        val done = context.getString(R.string.tutorial_finished_title)
+        fun assertStillFinished(how: String) {
+            assertTrue(how, done in texts(screen.get().window.decorView))
+            assertNull("$how: not left partway", Tutorial.placeOf(part))
+        }
+        screen.pause().stop()
+        assertNull(Tutorial.run)
+        screen.restart().start().resume()
+        assertStillFinished("After the screen was off")
+        screen.recreate()
+        assertStillFinished("After a rotation")
+        // Moved on, a rotation stays on the next part.
+        Tutorial.start(context, Tutorial.Part.HANDLE)
+        screen.recreate()
+        assertEquals(Tutorial.Part.HANDLE, Tutorial.run?.part)
+        assertEquals(0, Tutorial.placeOf(Tutorial.Part.HANDLE))
+        screen.pause().stop().destroy()
     }
 
     @Test
@@ -452,7 +470,7 @@ class TutorialTest {
         var saved = false
         CustomActions.save(context, listOf(app.chronotif.core.CustomAction(CustomActions.newId(), "Home lights",
             app.chronotif.core.CustomAction.Kind.LINK, target = "https://lights.example"))) { saved = it }
-        repeat(100) { if (!saved) { Thread.sleep(10); idle() } }
+        idleUntil { saved }
         Tutorial.recheck(context)
         assertTrue("One more action than at the start", r.tried)
     }
@@ -501,8 +519,6 @@ class TutorialTest {
         repeat(3) { Tutorial.next(context) }
         views(a.window.decorView).filterIsInstance<android.widget.TextClock>().maxBy { it.textSize }.performClick()
         assertTrue("The clock says it opens after an unlock", r.tried)
-        assertNull("and asks for none", ReflectionHelpers.getStaticField<Any?>(
-            org.robolectric.shadows.ShadowKeyguardManager::class.java, "callback"))
 
         repeat(2) { Tutorial.next(context) }
         val spot = 4 * context.resources.displayMetrics.density

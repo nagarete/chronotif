@@ -49,14 +49,19 @@ object CopyCode {
         return text.takeIf { t -> t.any(Char::isDigit) }
     }
 
-    /** Copies [code], marked sensitive, which hides it in the clipboard preview of Android 13 and later. */
+    /** Copies [code], marked sensitive, and says so. */
     fun copy(context: Context, code: String) {
-        val clip = ClipData.newPlainText(context.getString(R.string.copy_code_label), code)
+        copySensitive(context, context.getString(R.string.copy_code_label), code)
+        // Android 13 shows its own confirmation.
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.search_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Copies [text] marked sensitive, which hides it in the clipboard preview of Android 13 and later. */
+    fun copySensitive(context: Context, label: String, text: String) {
+        val clip = ClipData.newPlainText(label, text)
         // Android 13 made this name a constant; its guidance is to set it by name below that too, where
         // keyboards and clipboard apps read it.
         clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-        // Android 13 shows its own confirmation.
-        if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.search_copied, Toast.LENGTH_SHORT).show()
     }
 }

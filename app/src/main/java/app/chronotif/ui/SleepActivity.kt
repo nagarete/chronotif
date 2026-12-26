@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -45,7 +46,7 @@ class SleepActivity : Activity() {
         window.attributes = window.attributes.apply {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
         }
-        userActivityTimeout(1L)
+        window.userActivityTimeout(1L)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 
@@ -69,15 +70,15 @@ class SleepActivity : Activity() {
         }
         return true
     }
+}
 
-    /** How long after the last touch the display sleeps while this window shows. Android won't go below its own minimum. */
-    private fun userActivityTimeout(ms: Long) {
-        try {
-            val attrs = window.attributes
-            WindowManager.LayoutParams::class.java.getField("userActivityTimeout").setLong(attrs, ms)
-            window.attributes = attrs
-        } catch (e: ReflectiveOperationException) {
-            if (BuildConfig.DEBUG) android.util.Log.w("Chronotif", "screen timeout unavailable", e)
-        }
+/** How long after the last touch the display sleeps while this window shows. Android won't go below its own minimum. */
+internal fun Window.userActivityTimeout(ms: Long) {
+    try {
+        val attrs = attributes
+        WindowManager.LayoutParams::class.java.getField("userActivityTimeout").setLong(attrs, ms)
+        attributes = attrs
+    } catch (e: ReflectiveOperationException) {
+        if (BuildConfig.DEBUG) android.util.Log.w("Chronotif", "screen timeout unavailable", e)
     }
 }

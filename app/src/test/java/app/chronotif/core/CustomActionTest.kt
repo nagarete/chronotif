@@ -42,6 +42,9 @@ class CustomActionTest {
         assertEquals("just words", Template.fill("{url}", "just words", Template.Mode.PLAIN))
         assertEquals("Shared text holding {url} isn't filled twice", "a {url} b", Template.fill("{text}", "a {url} b", Template.Mode.PLAIN))
         assertNull(Template.firstUrl("no link here"))
+        val planet = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+        assertEquals(planet, Template.firstUrl("$planet."))
+        assertEquals("Only the bracket around it goes", planet, Template.firstUrl("(see $planet)"))
     }
 
     @Test fun `an address without a scheme gets https, an app link keeps its own`() {
@@ -50,6 +53,8 @@ class CustomActionTest {
         assertEquals("http://192.168.1.2:8123/x", Template.address("http://192.168.1.2:8123/x"))
         assertEquals("https://nas.local:8080/hook", Template.address("nas.local:8080/hook"))
         assertEquals("https://localhost:3000", Template.address("localhost:3000"))
+        assertEquals("tel:0812345678", Template.address("tel:0812345678"))
+        assertEquals("sms:0812345678?body=hi", Template.address("sms:0812345678?body=hi"))
     }
 
     @Test fun `an action takes text when a template asks for it`() {
@@ -91,6 +96,15 @@ class CustomActionTest {
         assertFalse(ActionMatch.search(actions, "lig").single().keyword)
         assertTrue("One letter matches nothing", ActionMatch.search(actions, "s").isEmpty())
         assertTrue(ActionMatch.search(actions, "weather").isEmpty())
+    }
+
+    @Test fun `a word of a name counts after a hyphen or a bracket too`() {
+        val actions = listOf(action("Wake-on-LAN"), action("NAS (reboot)"), action("My C++ notes"))
+        fun found(q: String) = ActionMatch.search(actions, q).map { it.action.name }
+        assertEquals(listOf("Wake-on-LAN"), found("lan"))
+        assertEquals(listOf("NAS (reboot)"), found("reboot"))
+        assertEquals(listOf("My C++ notes"), found("c++"))
+        assertEquals(emptyList<String>(), found("an"))
     }
 
     @Test fun `headers and extras read one per line`() {

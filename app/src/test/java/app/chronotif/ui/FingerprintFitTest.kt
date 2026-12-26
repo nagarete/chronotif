@@ -7,10 +7,11 @@ import android.content.Context
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,21 +31,15 @@ class FingerprintFitTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
-    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun texts(v: View) = views(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
 
     private fun openLockPage(): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(R.string.setup_lock)
-        all(activity.window.decorView).filterIsInstance<TextView>()
+        views(activity.window.decorView).filterIsInstance<TextView>()
             .first { it.text.toString() == name && (it.parent as View).isClickable }
             .let { (it.parent as View).performClick() }
         return activity
@@ -69,7 +64,7 @@ class FingerprintFitTest {
 
         Prefs.fingerprintTop = 0.86f
         val activity = Robolectric.buildActivity(FingerprintFitActivity::class.java).setup().get()
-        val button = all(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == remove }
+        val button = views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == remove }
         val at = IntArray(2).also { button.getLocationOnScreen(it) }
         val (x, y) = at[0] + button.width / 2f to at[1] + button.height / 2f
         activity.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))

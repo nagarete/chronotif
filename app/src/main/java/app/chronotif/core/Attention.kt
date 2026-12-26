@@ -57,11 +57,7 @@ data class AppLevel(val level: Level, val since: Long = 0L) {
  * Where a notification is split ([since]): what arrived after it sits in PRIORITY when [priority],
  * in NEW otherwise; the rest sits in EARLIER.
  */
-data class Place(val since: Long, val priority: Boolean) {
-    companion object {
-        val NORMAL = Place(0L, false)
-    }
-}
+data class Place(val since: Long, val priority: Boolean)
 
 class Sections<T>(
     val calls: List<T>,
@@ -157,18 +153,16 @@ object Attention {
 
     /**
      * Folds EARLIER's or PRIORITY's [cards] (newest first) into app stacks (ADR 0004). A card joins the stack above it
-     * only when it comes straight after it, from the same [app], within [window] of the stack's newest
+     * only when it comes straight after it, from the same [app], within [STACK_WINDOW] of the stack's newest
      * card, so a stack never holds an old card above a newer one from another app. A null [app] stands
      * alone (a conversation that is already its own stack).
      */
-    fun <T> appStacks(
-        cards: List<T>, time: (T) -> Long, app: (T) -> String?, window: Long = STACK_WINDOW,
-    ): List<List<T>> {
+    fun <T> appStacks(cards: List<T>, time: (T) -> Long, app: (T) -> String?): List<List<T>> {
         val stacks = ArrayList<MutableList<T>>()
         for (card in cards) {
             val stack = stacks.lastOrNull()
             val a = app(card)
-            if (stack != null && a != null && app(stack[0]) == a && time(stack[0]) - time(card) <= window) {
+            if (stack != null && a != null && app(stack[0]) == a && time(stack[0]) - time(card) <= STACK_WINDOW) {
                 stack += card
             } else stacks += mutableListOf(card)
         }
@@ -254,6 +248,12 @@ class AlertClock {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, State>?) = size > GONE_KEPT
     }
 
+    /** A post known to be a refresh: its [postTime], and when its notification really arrived. */
+    data class Refreshed(val postTime: Long, val alertTime: Long)
+
+    // The refreshes known before the listener connected, by key.
+    private var known = emptyMap<String, Refreshed>()
+
     // When the listener connected. A chat whose latest message is older was already on the phone
     // then: found on connecting, or reposted by its app after a restart or a reboot.
     private var connectedAt = 0L
@@ -278,6 +278,8 @@ class AlertClock {
             // chat arrived when it reached the phone, however late its message was delivered, so a
             // check made meanwhile doesn't put it in Earlier. The sender's clock may run ahead, hence min.
             prev == null && conversation && message != null && message.time in 1 until connectedAt -> minOf(postTime, message.time)
+            // The same post as before a restart, which was a refresh: it arrived when it first did.
+            prev == null && known[key]?.postTime == postTime -> known.getValue(key).alertTime
             prev == null || arrived -> postTime
             else -> prev.alertTime
         }
@@ -293,8 +295,20 @@ class AlertClock {
         states.remove(key)?.takeIf { it.message != null }?.let { gone[key] = it }
     }
 
-    /** Forgets everything; [connectedAt] is when the listener connected, or 0 when it didn't. */
-    fun clear(connectedAt: Long = 0L) {
+    /**
+     * The notifications last posted as a refresh, by key, to give [clear] after a restart. Chats whose
+     * messages have times aren't among them: those say when a chat arrived.
+     */
+    fun refreshed(): Map<String, Refreshed> =
+        states.filterValues { it.alertTime < it.postTime && (it.message?.time ?: 0L) == 0L }
+            .mapValues { (_, s) -> Refreshed(s.postTime, s.alertTime) }
+
+    /**
+     * Forgets everything but [known], from [refreshed]; [connectedAt] is when the listener connected,
+     * or 0 when it didn't.
+     */
+    fun clear(connectedAt: Long = 0L, known: Map<String, Refreshed> = emptyMap()) {
+        this.known = known
         states.clear()
         gone.clear()
         this.connectedAt = connectedAt
@@ -315,13 +329,14 @@ object RelTime {
         data object Older : Label
     }
 
-    fun of(now: Long, t: Long, startOfToday: Long): Label {
+    /** [startOfYesterday] is asked for because a day isn't always 24 hours: clocks change. */
+    fun of(now: Long, t: Long, startOfToday: Long, startOfYesterday: Long): Label {
         val d = (now - t).coerceAtLeast(0)
         return when {
             d < 60_000 -> Label.Now
             d < 3_600_000 -> Label.Minutes((d / 60_000).toInt())
             t >= startOfToday || d < 6 * 3_600_000 -> Label.Hours((d / 3_600_000).toInt())
-            t >= startOfToday - 86_400_000 -> Label.Yesterday
+            t >= startOfYesterday -> Label.Yesterday
             else -> Label.Older
         }
     }

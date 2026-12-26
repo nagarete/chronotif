@@ -4,13 +4,9 @@ package app.chronotif
 
 import android.app.Application
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import app.chronotif.ui.PanelActivity
 import app.chronotif.ui.SetupActivity
 import org.junit.After
@@ -40,10 +36,7 @@ class OnSwitchTest {
     private var service: ServiceController<ListenerService>? = null
 
     @Before fun setUp() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", me.flattenToString())
     }
 
@@ -98,12 +91,6 @@ class OnSwitchTest {
         val before = rebinds()
         OnSwitch.set(context, true)
         assertEquals(before, rebinds())
-    }
-
-    private fun texts(v: View): List<String> = when (v) {
-        is TextView -> listOf(v.text.toString())
-        is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
-        else -> emptyList()
     }
 
     @Test fun `a Panel opened while it's off says so instead of asking for access`() {

@@ -5,11 +5,9 @@ package app.chronotif.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -19,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.CustomActions
-import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.UsageData
 import app.chronotif.core.CustomAction
@@ -41,14 +38,7 @@ class ShareActivity : Activity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
-        }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        applyOverrideConfiguration(Ui.settingsNight(base) ?: return)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +74,8 @@ class ShareActivity : Activity() {
             addView(ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
                 addView(list)
-            }, Ui.lp().apply { topMargin = dp(12) })
+                // The weight lets a long list shrink, so a reply under it always has room.
+            }, Ui.lp().apply { topMargin = dp(12); weight = 1f })
             addView(result, Ui.lp().apply { topMargin = dp(12) })
         }
         val root = FrameLayout(this).apply {
@@ -123,13 +114,16 @@ class ShareActivity : Activity() {
         @Suppress("DEPRECATION")
         file = if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else i.getParcelableExtra(Intent.EXTRA_STREAM)
-        text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            ?: i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        // Text shared with a stream beside it is still text; a stream alone is the file.
-        if (text.isNotBlank()) file = null
         // Only a content:// grant from the sharing app, never a file:// path or Chronotif's own
-        // provider: either would let another app have Chronotif read its own private files.
-        if (file?.scheme != android.content.ContentResolver.SCHEME_CONTENT || file?.authority?.startsWith(packageName) == true) file = null
+        // provider: either would let another app have Chronotif read its own private files. An
+        // authority can carry a user id before an @, which Android drops when it opens the address.
+        if (file?.scheme != android.content.ContentResolver.SCHEME_CONTENT ||
+            file?.authority?.substringAfterLast('@')?.startsWith(packageName) == true) file = null
+        // A subject beside a file is only its title.
+        text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: if (file == null) i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty() else ""
+        // Text shared with a stream beside it is still text; a stream without any is the file.
+        if (text.isNotBlank()) file = null
     }
 
     private fun fill(all: List<CustomAction>) {
@@ -182,10 +176,6 @@ class ShareActivity : Activity() {
         }
     }
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) = TextView(this).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
-        setTextColor(color)
-    }
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, color: Int = c.text) =
+        c.label(this, s, sp, weight, color, spacing = 1f)
 }

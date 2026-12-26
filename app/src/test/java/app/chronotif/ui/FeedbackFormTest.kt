@@ -6,12 +6,12 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import app.chronotif.Feedback
-import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.pastFirstRun
+import app.chronotif.views
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,10 +38,7 @@ class FeedbackFormTest {
     private val transport = Feedback.transport
 
     @Before fun setup() {
-        context.getSharedPreferences("chronotif", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs.init(context)
-        // Settings as an install past First run sees them (ADR 0083).
-        Prefs.firstRunDone = true
+        pastFirstRun(context)
         Feedback.Draft.clear()
         Feedback.Draft.result = null
         Feedback.Draft.sending = false
@@ -54,42 +51,36 @@ class FeedbackFormTest {
         Feedback.transport = transport
     }
 
-    private fun all(v: View): List<View> =
-        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private class Page(val activity: SetupActivity, val root: View) {
-        fun shown() = all(root).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
-        fun button(name: Int) = all(root).filterIsInstance<TextView>().first {
+        fun shown() = views(root).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        fun button(name: Int) = views(root).filterIsInstance<TextView>().first {
             it.isShown && it.text == activity.getString(name) && it.hasOnClickListeners()
         }
-        fun field(hint: Int) = all(root).filterIsInstance<EditText>().first { it.hint == activity.getString(hint) }
-
-        private fun all(v: View): List<View> =
-            listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        fun field(hint: Int) = views(root).filterIsInstance<EditText>().first { it.hint == activity.getString(hint) }
     }
 
     private fun open(): Page {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val root = activity.window.decorView
         val name = activity.getString(R.string.setup_feedback)
-        all(root).first { it is android.widget.LinearLayout && it.hasOnClickListeners() &&
-            all(it).any { t -> t is TextView && t.text == name } }.performClick()
+        views(root).first { it is android.widget.LinearLayout && it.hasOnClickListeners() &&
+            views(it).any { t -> t is TextView && t.text == name } }.performClick()
         idle()
         return Page(activity, root)
     }
 
     @Test fun `Send waits for a message, then posts it with the phone's details`() {
         val page = open()
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue("Nothing to send yet", sent.isEmpty())
 
         page.button(R.string.feedback_kind_problem).performClick()
         page.field(R.string.feedback_text_hint).setText("The panel opens slowly")
         page.field(R.string.feedback_contact_hint).setText("me@example.com")
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
 
         val body = sent.single()
@@ -100,11 +91,25 @@ class FeedbackFormTest {
         assertEquals("", page.field(R.string.feedback_contact_hint).text.toString())
     }
 
+    @Test fun `words typed while it sends stay in the form`() {
+        val page = open()
+        page.field(R.string.feedback_text_hint).setText("First")
+        page.field(R.string.feedback_contact_hint).setText("me@example.com")
+        val held = ArrayList<Runnable>()
+        Feedback.worker = Executor { held += it }
+        page.button(R.string.send).performClick()
+        page.field(R.string.feedback_text_hint).setText("First and more")
+        while (held.isNotEmpty()) { held.removeAt(0).run(); idle() }
+        assertEquals(1, sent.size)
+        assertEquals("First and more", page.field(R.string.feedback_text_hint).text.toString())
+        assertEquals("", page.field(R.string.feedback_contact_hint).text.toString())
+    }
+
     @Test fun `turning the details off leaves them out`() {
         val page = open()
         page.field(R.string.feedback_text_hint).setText("Hi")
-        all(page.root).first { it.accessibilityDelegate is M3Switch.RowAccessibility }.performClick()
-        page.button(R.string.feedback_send).performClick()
+        views(page.root).first { it.accessibilityDelegate is M3Switch.RowAccessibility }.performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertEquals("""{"source":"app","text":"Hi"}""", sent.single())
     }
@@ -113,13 +118,13 @@ class FeedbackFormTest {
         answer = { throw IOException("offline") }
         val page = open()
         page.field(R.string.feedback_text_hint).setText("Still here")
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue(page.shown().contains(page.activity.getString(R.string.feedback_offline)))
         assertEquals("Still here", page.field(R.string.feedback_text_hint).text.toString())
 
         answer = { 429 }
-        page.button(R.string.feedback_send).performClick()
+        page.button(R.string.send).performClick()
         idle()
         assertTrue(page.shown().contains(page.activity.getString(R.string.feedback_too_many)))
         assertFalse(page.shown().contains(page.activity.getString(R.string.feedback_offline)))

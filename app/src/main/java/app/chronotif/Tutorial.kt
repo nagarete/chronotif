@@ -20,8 +20,8 @@ import app.chronotif.ui.ShortcutPicker
  * notifications (see GLOSSARY). A part is a few steps; each asks the user to try one thing,
  * shows when it worked, and moves on with Continue, whether or not they tried.
  *
- * A run lives only in memory: it ends once the tutorial screen, the Panel and Search are all
- * gone, or Android stops Chronotif, and the real Panel is back at once. Only the step reached
+ * A run lives only in memory: it ends once every [Surface] it shows on is gone, or Android
+ * stops Chronotif, and the real Panel is back at once. Only the step reached
  * is saved, so the part continues there next time.
  *
  * A part keeps the user's notifications and Custom actions untouched and sends nothing anywhere;
@@ -97,7 +97,6 @@ object Tutorial {
 
     private val shown = HashSet<Surface>()
 
-    /** The tutorial screen, the Panel or Search (from the edge handle) came up, or went. */
     fun isShown(surface: Surface) = surface in shown
 
     fun shown(surface: Surface, on: Boolean) {
@@ -233,9 +232,13 @@ object Tutorial {
     /** The part to take next: the one left partway, else the first not finished; null once all are. */
     fun upNext(): Part? = Part.entries.firstOrNull { placeOf(it) != null } ?: Part.entries.firstOrNull { !finished(it) }
 
-    /** Starts [part], at the step it was left at, with fresh samples. The Panel opens with them from now on. */
-    fun start(context: Context, part: Part, fromStart: Boolean = false): Run {
-        run?.takeIf { it.part == part && !it.finished && !fromStart }?.let { return it }
+    /**
+     * Starts [part], at the step it was left at, with fresh samples. The Panel opens with them from
+     * now on. [finished] is for a tutorial screen coming back to a part finished on it, which
+     * shows where the part ended instead of starting it again.
+     */
+    fun start(context: Context, part: Part, fromStart: Boolean = false, finished: Boolean = false): Run {
+        run?.takeIf { it.part == part && (finished || !it.finished) && !fromStart }?.let { return it }
         main.removeCallbacksAndMessages(null)
         val app = context.applicationContext
         val now = System.currentTimeMillis()
@@ -245,12 +248,13 @@ object Tutorial {
         r = if (previous != null) {
             Run(part, previous.startedAt, previous.source).also { previous.source.onEvent = { e -> onEvent(r, e) } }
         } else {
-            Run(part, now, samples(app, part, now) { onEvent(r, it) })
+            Run(part, now, samples(app, now) { onEvent(r, it) })
         }
-        r.step = if (fromStart) 0 else placeOf(part) ?: 0
+        r.finished = finished
+        r.step = if (finished) r.steps.lastIndex else if (fromStart) 0 else placeOf(part) ?: 0
         run = r
         Panel.drop()
-        enter(app, r)
+        if (!finished) enter(app, r)
         changed()
         return r
     }
@@ -342,13 +346,7 @@ object Tutorial {
     private val canAddTile: (Context) -> Boolean = { android.os.Build.VERSION.SDK_INT >= 33 }
 
     private val panelTile = Extra(R.string.tutorial_add_tile, R.string.tutorial_add_tile_manual, canAddTile, aside = true) { ctx ->
-        if (android.os.Build.VERSION.SDK_INT < 33) return@Extra
-        ctx.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-            android.content.ComponentName(ctx, PanelTile::class.java),
-            ctx.getString(R.string.tile_label),
-            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_tile),
-            ctx.mainExecutor,
-        ) {}
+        askToAddTile(ctx, PanelTile::class.java, R.string.app_name, R.drawable.ic_tile)
     }
 
     /** The first edge-handle gesture set to [action], which a step names, or null when none is. */
@@ -365,20 +363,17 @@ object Tutorial {
         HandleGesture.SWIPE_INWARD -> R.string.handle_do_swipe_inward
     }
 
-    /** "Tap", as Settings → Edge handle names it, for a list of what each does. */
-    private fun gestureName(g: HandleGesture) = when (g) {
-        HandleGesture.TAP -> R.string.handle_gesture_tap
-        HandleGesture.DOUBLE_TAP -> R.string.handle_gesture_double_tap
-        HandleGesture.HOLD -> R.string.handle_gesture_hold
-        HandleGesture.SWIPE_DOWN -> R.string.handle_gesture_swipe_down
-        HandleGesture.SWIPE_UP -> R.string.handle_gesture_swipe_up
-        HandleGesture.SWIPE_INWARD -> R.string.handle_gesture_swipe_inward
-    }
+    /**
+     * Sets a Settings page opened from the Tutorial apart from Settings itself. The two share a task,
+     * and for the same intent that started a task Android only brings it forward, opening no page.
+     */
+    const val SETTINGS_ACTION = "app.chronotif.TUTORIAL_SETTINGS"
 
     /** Opens Settings at [section], on its Tab [tab] (a Tab's string name) when it has Tabs. */
     private fun openSettings(ctx: Context, section: String, tab: String? = null) {
         if (tab != null) Prefs.setSettingsTab(section, tab)
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
+            .setAction(SETTINGS_ACTION)
             .putExtra(app.chronotif.ui.SETTINGS_SECTION, section)
             .putExtra(app.chronotif.ui.SETTINGS_FROM_TUTORIAL, true)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -415,7 +410,7 @@ object Tutorial {
             { _, e -> e == Event.PINNED }),
         Step(R.string.tutorial_clear_title, { it.getString(R.string.tutorial_clear_body) },
             { _, e -> e == Event.CLEARED }),
-        Step(R.string.tutorial_close_title, { it.getString(R.string.tutorial_close_body) },
+        Step(R.string.tutorial_close_title, { it.getString(R.string.tip_close_body) },
             { _, e -> e == Event.PANEL_CLOSED }),
     )
 
@@ -440,7 +435,7 @@ object Tutorial {
         Step(R.string.tutorial_handle_try_title, { ctx ->
             if (!handleShown(ctx)) return@Step ctx.getString(R.string.tutorial_handle_off)
             val lines = HandleGesture.entries.filter { Prefs.handleAction(it) != HandleAction.NONE }.joinToString("\n") {
-                ctx.getString(R.string.tutorial_handle_line, ctx.getString(gestureName(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
+                ctx.getString(R.string.tutorial_handle_line, ctx.getString(ShortcutPicker.label(it)), ctx.getString(ShortcutPicker.label(Prefs.handleAction(it))))
             }
             ctx.getString(R.string.tutorial_handle_try_body) + "\n\n" + lines
         }, { r, e -> e == Event.HANDLE_GESTURE && r.gestures.size >= 2 },
@@ -572,30 +567,26 @@ object Tutorial {
      * to them changes only these samples, and nothing waits on it.
      */
     fun sampleSource(context: Context): TutorialSource =
-        samples(context.applicationContext, Part.NOTIFICATIONS, System.currentTimeMillis()) {}
+        samples(context.applicationContext, System.currentTimeMillis()) {}
 
     /** Every part shows the same samples: Search opens over them, and the lock-screen stand-in rests them as its Pile. */
-    private fun samples(app: Context, part: Part, now: Long, onEvent: (Event) -> Unit): TutorialSource {
-        return when (part) {
-            Part.NOTIFICATIONS, Part.HANDLE, Part.SEARCH, Part.ACTIONS, Part.LOCK_SCREEN -> TutorialSource(listOf(
-                // Checked already: Earlier.
-                Samples.entry(app, Samples.stride, 1, now - 180 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_stride_title)).setContentText(app.getString(R.string.sample_stride_text))
-                },
-                Samples.entry(app, Samples.fernbank, 2, now - 120 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_fernbank_title)).setContentText(app.getString(R.string.sample_fernbank_text))
-                },
-                // Since the last check: New.
-                Samples.entry(app, Samples.daybook, 3, now - 40 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_daybook_title)).setContentText(app.getString(R.string.sample_daybook_text))
-                },
-                Samples.entry(app, Samples.parcelly, 4, now - 25 * MINUTE) {
-                    setContentTitle(app.getString(R.string.sample_parcelly_title)).setContentText(app.getString(R.string.sample_parcelly_text))
-                },
-                maya(app, now),
-            ), lastCheck = now - 90 * MINUTE, onEvent = onEvent)
-        }
-    }
+    private fun samples(app: Context, now: Long, onEvent: (Event) -> Unit): TutorialSource = TutorialSource(listOf(
+        // Checked already: Earlier.
+        Samples.entry(app, Samples.stride, 1, now - 180 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_stride_title)).setContentText(app.getString(R.string.sample_stride_text))
+        },
+        Samples.entry(app, Samples.fernbank, 2, now - 120 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_fernbank_title)).setContentText(app.getString(R.string.sample_fernbank_text))
+        },
+        // Since the last check: New.
+        Samples.entry(app, Samples.daybook, 3, now - 40 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_daybook_title)).setContentText(app.getString(R.string.sample_daybook_text))
+        },
+        Samples.entry(app, Samples.parcelly, 4, now - 25 * MINUTE) {
+            setContentTitle(app.getString(R.string.sample_parcelly_title)).setContentText(app.getString(R.string.sample_parcelly_text))
+        },
+        maya(app, now),
+    ), lastCheck = now - 90 * MINUTE, onEvent = onEvent)
 
     /** Parcelly writes again, for the step that makes it a Priority app. */
     private fun parcellyAgain(app: Context, at: Long) = Samples.entry(app, Samples.parcelly, 6, at) {
