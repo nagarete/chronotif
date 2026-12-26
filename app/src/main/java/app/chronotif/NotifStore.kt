@@ -91,8 +91,11 @@ object NotifStore {
 
     fun get(key: String): Entry? = entries[key]
 
-    /** A press at [at] (uptime) on a notification whose latest incoming message was [message]. */
-    private class Press(val at: Long, val message: MessageStamp?)
+    /**
+     * A press at [at], which counts the time the phone sleeps, on a notification whose latest incoming message was [message], which
+     * had [buttons] and said [signature]; both null when it was gone already.
+     */
+    private class Press(val at: Long, val message: MessageStamp?, val buttons: List<Notification.Action>?, val signature: Int?)
 
     /** How long after a press the app's repost of that notification counts as its confirmation. */
     const val CONFIRMATION_MS = 10_000L
@@ -101,21 +104,43 @@ object NotifStore {
      * Chronotif pressed [key]'s Mark as read, Archive or Delete button. Gmail answers by posting the
      * same notification again as "Marked as read" with Undo, then removes it a few seconds later. A
      * repost within [CONFIRMATION_MS] of the press is hidden everywhere until then (ADR 0080), even
-     * one the app first cancelled; one still there after it shows again. A repost with a new incoming
-     * message is a real arrival and shows.
+     * one the app first cancelled. The timer stops while the phone sleeps, so [put] checks the time
+     * itself. A confirmation still there after it is cancelled in Android (ADR
+     * 0100); any other repost shows again. A repost with a new incoming message, with other words and
+     * the notification's own buttons, or in a chat's place, such as a missed call, is a real arrival
+     * and shows.
      */
     fun pressed(key: String) {
-        val at = SystemClock.uptimeMillis()
-        presses[key] = Press(at, entries[key]?.let { Content.incomingMessage(it.n) })
-        main.postAtTime({
-            if (presses[key]?.at != at) return@postAtTime
+        val was = entries[key]?.n
+        val press = Press(SystemClock.elapsedRealtime(), was?.let(Content::incomingMessage), was?.actions?.asList(), was?.let(Content::signature))
+        presses[key] = press
+        main.postDelayed({
+            if (presses[key] !== press) return@postDelayed
             presses -= key
-            if (!confirming.remove(key)) return@postAtTime
+            if (!confirming.remove(key)) return@postDelayed
+            val e = entries[key] ?: return@postDelayed
+            if (e.clearable && isConfirmation(e.n, press)) {
+                // Left up by the app: it goes, and only shows if Android won't take it away.
+                hideUntilGone(e, 900)
+                Act.dismiss(e)
+                return@postDelayed
+            }
             // Shown now: it counts as the app notifying, as any other post does.
-            entries[key]?.let(::noteNotified)
+            noteNotified(e)
             changed()
-        }, at + CONFIRMATION_MS)
+        }, CONFIRMATION_MS)
     }
+
+    /**
+     * Whether [n], a repost of the notification pressed in [press], is taken for the app's answer: it
+     * lists no messages and has none of the buttons that notification had. A mail has them. This can't
+     * tell an answer from anything else without buttons that the app posts under the same key.
+     */
+    private fun isConfirmation(n: Notification, press: Press): Boolean =
+        press.buttons != null && Content.incomingMessage(n) == null && !keepsButton(n, press)
+
+    private fun keepsButton(n: Notification, press: Press): Boolean =
+        press.buttons.orEmpty().any { AppButtons.same(n, it) != null }
 
     /**
      * A notification as it was swiped away: its newest incoming message, or what it said when it has
@@ -383,9 +408,13 @@ object NotifStore {
         val n = sbn.notification
         presses[sbn.key]?.let { press ->
             val message = Content.incomingMessage(n)
-            if (message == null || message == press.message) confirming += sbn.key
+            val late = SystemClock.elapsedRealtime() - press.at > CONFIRMATION_MS
+            // A chat keeps its buttons when it's posted again without its read messages, so they say nothing there.
+            val another = message == null && if (press.message != null) !Content.isChat(n)
+                else keepsButton(n, press) && Content.signature(n) != press.signature
+            if (!late && !another && (message == null || message == press.message)) confirming += sbn.key
             else {
-                // A new message arrived after Mark as read: that's no confirmation.
+                // A new message, another mail or a missed call, or too long after the press: that's no confirmation.
                 presses -= sbn.key
                 confirming -= sbn.key
             }

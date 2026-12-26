@@ -164,7 +164,7 @@ How long a swipe set to Snooze snoozes for: 15 minutes, 1 hour, 3 hours, Tomorro
 _Avoid_: Snooze time (when it comes back), snooze duration
 
 **Confirmation**:
-What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden for up to 10 seconds (ADR 0080).
+What an app posts in place of a notification right after its Mark as read, Archive or Delete button is pressed, such as Gmail's "Marked as read" with Undo, until it removes it a few seconds later. After Chronotif pressed the button, it stays hidden (ADR 0080), and one still there after 10 seconds is cleared in Android (ADR 0100).
 _Avoid_: Undo card, toast
 
 **Media player**:
