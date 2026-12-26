@@ -391,6 +391,7 @@ class PanelView(
 
     @SuppressLint("Recycle")
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (pull.onTouchDuringFade(ev)) return true
         if (swallowGesture) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) swallowGesture = false else return true
         }
