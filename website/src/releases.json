@@ -23,6 +23,7 @@
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Clearing a notification now leaves an Undo button in its place for 5 seconds.",
       "Fixed a card coming back after you clear it, in apps like Mattermost.",
+      "Fixed an extra card popping up after you mark an app's last notification as read.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
       "Fixed the Panel briefly saying notification access is off after a restart.",
       "Appearance has a Corner radius slider for how round cards are.",
