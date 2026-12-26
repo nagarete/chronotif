@@ -300,6 +300,8 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onPause() {
         super.onPause()
+        // Nothing is left to undo it from.
+        list.source.undo?.finish()
         list.source.removeListener(render)
         main.removeCallbacksAndMessages(SEEN_TOKEN)
         // Unlocked (any method) while we were up: what was shown has now been seen.

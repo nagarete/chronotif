@@ -20,6 +20,7 @@ import org.json.JSONObject
  * Commands: msg (adds a message to a conversation and reposts it), repost (posts it again as it is), note, cancel, read, reset.
  * A chat carries a Mark as read button, tagged as such, as real chat apps' do: it runs read.
  * It also carries Reply, which runs reply: the chat is posted again, silently, with your message at the end.
+ * `--es in <group>` puts a note in a group, and `--ez lead true` makes it that group's summary.
  * `--ei replyafter <ms>` does that much later (a negative one never), as an app that doesn't update its chat would.
  * Like WhatsApp, `--ei readafter <ms>` makes read cancel the chat that much later (a negative one never), and
  * `--ez summary true` groups the chats under a group summary that read posts again while chats remain.
@@ -168,6 +169,7 @@ class Post : BroadcastReceiver() {
             .setContentText(i.getStringExtra("text"))
             .setOngoing(ongoing)
             .setShowWhen(!ongoing)
+        i.getStringExtra("in")?.let { b.setGroup(it).setGroupSummary(i.getBooleanExtra("lead", false)) }
         i.getStringExtra("sub")?.let { b.setSubText(it) }
         i.getStringExtra("big")?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
         if (i.hasExtra("progress")) b.setProgress(100, i.getIntExtra("progress", 0), false)

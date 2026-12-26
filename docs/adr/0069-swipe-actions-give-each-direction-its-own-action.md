@@ -4,6 +4,8 @@ Superseded in part by [ADR 0072](0072-swipe-actions-find-gmails-buttons-by-its-o
 
 Superseded in part by [ADR 0094](0094-a-swipes-snooze-length-can-be-custom.md): the Snooze length can also be a Custom length.
 
+Superseded in part by [ADR 0099](0099-a-clear-can-be-undone-for-five-seconds.md): a clear, by a swipe or any other way, can be undone for 5 seconds.
+
 A user asked for swipes that do more than clear, as in Gmail's inbox: one action for swiping left, another for right, with a default snooze length and a fallback when an action isn't possible.
 
 *Settings → Panel → General → Swipe actions*, off by default, sits under *Swipe to clear*. Off, a swipe either way clears the card, exactly as before. On, *Swipe left*, *Swipe right* and *Snooze length* appear under it. Each direction is one **Swipe action**: Clear (the default both ways), Snooze, Mark as read, Archive or None. Left and right are the way the finger moves on screen, in every language. While Swipe to clear is off, Swipe actions is greyed out, since a swipe then does nothing. The lock-screen view follows the same settings.

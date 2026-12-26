@@ -47,6 +47,8 @@ DEFAULTS=(
   "global window_animation_scale 1.0"
   "global transition_animation_scale 1.0"
   "global animator_duration_scale null"
+  "global heads_up_notifications_enabled 1"
+  "secure accessibility_interactive_ui_timeout_ms null"
 )
 mkdir -p "$STATE"
 printf '%s\n' "$REPO" >"$STATE/worktree"

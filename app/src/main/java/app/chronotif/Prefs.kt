@@ -14,7 +14,8 @@ import app.chronotif.core.LockClock
 
 /**
  * What's kept across restarts: the settings (App levels among them), the last-check watermark, when
- * apps last notified, snoozes, pins, open times, currency rates, and Usage data waiting to be sent.
+ * apps last notified, snoozes, pins, open times, a clear waiting for its Undo time, currency rates,
+ * and Usage data waiting to be sent.
  */
 object Prefs {
     const val SHAPE_TAB = 0
@@ -425,6 +426,14 @@ object Prefs {
         if (kept != all) sp.edit().putStringSet("snoozed", kept).apply()
         return found
     }
+
+    /**
+     * Notifications cleared but not yet cancelled in Android, as "post time<TAB>key", while the
+     * clear can be undone (ADR 0099).
+     */
+    var clearing: Set<String>
+        get() = sp.getStringSet("clearing", null).orEmpty()
+        set(v) = if (v.isEmpty()) sp.edit().remove("clearing").apply() else sp.edit().putStringSet("clearing", v).apply()
 
     /** The status-bar swipe; it also needs Chronotif's accessibility service turned on. */
     var statusSwipeEnabled: Boolean

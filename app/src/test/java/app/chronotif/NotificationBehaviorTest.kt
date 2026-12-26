@@ -1495,14 +1495,23 @@ class NotificationBehaviorTest {
 
     // Swipe actions (ADR 0069).
 
-    /** What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes (key to until). */
-    private class Swipes(val cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
-        val snoozed: MutableList<Pair<String, Long>> = ArrayList())
+    /**
+     * What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes
+     * (key to until). Reading what was cleared ends the time to undo it.
+     */
+    private class Swipes(cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
+        val snoozed: MutableList<Pair<String, Long>> = ArrayList()) {
+        val cleared = cleared
+            get() {
+                UndoClear.finish()
+                return field
+            }
+    }
 
     private fun <T> withSwipingPanelList(block: (NotifList, LinearLayout, Swipes) -> T): T = withLockList { _, container ->
         val got = Swipes()
         val source = object : CardSource by CardSource.Real {
-            override fun dismissAll(entries: List<Entry>) { got.cleared += entries.map { it.key } }
+            override fun dismissAll(entries: List<Entry>) { got.cleared.addAll(entries.map { it.key }) }
             override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
                 got.pressed += e.key to a.semanticAction
                 return false
@@ -1917,6 +1926,7 @@ class NotificationBehaviorTest {
                     assertEquals("The band holds for the whole drag", band, card.swipe.current?.label)
                     touch(MotionEvent.ACTION_UP, 800f)
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+                    UndoClear.finish()
                     assertEquals("What the band said is what happens", listOf(if (late) "cleared" else "Mark as read"), did)
                     assertEquals("The next drag goes by what is known now", if (late) "Mark as read" else "Clear", card.swipePlan(1).band?.label)
                     // The next round's mail is a fresh one, not this one posted again.
@@ -2289,6 +2299,7 @@ class NotificationBehaviorTest {
             assertTrue("One message left: the chat stays in the system shade", dismissed.isEmpty())
             list.render()
             messageCard("two").onSwiped()
+            UndoClear.finish()
             assertEquals("Nothing left in Chronotif: the chat is cleared in Android too", listOf(e.key), dismissed)
         }
     }
@@ -2315,6 +2326,7 @@ class NotificationBehaviorTest {
             assertTrue("The chat still has an unread message", dismissed.isEmpty())
             assertTrue(shownTexts(container).toString(), "three" in shownTexts(container))
             swipeRight(messageCard(container, "three"))
+            UndoClear.finish()
             assertEquals("With its last message gone the chat is cleared", listOf(e.key), dismissed)
         }
     }
@@ -3439,6 +3451,7 @@ class NotificationBehaviorTest {
         withClearingPanelList { list, container, dismissed ->
             list.render()
             views(container).filterIsInstance<TextView>().single { it.text == "Clear" && it.isShownInTree() }.performClick()
+            UndoClear.finish()
             assertEquals(listOf(mail.key), dismissed)
             assertEquals(setOf(idOf(again, "seen")), NotifStore.hiddenMessages(again.key))
         }
@@ -3470,6 +3483,7 @@ class NotificationBehaviorTest {
         withClearingPanelList { list, container, dismissed ->
             list.render()
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }.card.onSwiped()
+            UndoClear.finish()
             assertEquals(listOf(next.key), dismissed)
         }
     }
@@ -3486,6 +3500,7 @@ class NotificationBehaviorTest {
             val stack = views(container).filterIsInstance<app.chronotif.ui.StackView>().single { it.isShownInTree() }
             stack.card.onSwiped()
             shadowOf(Looper.getMainLooper()).idle()
+            UndoClear.finish()
             assertEquals(listOf(other.key), dismissed)
             assertEquals(setOf(idOf(chat, "earlier half")), NotifStore.hiddenMessages(chat.key))
             list.render()

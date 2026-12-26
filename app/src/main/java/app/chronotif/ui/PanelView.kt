@@ -350,6 +350,8 @@ class PanelView(
     /** The panel left the screen, by any route: stop following, and record the check. */
     fun dismissed() {
         showing = false
+        // Nothing is left to undo it from.
+        list.source.undo?.finish()
         list.source.removeListener(render)
         main.removeCallbacks(ticker)
         // Coming back (the activity resuming) brings the cards up to date again.
