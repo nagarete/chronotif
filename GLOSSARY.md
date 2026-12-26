@@ -41,7 +41,7 @@ How a card's surface is drawn, apart from its colour and opacity: Flat or Glass.
 _Avoid_: Material, texture
 
 **Corner radius**:
-How round a card's corners are, 0 to 32 dp (22 unless changed), in the Panel, Search and the lock-screen view (ADR 0088). Slivers, compact cards and the Media player's artwork keep their share of it.
+How round a card's corners are, 0 to 32 dp (22 unless changed), in the Panel, Search and the lock-screen view (ADR 0088). Slivers, compact cards, the Media player's artwork and the pills beside the cards (Clear, "N running", an open stack's and a Preview's buttons, the lock-screen view's count) keep their share of it (ADR 0102).
 _Avoid_: Roundness, corner size, border radius
 
 **Glass**:

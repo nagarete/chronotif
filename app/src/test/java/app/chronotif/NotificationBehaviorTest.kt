@@ -4557,4 +4557,107 @@ class NotificationBehaviorTest {
             panel.dismissed()
         }
     }
+
+    /** The corner radii in px of every rounded shape drawn behind [v]'s views, leaving out what's inside a [skip]. */
+    private fun corners(v: View, skip: (View) -> Boolean = { false }): List<Pair<String, Float>> {
+        if (skip(v)) return emptyList()
+        val own = v.background.let { if (it is android.graphics.drawable.RippleDrawable) it.getDrawable(0) else it }
+        val name = (v as? TextView)?.text?.toString()?.ifEmpty { null } ?: v.contentDescription?.toString() ?: v.javaClass.simpleName
+        val mine = (own as? android.graphics.drawable.GradientDrawable)?.let { listOf(name to it.cornerRadius) }.orEmpty()
+        val group = v as? ViewGroup ?: return mine
+        return mine + (0 until group.childCount).flatMap { corners(group.getChildAt(it), skip) }
+    }
+
+    /** Pills are square on square cards, whichever of them are there, and [today]'s shape in dp at the default. */
+    private fun assertFollowCorner(cornerDp: Int, today: Map<String, Int>, found: List<Pair<String, Float>>) {
+        assertEquals("Missing from $found", emptySet<String>(), today.keys - found.map { it.first }.toSet())
+        for ((name, r) in found) {
+            if (cornerDp == 0) assertEquals("$name on square cards", 0f, r, 0f)
+            else today[name]?.let { assertEquals("$name by default", context.dp(it).toFloat(), r, 0f) }
+        }
+    }
+
+    @Test
+    fun everyPillInThePanelFollowsTheCornerRadius() {
+        plain("Lunch", 1000, 1, "example.mail")
+        plain("Trip", 1100, 2, "example.mail")
+        post(Notification.Builder(context, "sync").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Step counter").setOngoing(true).build(), 900, 3, "example.steps")
+        Prefs.markChecked(2000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                list.render()
+                views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+                assertFollowCorner(c, mapOf("Clear" to 15, "Show less" to 15, "1 running" to 15),
+                    corners(container) { it is app.chronotif.ui.CardView })
+            }
+        }
+        // Without Notification access the Panel only offers setup.
+        NotifStore.disconnect()
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                list.render()
+                assertFollowCorner(c, mapOf("Open setup" to 15), corners(container))
+            }
+        }
+    }
+
+    @Test
+    fun thePreviewsButtonsAndReplyBoxFollowTheCornerRadius() {
+        val pending = android.app.PendingIntent.getBroadcast(context, 9, Intent("example.reply"), android.app.PendingIntent.FLAG_MUTABLE)
+        val input = android.app.RemoteInput.Builder("reply").setLabel("Reply").build()
+        post(Notification.Builder(context, "mail").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Northbank").setContentText("Your code is 482913")
+            .addAction(Notification.Action.Builder(null, "Reply", pending).addRemoteInput(input).build()).build(), 1000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withPanelList { list, container ->
+                (container.context as Activity).setContentView(container)
+                list.render()
+                settleCodes()
+                val card = cardsIn(container).single()
+                fun check(open: List<String>, vararg shown: String) {
+                    card.performLongClick()
+                    settleCodes()
+                    val preview = views(container.rootView).filterIsInstance<app.chronotif.ui.CardPreview>().single()
+                    for (label in open) views(preview).filterIsInstance<TextView>().first { it.text.startsWith(label) }.performClick()
+                    val send = views(preview).single { it.contentDescription == "Send" }
+                    val buttons = shown.associateWith { 26 }
+                    // The Preview's card, then its buttons, then its reply box.
+                    val column = send.parent.parent as ViewGroup
+                    val found = corners(column.getChildAt(1)) { it is android.widget.TimePicker } + corners(column.getChildAt(2))
+                    assertFollowCorner(c, buttons + mapOf("Send" to 22), found)
+                    app.chronotif.ui.Overlay.dismissTop(container.rootView as ViewGroup)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+                }
+                check(emptyList(), "Copy 482913", "Reply", "Snooze", "Clear", "Pin", "App level")
+                check(listOf("Snooze"), "15 minutes", "Tomorrow morning")
+                check(listOf("Snooze", "Pick a time"))
+                check(listOf("Pin"), "Until I unpin")
+                check(listOf("App level", "This app"), "✓  Normal")
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun theLockScreensPillAndTheSetupSwitchersCustomiseFollowTheCornerRadius() {
+        plain("Old news", 500, 1, "example.news")
+        Prefs.markChecked(1000)
+        for (c in listOf(0, 22)) {
+            Prefs.cardCorner = c
+            withLockView { activity ->
+                val pill = corners(activity.window.decorView).filter { it.first == "1 earlier" }
+                assertFollowCorner(c, mapOf("1 earlier" to 15), pill)
+                val switcher = app.chronotif.ui.LockSetupSwitcher.show(activity.window.decorView, object : app.chronotif.ui.LockSetupSwitcher.Actions {
+                    override fun use(id: Int) {}
+                    override fun add() {}
+                    override fun customise(id: Int) {}
+                })!!
+                assertFollowCorner(c, mapOf("Customise" to 22), corners(switcher).filter { it.first == "Customise" })
+            }
+        }
+    }
 }

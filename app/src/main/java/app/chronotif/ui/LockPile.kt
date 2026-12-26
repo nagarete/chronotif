@@ -74,7 +74,7 @@ class LockPile(
     private val thumbRadius = pal.corner(MediaPlayerView.ART_RADIUS_DP)
     private val count = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
         gravity = Gravity.CENTER
-        background = pal.pressablePill(ctx.dp(15).toFloat())
+        background = pal.pressablePill()
         setPadding(ctx.dp(12), ctx.dp(7), ctx.dp(12), ctx.dp(7))
         setOnClickListener { open() }
     }

@@ -33,7 +33,8 @@
       "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
       "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it.",
       "The Panel now opens more smoothly.",
-      "A paused media player now has a × that closes it, when its app allows it."
+      "A paused media player now has a × that closes it, when its app allows it.",
+      "Clear and the other pills now follow the Corner radius slider."
     ]
   },
   "stable": [

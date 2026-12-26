@@ -1,5 +1,7 @@
 # Appearance may change the cards' shape
 
+Superseded in part by [ADR 0102](0102-pills-follow-the-corner-radius.md): pills follow Corner radius too.
+
 A tester asked: "Add option to set notification corner radius". ADR 0033 says Appearance changes colour and see-through, never layout. A card's corner radius is neither: it's the card's shape. This ADR lets Appearance change that shape too. Appearance still never changes layout: what shows, where it shows, or in what order.
 
 *Settings → Appearance → Cards* gets a **Corner radius** slider, 0 to 32 dp in steps of 2, at 22 dp by default. That's the radius cards had before the setting, so nothing changes until it's moved.

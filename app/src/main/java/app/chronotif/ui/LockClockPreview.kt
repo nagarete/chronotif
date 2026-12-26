@@ -76,7 +76,7 @@ class LockClockPreview(
         gravity = Gravity.CENTER_HORIZONTAL
         addView(Ui.text(context, 13f, pal.onScrim, bold = true, lines = 1).apply {
             text = context.getString(R.string.earlier_count, 3)
-            background = pal.pressablePill(dp(15).toFloat())
+            background = pal.pressablePill()
             setPadding(dp(12), dp(7), dp(12), dp(7))
         }, Ui.lp(-2))
     }
