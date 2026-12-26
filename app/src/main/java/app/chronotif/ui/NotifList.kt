@@ -23,6 +23,7 @@ import app.chronotif.Content
 import app.chronotif.NotifStore
 import app.chronotif.Prefs
 import app.chronotif.Entry
+import app.chronotif.ListenerService
 import app.chronotif.LockPolicy
 import app.chronotif.R
 import app.chronotif.SeenChannels
@@ -199,7 +200,7 @@ class NotifList(
     var shownUpTo = 0L
         private set
 
-    private val transition = LayoutTransition().apply {
+    private val transition = RowTransition().apply {
         enableTransitionType(LayoutTransition.CHANGING)
         setDuration(Motion.ms(200))
     }
@@ -233,6 +234,15 @@ class NotifList(
         openStacks += newStackId(key)
         openStacks += priorityStackId(key)
         openStacks += earlierStackId(key)
+    }
+
+    /** Access is granted, but Android has taken too long to connect the listener. */
+    private var settled = false
+    private var settling = false
+    private val settle = Runnable {
+        settling = false
+        settled = true
+        render()
     }
 
     fun render() {
@@ -297,8 +307,19 @@ class NotifList(
             }
         }
 
-        if (!source.connected) {
-            val off = !Prefs.enabled
+        if (source.connected) {
+            container.removeCallbacks(settle)
+            settling = false
+            settled = false
+        }
+        val off = !Prefs.enabled
+        if (!source.connected && !off && !settled && ListenerService.isEnabled(ctx)) {
+            // Android is still connecting, or reconnecting: no message yet, as the cards usually follow at once.
+            if (!settling) {
+                settling = true
+                container.postDelayed(settle, ListenerService.SETTLE_MS)
+            }
+        } else if (!source.connected) {
             rows += message(if (off) "m:off" else "m:access",
                 if (off) R.string.off_title else R.string.no_access_title,
                 if (off) R.string.off_body else R.string.no_access_body) {

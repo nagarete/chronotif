@@ -17,18 +17,22 @@
       "New installs start with a blue accent and the Button edge handle. Existing installs keep their look.",
       "A message that arrives late now shows as New instead of going straight to Earlier.",
       "A notification an app sends again with the same words now shows as New when your phone alerts for it.",
+      "With Find files on, Search keeps showing results while you type fast on a slower phone.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Fixed a card coming back after you clear it, in apps like Mattermost.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",
+      "Fixed the Panel briefly saying notification access is off after a restart.",
       "Appearance has a Corner radius slider for how round cards are.",
       "Cards with a one-time code have a button that copies it. From Android 15, codes must first be allowed over adb.",
       "Your replies now show under the message you answered, in chats like WhatsApp.",
+      "Photo thumbnails in Search show up sooner after you type fast.",
       "Android's own ongoing notifications, such as USB debugging, now show in New when they arrive.",
       "The lock screen now fills the room under the clock with your new notifications.",
       "Fixed Google Messages and Phone opening behind the Panel when you tap their banner.",
       "Settings pages are shorter and calmer, with every setting still there.",
       "The Tutorial is shorter and calmer, and its card stays in one place while you try things.",
-      "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it."
+      "In the Tutorial, one Back from Settings now returns to your step, and you make an action before placing it.",
+      "The Panel now opens more smoothly."
     ]
   },
   "stable": [

@@ -27,6 +27,9 @@ class ListenerService : NotificationListenerService() {
         var instance: ListenerService? = null
             private set
 
+        /** A listener the system is still binding looks disconnected for a moment after launch. */
+        const val SETTLE_MS = 2000L
+
         fun isEnabled(context: Context): Boolean {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val me = ComponentName(context, ListenerService::class.java)
