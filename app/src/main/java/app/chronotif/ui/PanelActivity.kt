@@ -28,30 +28,48 @@ class PanelActivity : Activity(), NotifList.Host {
     override val context: Context get() = this
 
     private lateinit var panel: PanelView
+    private var blur = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
-        val blur = Backdrop.blurBehind(window)
-        val seeIt = intent.getBooleanExtra(EXTRA_SEE_IT, false)
-        val source = if (seeIt) Tutorial.sampleSource(this) else Tutorial.source ?: CardSource.Real
-        panel = PanelView(this, this, blur, source = source, seeIt = seeIt) {
-            finish()
-            noTransition()
-        }
-        setContentView(panel)
-        handleFocus(intent)
+        blur = Backdrop.blurBehind(window)
+        showPanel()
 
         if (Build.VERSION.SDK_INT >= 33) {
             // Older versions fall back to the default back behaviour (finish).
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { panel.close() }
         }
+    }
+
+    private fun showPanel() {
+        val seeIt = intent.getBooleanExtra(EXTRA_SEE_IT, false)
+        val source = if (seeIt) Tutorial.sampleSource(this) else Tutorial.source ?: CardSource.Real
+        lateinit var view: PanelView
+        view = PanelView(this, this, blur, source = source, seeIt = seeIt) {
+            // One replaced while it was closing has nothing left to close.
+            if (view === panel) {
+                finish()
+                noTransition()
+            }
+        }
+        panel = view
+        setContentView(panel)
+        handleFocus(intent)
         panel.animateIn()
     }
 
+    /**
+     * Opened again. The panel on screen stays, a reply being typed included; one still closing gives
+     * way to a fresh one, and one that has just finished can't come back, so the opening is asked
+     * for again. Android has paused this activity by now, and [onResume] shows the new panel.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleFocus(intent)
+        if (isFinishing) return startActivity(intent)
+        if (!panel.isClosing) return handleFocus(intent)
+        setIntent(intent)
+        showPanel()
     }
 
     private fun handleFocus(intent: Intent?) {

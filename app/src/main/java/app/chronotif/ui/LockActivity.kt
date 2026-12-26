@@ -686,6 +686,7 @@ class LockActivity : Activity(), NotifList.Host {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) holding = false
             return true
         }
+        if (pull.onTouchDuringFade(ev)) return true
         // A Preview or the image viewer scrolls and swipes on its own; swiping up there isn't "unlock".
         val decor = window.decorView as android.view.ViewGroup
         if ((0 until decor.childCount).any { decor.getChildAt(it) is Overlay }) {

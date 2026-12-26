@@ -51,6 +51,7 @@ open class SearchActivity : Activity(), NotifList.Host {
     private var unlocking = false
     /** Opened over the lock screen by a kept intent, so a [LockedSearchActivity] took its place. */
     private var handedOver = false
+    private lateinit var root: FrameLayout
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = finish()
@@ -68,13 +69,28 @@ open class SearchActivity : Activity(), NotifList.Host {
         Ui.edgeToEdge(window)
         Backdrop.blurBehind(window)
         app.chronotif.AppShortcuts.reportUsed(this, app.chronotif.AppShortcuts.SEARCH)
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
         setContentView(root)
-        val query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
-        root.post { SearchOverlay.show(root, this, query) { finishQuietly() } }
+        root.post(::showSearch)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0)
         app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.SEARCH_ELSEWHERE)
+    }
+
+    private fun showSearch() {
+        SearchOverlay.show(root, this, intent.getStringExtra(EXTRA_QUERY).orEmpty()) { finishQuietly() }
+    }
+
+    /**
+     * Opened again. Search on screen keeps what's typed; one still closing gives way to a fresh one,
+     * and one that has just finished can't come back, so the opening is asked for again.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (isFinishing) return startActivity(intent)
+        if (!SearchOverlay.isClosing(root)) return
+        setIntent(intent)
+        showSearch()
     }
 
     // Opened over the tutorial screen (holding the edge handle), Search keeps a Tutorial run going.

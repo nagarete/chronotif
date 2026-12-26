@@ -95,14 +95,30 @@ class SearchOverlay private constructor(
         /** The file answers kept while Search is on screen, for a word typed on or deleted from. */
         private const val ANSWERS_KEPT = 24
 
-        /** Lays Search over [anchor]'s window. Nothing happens if something already covers it. */
+        /**
+         * Lays Search over [anchor]'s window. Nothing happens if something already covers it, except
+         * a Search that is closing: a fresh one takes its place, and the old one's onClosed never runs.
+         */
         fun show(anchor: View, host: NotifList.Host, query: String = "", onClosed: () -> Unit = {}): SearchOverlay? {
             val root = anchor.rootView as? ViewGroup ?: return null
-            if ((0 until root.childCount).any { root.getChildAt(it) is Overlay }) return null
+            val going = closingIn(root)
+            if ((0 until root.childCount).any { root.getChildAt(it).let { v -> v is Overlay && v !== going } }) return null
             val v = SearchOverlay(anchor.context, host, query, onClosed)
+            if (going != null) {
+                // Cancelled, the fade's end action doesn't run.
+                going.animate().cancel()
+                v.fadeFrom = going.alpha
+                root.removeView(going)
+            }
             root.addView(v, ViewGroup.LayoutParams(-1, -1))
             return v
         }
+
+        /** Whether [anchor]'s window has a Search still fading out. */
+        fun isClosing(anchor: View): Boolean = (anchor.rootView as? ViewGroup)?.let(::closingIn) != null
+
+        private fun closingIn(root: ViewGroup): SearchOverlay? =
+            (0 until root.childCount).firstNotNullOfOrNull { (root.getChildAt(it) as? SearchOverlay)?.takeIf { s -> s.closing } }
     }
 
     private val pal = Palette(context)
@@ -150,6 +166,8 @@ class SearchOverlay private constructor(
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
     private var closing = false
+    /** Where the fade in starts: above 0 when it took the place of one still fading out. */
+    private var fadeFrom = 0f
     private var keyboardUp = false
     /** Data arrived while off screen; shown once back on it. */
     private var stale = false
@@ -1515,7 +1533,7 @@ class SearchOverlay private constructor(
                 blurred += v
             }
         }
-        alpha = 0f
+        alpha = fadeFrom
         animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()
         if (Build.VERSION.SDK_INT >= 33) {
@@ -1577,7 +1595,8 @@ class SearchOverlay private constructor(
     private var tracker: VelocityTracker? = null
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (closing) return true
+        // Let through to the panel, where a touch that starts now can still pull Search open again.
+        if (closing) return ev.actionMasked != MotionEvent.ACTION_DOWN
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downY = ev.rawY
