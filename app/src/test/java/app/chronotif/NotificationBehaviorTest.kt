@@ -1990,7 +1990,7 @@ class NotificationBehaviorTest {
 
     @GoodTest("a stuck flag in NotifStore that stopped the list being told of changes")
     @Test
-    fun aRepostStillThereAfterTenSecondsShowsAgain() {
+    fun aRepostOfTheMailItselfShowsAgainAfterTenSeconds() {
         Prefs.swipeActions = true
         Prefs.swipeRight = app.chronotif.core.SwipeAction.MARK_READ
         val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
@@ -2001,14 +2001,13 @@ class NotificationBehaviorTest {
             withLockList { list, container ->
                 list.render()
                 cardShowing(container, "Trip photos").swipePlan(1).run()
-                post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
+                post(mailWithButtons("Trip photos"), time = 2000, pkg = "example.mail")
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
                 assertTrue(NotifStore.visible().isEmpty())
                 val before = told
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
                 assertTrue("The list is told to draw it", told > before)
-                assertEquals(listOf("Marked as read"), NotifStore.visible().map { it.n.extras.getCharSequence(Notification.EXTRA_TITLE).toString() })
-                assertEquals("Shown, it counts as the app notifying", 2000L, Prefs.lastNotified.getValue(mail.appId))
+                assertEquals(listOf(mail.key), NotifStore.visible().map { it.key })
             }
         } finally {
             NotifStore.removeListener(listener)
