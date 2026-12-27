@@ -107,7 +107,7 @@ class UndoClearListenerTest {
             }).build()
 
     private fun clear(vararg entries: Entry) =
-        UndoClear.start(entries.toList(), emptyMap(), entries.size, 5000, CardSource.Real::dismissAll)
+        UndoClear.start(entries.toList(), emptyMap(), entries.size, 5000, cancel = CardSource.Real::dismissAll)
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun held() = listener.activeNotifications.map { it.id }.toSet()

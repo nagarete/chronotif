@@ -22,6 +22,7 @@
       "With Find files on, Search keeps showing results while you type fast on a slower phone.",
       "Fixed an empty gap staying in the Panel for a few seconds after swiping a WhatsApp chat to Mark as read.",
       "Clearing a notification now leaves an Undo button in its place for 5 seconds.",
+      "Swipes set to Mark as read, Archive or Snooze can now be undone for 5 seconds too.",
       "Fixed a card coming back after you clear it, in apps like Mattermost.",
       "Fixed an extra card popping up after you mark an app's last notification as read.",
       "Fixed a new message being cleared along with older ones you swiped away in the same chat.",

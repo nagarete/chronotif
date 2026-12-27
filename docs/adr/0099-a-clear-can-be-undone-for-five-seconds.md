@@ -1,5 +1,7 @@
 # A clear can be undone for five seconds
 
+Superseded in part by [ADR 0105](0105-every-swipe-action-can-be-undone.md): swipes set to Mark as read, Archive or Snooze can be undone too.
+
 Superseding in part [ADR 0069](0069-swipe-actions-give-each-direction-its-own-action.md), which left out an undo because Android can't bring back a cleared notification.
 
 A tester asked for a way to bring back a card cleared by mistake. ADR 0069 turned an undo down for two reasons: nothing could undo a clear once Android had cancelled the notification, so only Snooze could have been undone, and an undo for one swipe action of five would mislead. The first no longer holds, because the cancelling can wait. Since the wait is only for clears, Undo now covers the action everyone has, and the row says "Cleared", so it promises nothing about the others.

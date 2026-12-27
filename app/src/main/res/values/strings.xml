@@ -48,6 +48,14 @@
     <string name="undo">Undo</string>
     <string name="cleared_one">Cleared</string>
     <string name="cleared_many">%d cleared</string>
+    <string name="read_one">Marked as read</string>
+    <string name="read_many">%d marked as read</string>
+    <string name="archived_one">Archived</string>
+    <string name="archived_many">%d archived</string>
+    <string name="snoozed_one">Snoozed</string>
+    <string name="snoozed_many">%d snoozed</string>
+    <string name="swiped_one">Swiped away</string>
+    <string name="swiped_many">%d swiped away</string>
     <string name="show_less">Show less</string>
     <string name="snooze">Snooze</string>
     <string name="snooze_15_minutes">15 minutes</string>

@@ -5,6 +5,7 @@ package app.chronotif
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
+import app.chronotif.core.SwipeAction
 
 /**
  * The last clear, while it can still be undone (ADR 0099). Android can't bring back a notification
@@ -13,18 +14,28 @@ import android.service.notification.StatusBarNotification
  * waiting are also kept in [Prefs], so a clear cut short by Chronotif's process ending is finished
  * once the listener connects again ([resume]). A notification that got something new since is no
  * longer the clear's, whatever happens to it next. Used on the main thread.
+ *
+ * A swipe's Mark as read, Archive or Snooze waits the same way, as a [Later] (ADR 0105). Those
+ * aren't kept in [Prefs]: cut short, nothing was done yet and the card is simply still there.
  */
 object UndoClear {
-    /** A clear of [count] cards, still undoable. */
+    /** What a swipe set to something else than Clear still has to do to [e], which [run] gets as it is by then. */
+    class Later(val e: Entry, val run: (Entry) -> Unit)
+
+    /** A clear of [count] cards, or another swipe action on them, still undoable. */
     class Offer internal constructor(
         val count: Int,
-        /** What hides each notification to cancel, by key. */
+        /** What was done to all of them, or null for a stack whose cards didn't all get the same. */
+        val done: SwipeAction?,
+        /** What to run instead of cancelling, by key. */
+        internal val later: Map<String, (Entry) -> Unit>,
+        /** What hides each notification, by key. */
         internal val hides: Map<String, NotifStore.Swiped>,
         /** The messages this clear hid, by notification key. */
         internal val messages: Map<String, Set<String>>,
         internal val cancel: (List<Entry>) -> Unit,
     ) {
-        /** The notifications still to be cancelled, as they are now. */
+        /** The notifications still to be dealt with, as they are now. */
         internal fun left(): List<Entry> = hides.values.filter(NotifStore::holds).mapNotNull { NotifStore.get(it.key) }
 
         /** The messages Undo would show again: none in a card that was swiped away since. */
@@ -49,9 +60,13 @@ object UndoClear {
     /**
      * Hides [entries]' cards and [messages] (by notification key) for [undoMs], then has [cancel]
      * take away the notifications still hidden. One that got something new meanwhile shows it and
-     * stays. Finishes the clear before it.
+     * stays. [later] is hidden the same way, and each one still hidden is run instead; a new
+     * message in one brings back all of its card, since nothing was done to it. Finishes the clear before it.
      */
-    fun start(entries: List<Entry>, messages: Map<String, Set<String>>, count: Int, undoMs: Long, cancel: (List<Entry>) -> Unit) {
+    fun start(
+        entries: List<Entry>, messages: Map<String, Set<String>>, count: Int, undoMs: Long,
+        later: List<Later> = emptyList(), done: SwipeAction? = SwipeAction.CLEAR, cancel: (List<Entry>) -> Unit,
+    ) {
         finish()
         val clearable = entries.filter { it.clearable }
         // A cleared chat's messages count as cleared even if a new one brings the chat back.
@@ -59,8 +74,9 @@ object UndoClear {
         val hiding = said.mapValues { (key, ids) -> ids - NotifStore.hiddenMessages(key) }.filterValues { it.isNotEmpty() }
         for ((key, ids) in messages) ids.forEach { NotifStore.hideMessage(key, it) }
         // Longer than the Undo time, so its end is always [finish]'s.
-        val hides = clearable.mapNotNull { NotifStore.hideUntilGone(it, undoMs + GONE_MS, cleared = true) }.associateBy { it.key }
-        current = Offer(count, hides, hiding, cancel).also(::keep)
+        val hides = clearable.mapNotNull { NotifStore.hideUntilGone(it, undoMs + GONE_MS, cleared = true) } +
+            later.mapNotNull { NotifStore.hideUntilGone(it.e, undoMs + GONE_MS, untouched = true) }
+        current = Offer(count, done, later.associate { it.e.key to it.run }, hides.associateBy { it.key }, hiding, cancel).also(::keep)
         main.postDelayed(timeUp, undoMs)
     }
 
@@ -70,7 +86,7 @@ object UndoClear {
     }
 
     private fun keep(o: Offer) {
-        Prefs.clearing = o.left().mapTo(HashSet()) { mark(it.sbn) }
+        Prefs.clearing = o.left().filter { it.key !in o.later }.mapTo(HashSet()) { mark(it.sbn) }
     }
 
     /** Brings back what the last clear took. */
@@ -83,15 +99,17 @@ object UndoClear {
         for ((key, ids) in back) NotifStore.showAgain(key, o.hides[key], ids)
     }
 
-    /** Ends the chance to undo: the notifications go for good. */
+    /** Ends the chance to undo: the notifications go for good, and what waited is done. */
     fun finish() {
         val o = current ?: return
         current = null
         main.removeCallbacks(timeUp)
-        val left = o.left()
+        val (waiting, left) = o.left().partition { it.key in o.later }
         // Hidden from now, not from the clear: this may run late, after the main thread was busy.
         left.forEach { NotifStore.hideUntilGone(it, GONE_MS, cleared = true) }
         if (left.isNotEmpty()) o.cancel(left)
+        // Not on a summary with a new notification in its group: that one would be marked or snoozed unseen.
+        waiting.filterNot { NotifStore.takesOthers(it, o.hides.keys) }.forEach { o.later.getValue(it.key)(it) }
         Prefs.clearing = emptySet()
         NotifStore.changed()
     }

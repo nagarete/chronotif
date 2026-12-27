@@ -152,7 +152,7 @@ The list's order as it was when the Panel opened or the lock-screen view woke, m
 _Avoid_: Frozen order, sticky order, paused sorting
 
 **Undo row**:
-The thin row "Cleared · Undo" that takes a cleared card's place for 5 seconds; tapping it brings back what that clear took. Android cancels the notifications only once it goes. One row covers a whole stack or section, and only the last clear has one (ADR 0099).
+The thin row "Cleared · Undo" that takes a cleared card's place for 5 seconds; tapping it brings back what that clear took. Android cancels the notifications only once it goes. One row covers a whole stack or section, and only the last clear has one (ADR 0099). A swipe set to Mark as read, Archive or Snooze leaves one too, "Marked as read · Undo", and is done only once it goes (ADR 0105).
 _Avoid_: Snackbar, toast, undo bar
 
 **Swipe action**:

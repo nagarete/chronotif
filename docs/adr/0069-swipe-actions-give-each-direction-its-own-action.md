@@ -1,5 +1,7 @@
 # Swipe actions give each direction its own action
 
+Superseded in part by [ADR 0105](0105-every-swipe-action-can-be-undone.md): Mark as read, Archive and Snooze can be undone for 5 seconds too.
+
 Superseded in part by [ADR 0072](0072-swipe-actions-find-gmails-buttons-by-its-own-titles.md): an app that leaves its buttons untagged, such as Gmail, has them found by its own titles for them.
 
 Superseded in part by [ADR 0094](0094-a-swipes-snooze-length-can-be-custom.md): the Snooze length can also be a Custom length.
