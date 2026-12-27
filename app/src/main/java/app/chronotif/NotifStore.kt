@@ -273,6 +273,22 @@ object NotifStore {
     }
 
     /**
+     * [gone] left its group. When that was the app's answer to a button Chronotif pressed ([pressed])
+     * and only the group's summary is left, the summary would show as one more card until the app
+     * takes it away too. It's hidden for what is left of [CONFIRMATION_MS], then cancelled (ADR 0104).
+     */
+    private fun hideLeftSummary(gone: Entry) {
+        val press = presses[gone.key] ?: return
+        val left = press.at + CONFIRMATION_MS - SystemClock.elapsedRealtime()
+        if (left <= 0) return
+        for (summary in emptiedSummaries(gone)) {
+            // Longer than the wait, so it doesn't show while Android takes it away.
+            val hidden = hideUntilGone(summary, left + 900) ?: continue
+            main.postDelayed({ if (holds(hidden)) get(hidden.key)?.let(Act::dismiss) }, left)
+        }
+    }
+
+    /**
      * Whether cancelling [e] would take along notifications not in [going]: Android cancels a group
      * with its summary, so one that arrived just before would go unseen.
      */
@@ -372,7 +388,7 @@ object NotifStore {
     }
 
     fun remove(key: String, map: RankingMap?) {
-        entries.remove(key)
+        val gone = entries.remove(key)
         hidden.remove(key)
         swiped.remove(key)?.let(main::removeCallbacksAndMessages)
         // The press stays until its time is up: an app may cancel first and then post its confirmation.
@@ -382,6 +398,7 @@ object NotifStore {
         // A snoozed card keeps its pin for when it comes back.
         if (Prefs.pinnedUntil(key) != 0L) Prefs.forgetPins(entries.keys)
         map?.let(::rerank)
+        gone?.let(::hideLeftSummary)
         changed()
     }
 
@@ -457,6 +474,8 @@ object NotifStore {
             hideCleared(sbn.key, it)
         }
         entries[sbn.key] = e
+        // An app's confirmation may be posted outside the group its notification was in.
+        if (last != null && last.groupId != e.groupId) hideLeftSummary(last)
         SeenChannels.note(e)
         if (e.key !in confirming) noteNotified(e)
         if (e.kind == Kind.NOTIFICATION && alertTime < postTime && !main.hasCallbacks(saveRefreshed)) {

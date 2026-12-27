@@ -136,6 +136,65 @@ class ConfirmationTest {
         assertEquals("The confirmation stays behind the mail", listOf("Lunch on Friday"), shown())
     }
 
+    private fun grouped(subject: String) = notification(subject, "Archive", "Mark as read", group = "inbox")
+    private fun summary(words: String) = notification(words, group = "inbox", summary = true)
+
+    /** Gmail takes [sbn] away itself, as it does once a mail is read. */
+    private fun takenAway(sbn: StatusBarNotification) {
+        listener.cancelNotification(sbn.key)
+        listener.onNotificationRemoved(sbn, ranking, NotificationListenerService.REASON_APP_CANCEL)
+    }
+
+    @GoodTest("a second card popping up after Mark as read on an app's only card, there to be cleared again")
+    @Test fun `the summary left after the app takes a read card away never shows, and goes after ten seconds`() {
+        val left = post(summary("1 new mail"), 1000, id = 2)
+        val sbn = post(grouped("Trip photos"), 1000)
+        NotifStore.pressed(sbn.key)
+        pass(2)
+        takenAway(sbn)
+        assertTrue(shown().isEmpty())
+        pass(7)
+        assertTrue(shown().isEmpty())
+        assertEquals("Gmail may still take it away itself", listOf(left.key), active())
+        pass(1)
+        assertTrue(active().isEmpty())
+        assertTrue(shown().isEmpty())
+    }
+
+    @Test fun `a confirmation outside the group doesn't uncover the summary`() {
+        post(summary("1 new mail"), 1000, id = 2)
+        val sbn = post(grouped("Trip photos"), 1000)
+        NotifStore.pressed(sbn.key)
+        post(notification("Marked as read", "Undo"), 2000)
+        assertTrue(shown().isEmpty())
+        pass(4)
+        takenAway(sbn)
+        assertTrue(shown().isEmpty())
+    }
+
+    @GoodTest("a mail that arrives right after Mark as read being cancelled along with its group")
+    @Test fun `a mail that arrives in the group keeps the summary, and shows`() {
+        val left = post(summary("1 new mail"), 1000, id = 2)
+        val sbn = post(grouped("Trip photos"), 1000)
+        NotifStore.pressed(sbn.key)
+        takenAway(sbn)
+        val other = post(grouped("Lunch on Friday"), 3000, id = 3)
+        pass(15)
+        assertEquals(setOf(left.key, other.key), active().toSet())
+        assertEquals(listOf("Lunch on Friday"), shown())
+    }
+
+    @Test fun `a summary with new words shows and stays`() {
+        val left = post(summary("1 new mail"), 1000, id = 2)
+        val sbn = post(grouped("Trip photos"), 1000)
+        NotifStore.pressed(sbn.key)
+        takenAway(sbn)
+        post(summary("Leo Martin: Lunch on Friday"), 3000, id = 2)
+        assertEquals(listOf("Leo Martin: Lunch on Friday"), shown())
+        pass(15)
+        assertEquals(listOf(left.key), active())
+    }
+
     @Test fun `with nothing else in the group it goes, summary or not`() {
         val summary = post(notification("Trip photos", "Archive", "Mark as read", group = "inbox", summary = true), 1000)
         NotifStore.pressed(summary.key)
