@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.sign
@@ -50,6 +51,13 @@ class SwipeDismiss(
     /** The drag under way was stopped because the view can no longer be swiped away. */
     private var refused = false
     private var drawn: BandDrawable? = null
+    /** Where [drawn] is, kept because a card taken out of the list no longer has its parent. */
+    private var drawnOn: ViewGroup? = null
+    /** The list can drop the card at any point of a swipe, and the end of an animation may then never come. */
+    private val dropped = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {}
+        override fun onViewDetachedFromWindow(v: View) = hideBand(v)
+    }
     private var left: Plan? = null
     private var right: Plan? = null
     /** The band the view is sliding over now, None's included. */
@@ -199,14 +207,16 @@ class SwipeDismiss(
      * the parent's children, so it only fills the strip between the view's place and where it is.
      */
     private fun showBand(v: View, b: Band?) {
-        val parent = v.parent as? android.view.ViewGroup
+        val parent = v.parent as? ViewGroup
         if (b == null || parent == null) {
             hideBand(v)
             return
         }
         val d = drawn ?: BandDrawable(v.context, v, bandRadius).also {
             drawn = it
+            drawnOn = parent
             parent.overlay.add(it)
+            v.addOnAttachStateChangeListener(dropped)
         }
         d.band = b
         d.setBounds(v.left, v.top, v.right, v.bottom)
@@ -216,7 +226,9 @@ class SwipeDismiss(
     private fun hideBand(v: View) {
         val d = drawn ?: return
         drawn = null
-        (v.parent as? android.view.ViewGroup)?.overlay?.remove(d)
+        drawnOn?.overlay?.remove(d)
+        drawnOn = null
+        v.removeOnAttachStateChangeListener(dropped)
     }
 
     /** A rounded band the size of the card, clipped to the strip the card has slid off. */

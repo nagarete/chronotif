@@ -1878,6 +1878,37 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** What is drawn over [container]'s cards: a swipe's band, or one left behind. */
+    private fun bandsOver(container: LinearLayout): Int {
+        val group = ReflectionHelpers.callInstanceMethod<View>(container.overlay, "getOverlayView")
+        return ReflectionHelpers.getField<List<*>?>(group, "mDrawables")?.size ?: 0
+    }
+
+    @GoodTest("a grey \"Clear\" card that stayed in the Panel, answering nothing, until Chronotif was force-stopped")
+    @Test
+    fun aCardGoneDuringItsSwipeTakesTheBandWithIt() {
+        Prefs.swipeActions = true
+        for (released in listOf(false, true)) {
+            val e = post(mailWithButtons("Trip photos"), pkg = "example.mail")
+            withSwipingPanelList { list, container, _ ->
+                // In a window, so a card taken out of the list is told it left.
+                (container.context as Activity).setContentView(container)
+                val card = cardShowing(container, "Trip photos")
+                measure(card, 1000)
+                fun touch(action: Int, x: Float) = card.swipe.onTouch(card, MotionEvent.obtain(0, 0, action, x, 50f, 0))
+                touch(MotionEvent.ACTION_DOWN, 100f)
+                touch(MotionEvent.ACTION_MOVE, 400f)
+                assertEquals(1, bandsOver(container))
+                if (released) touch(MotionEvent.ACTION_UP, 800f)
+                // Its app took it away, as Gmail does with "Marked as read".
+                NotifStore.remove(e.key, ranking)
+                list.render()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+                assertEquals("released: $released", 0, bandsOver(container))
+            }
+        }
+    }
+
     private fun mailAsGmail() = untaggedMail("Trip photos", "Archive", "Mark as read", "Reply")
 
     /** What Gmail posts in place of a mail once its Mark as read, Archive or Delete is pressed (ADR 0080). */
