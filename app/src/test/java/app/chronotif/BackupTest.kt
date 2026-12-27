@@ -71,7 +71,7 @@ class BackupTest {
 
     /** An install that has started a version from before the split, with a few settings picked. */
     private fun beforeTheSplit() = put(settings, onPhone + mapOf(
-        "defaults_0_2_7" to true, "defaults_0_3_3" to true, "defaults_handle_opacity" to true, "defaults_blue_button" to true,
+        "defaults_0_2_7" to true, "defaults_0_3_3" to true, "defaults_handle_opacity" to true, "defaults_blue_button" to true, "defaults_hold_none" to true,
         "handle_opacity" to 60, "lock_mode" to Prefs.LOCK_OFF, "app_levels" to setOf("example.chat|0\u001FPRIORITY\u001F3"),
         "usage_data" to false, "support_since" to 13L,
     ))

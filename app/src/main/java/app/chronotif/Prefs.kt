@@ -110,6 +110,7 @@ object Prefs {
         val old = lazy(LazyThreadSafetyMode.NONE) { existingInstall() }
         keepOldDefaults(old)
         keepOldGestures(old)
+        keepOldHold(old)
         keepOldOpacity(old)
         keepOldLook(old)
         splitCountFromLook()
@@ -153,7 +154,7 @@ object Prefs {
 
     /**
      * The edge handle's defaults changed in 0.3.3 (ADR 0024): tap and swipe inward open Search and
-     * hold is Sleep. An install from before keeps the map it had, written into each gesture it
+     * hold was Sleep until ADR 0107. An install from before keeps the map it had, written into each gesture it
      * never set, so nobody's handle changes under their finger. Runs once.
      */
     private fun keepOldGestures(old: Lazy<Boolean>) = once(GESTURES_SETTLED, old) { edit ->
@@ -163,6 +164,18 @@ object Prefs {
     }
 
     private const val GESTURES_SETTLED = "defaults_0_3_3"
+
+    /**
+     * On a new install a hold on the edge handle only moves it (ADR 0107). An install from before
+     * keeps Sleep if it never set Hold; one from before 0.3.3 has its own from [keepOldGestures],
+     * which runs first. Runs once.
+     */
+    private fun keepOldHold(old: Lazy<Boolean>) = once(HOLD_SETTLED, old) { edit ->
+        val key = "handle_gesture_${app.chronotif.core.HandleGesture.HOLD.key}"
+        if (!sp.contains(key)) edit.putString(key, app.chronotif.core.HandleAction.SLEEP.key)
+    }
+
+    private const val HOLD_SETTLED = "defaults_hold_none"
 
     /**
      * A new install's edge handle starts faint, at [HANDLE_OPACITY_NEW]. An install from before
@@ -762,7 +775,7 @@ object Prefs {
         get() = sp.getInt("handle_pending_rgb", 0xFF9F0A)
         set(v) = sp.edit().putInt("handle_pending_rgb", v and 0xFFFFFF).apply()
 
-    /** What each Handle gesture does (ADR 0022); unset, a new install's default (ADR 0024). */
+    /** What each Handle gesture does (ADR 0022); unset, a new install's default (ADR 0024, ADR 0107). */
     fun handleAction(g: app.chronotif.core.HandleGesture): app.chronotif.core.HandleAction =
         app.chronotif.core.HandleAction.of(sp.getString("handle_gesture_${g.key}", null), g.default)
 

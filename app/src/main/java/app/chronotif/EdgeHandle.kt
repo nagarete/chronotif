@@ -42,8 +42,9 @@ internal fun Context.overlayContext(): Context =
 /**
  * An always-available handle on the screen edge, in the shape and style the user picks. Each
  * Handle gesture runs the action the user set for it (ADR 0022): on a new install a tap or a swipe
- * inward opens Search, a swipe down the panel, and a hold is Sleep (ADR 0024). Hold it and drag to
- * move it: it snaps to the nearer side at the height it's let go.
+ * inward opens Search, a swipe down the panel, and a hold only moves it (ADR 0107). Hold it and drag to
+ * move it: it snaps to the nearer side at the height it's let go. Held still, the hold's action, if it has one, runs
+ * without waiting for the finger to lift (ADR 0106).
  * What's drawn spans the area that takes touches, so it's easy to hit and never catches a touch
  * where nothing shows, except the thin line and the Button, which sit in a wider touch area. It
  * lights up while anything is NEW, in the accent colour unless another (or none) is picked, and
@@ -120,6 +121,12 @@ class EdgeHandle(service: Context) {
         /** How long a let-go handle stays at full strength, then how long it takes to fade back, in ms. */
         private const val SETTLE_DELAY = 2000L
         private const val SETTLE_FADE = 500L
+
+        /**
+         * How long after the buzz a hold that hasn't moved runs its action (ADR 0106), in ms: time to
+         * start a drag. Longer for someone who set a longer touch-and-hold delay in Android.
+         */
+        private fun dragTime() = maxOf(500L, ViewConfiguration.getLongPressTimeout().toLong())
 
         /** The number a settings preview draws when Count is on, so Count size shows. */
         private const val PREVIEW_COUNT = 12
@@ -380,7 +387,7 @@ class EdgeHandle(service: Context) {
         private val trigger = context.dp(22).toFloat()
         private val tab = RectF()
         private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-        /** Held past the long-press time: lifting runs the Hold action, dragging moves the handle. */
+        /** Held past the long-press time: dragging moves the handle, lifting or [heldOn] runs the Hold action. */
         private var held = false
         private var dragging = false
         private var downX = 0f
@@ -568,7 +575,10 @@ class EdgeHandle(service: Context) {
                 }
                 MotionEvent.ACTION_MOVE -> when {
                     held -> {
-                        if (!dragging && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) dragging = true
+                        if (!dragging && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) {
+                            dragging = true
+                            removeCallbacks(heldOn)
+                        }
                         if (dragging) onDrag(e.rawX, e.rawY)
                     }
                     !fired -> {
@@ -582,7 +592,7 @@ class EdgeHandle(service: Context) {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    removeCallbacks(longPress)
+                    stopHold()
                     settle()
                     when {
                         dragging -> onDrop(e.rawX, e.rawY)
@@ -591,7 +601,7 @@ class EdgeHandle(service: Context) {
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    removeCallbacks(longPress)
+                    stopHold()
                     settle()
                     if (dragging) onDrop(e.rawX, e.rawY)
                 }
@@ -639,14 +649,33 @@ class EdgeHandle(service: Context) {
         }
 
         /**
-         * Held: the buzz says it can be moved now. Let go without moving and the Hold action runs;
-         * drag and the handle follows.
+         * Held: the buzz says it can be moved now. Drag and the handle follows; let go without
+         * moving, or keep holding, and the Hold action runs.
          */
         private val longPress = Runnable {
             if (fired) return@Runnable
             fired = true
             held = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            // With nothing to run, the handle can be dragged however long it's held.
+            if (Prefs.handleAction(HandleGesture.HOLD) != HandleAction.NONE) postDelayed(heldOn, dragTime())
+        }
+
+        /** Still held in place: the rest of this touch does nothing. Clicks, as it comes a while after the buzz. */
+        private val heldOn = Runnable {
+            held = false
+            fire(HandleGesture.HOLD)
+        }
+
+        private fun stopHold() {
+            removeCallbacks(longPress)
+            removeCallbacks(heldOn)
+        }
+
+        /** The handle can be taken away mid-hold, such as when Chronotif is switched off. */
+        override fun onDetachedFromWindow() {
+            stopHold()
+            super.onDetachedFromWindow()
         }
 
         /** Runs [g]'s action, with a click unless it has none or the hold already buzzed. */

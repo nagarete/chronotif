@@ -364,6 +364,7 @@ class TutorialTest {
         val notes = ArrayList<CharSequence>()
         val note = HandleActions.Note { _, text, _ -> notes += text }
         val hold = app.chronotif.core.HandleGesture.HOLD
+        Prefs.setHandleAction(hold, app.chronotif.core.HandleAction.SLEEP, null)
         assertFalse("Outside the part, gestures run", Tutorial.holdsGesture(context, hold, note))
         val r = Tutorial.start(context, Tutorial.Part.HANDLE)
         Tutorial.shown(Tutorial.Surface.SCREEN, true)

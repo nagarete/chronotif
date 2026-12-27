@@ -9,7 +9,7 @@ Setup help, notification behaviour, privacy rules, and development details.
 | Piece | What it does | Cost when idle |
 |---|---|---|
 | Notification listener | Mirrors active notifications in memory; opens/dismisses/acts on them | Event-driven, no polling |
-| Edge handle | A small button on the screen edge. Tap it for Search, swipe down on it for the panel, hold it for Sleep, or pick what each gesture does. Tinted with your accent colour while something is NEW | One tiny overlay window, no timers |
+| Edge handle | A small button on the screen edge. Tap it for Search, swipe down on it for the panel, hold and drag to move it, or pick what each gesture does. Tinted with your accent colour while something is NEW | One tiny overlay window, no timers |
 | Status-bar swipe (optional) | An invisible touch area on the left half of the status bar. Tap or swipe down there to open the panel instead of the system notifications | Two tiny overlay windows, no timers |
 | Quick Settings tile | Another way into the panel; shows "N new" | Only when the shade is open |
 | Panel | The shade-like screen: blurred backdrop, calls and media, NEW / EARLIER, collapsed Running. Drawn over the current app like the system shade, so videos and games keep running underneath | Exists only while open |
