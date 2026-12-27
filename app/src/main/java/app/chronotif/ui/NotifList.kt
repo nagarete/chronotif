@@ -506,9 +506,9 @@ class NotifList(
         shownIds = ids
         if (offer == null) return
         val at = undoAbove.firstOrNull { it in now }?.let(ids::indexOf) ?: rows.size
-        rows.add(at, undoRow(offer.count))
+        rows.add(at, undoRow(offer))
         if (onLock) restUndo(ids, at, cards)
-        if (fresh) container.announceForAccessibility(clearedLabel(offer.count) + ". " + ctx.getString(R.string.undo))
+        if (fresh) container.announceForAccessibility(doneLabel(offer) + ". " + ctx.getString(R.string.undo))
     }
 
     /**
@@ -529,11 +529,19 @@ class NotifList(
         }
     }
 
-    private fun clearedLabel(count: Int) =
-        if (count == 1) ctx.getString(R.string.cleared_one) else ctx.getString(R.string.cleared_many, count)
+    private fun doneLabel(offer: UndoClear.Offer): String {
+        val (one, many) = when (offer.done) {
+            SwipeAction.CLEAR -> R.string.cleared_one to R.string.cleared_many
+            SwipeAction.MARK_READ -> R.string.read_one to R.string.read_many
+            SwipeAction.ARCHIVE -> R.string.archived_one to R.string.archived_many
+            SwipeAction.SNOOZE -> R.string.snoozed_one to R.string.snoozed_many
+            SwipeAction.NONE, null -> R.string.swiped_one to R.string.swiped_many
+        }
+        return if (offer.count == 1) ctx.getString(one) else ctx.getString(many, offer.count)
+    }
 
     /** All of it undoes, so a tap that just misses the word doesn't close the Panel or unlock. */
-    private fun undoRow(count: Int) = Row(UNDO_ROW, {
+    private fun undoRow(offer: UndoClear.Offer) = Row(UNDO_ROW, {
         LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -549,7 +557,7 @@ class NotifList(
         }
     }) { v ->
         v as LinearLayout
-        val label = clearedLabel(count)
+        val label = doneLabel(offer)
         (v.getChildAt(0) as TextView).text = label
         v.contentDescription = label + ". " + ctx.getString(R.string.undo)
         v.layoutParams = gap(8)
@@ -724,10 +732,14 @@ class NotifList(
         return ids.isNotEmpty() && (source.hiddenMessages(e.key) + clearing).containsAll(ids)
     }
 
-    /** What one Clear takes: whole notifications, messages by their notification's key, and the cards that is. */
-    private class Clearing(val entries: List<Entry>, val messages: Map<String, Set<String>>, val cards: Int)
+    /**
+     * What one Clear takes: whole notifications, messages by their notification's key, and the cards
+     * that is. A swipe set to something else puts what it does in [later], and names it in [done].
+     */
+    private class Clearing(val entries: List<Entry>, val messages: Map<String, Set<String>>, val cards: Int,
+        val later: List<UndoClear.Later> = emptyList(), val done: SwipeAction? = SwipeAction.CLEAR)
 
-    /** The clears of a swipe that does something else to other cards of its stack, to go as one. */
+    /** What a swipe on a stack does to each of its cards, to go as one. */
     private var gathering: ArrayList<Clearing>? = null
 
     private fun clear(c: Clearing) {
@@ -740,7 +752,7 @@ class NotifList(
         val entries = (c.entries + emptied).distinctBy { it.key }
         val undo = source.undo
         if (undo != null) {
-            undo.start(entries, c.messages, c.cards, undoMs(), source::dismissAll)
+            undo.start(entries, c.messages, c.cards, undoMs(), c.later, c.done, source::dismissAll)
         } else {
             for ((key, ids) in c.messages) ids.forEach { source.hideMessage(key, it) }
             if (entries.isNotEmpty()) source.dismissAll(entries)
@@ -760,7 +772,8 @@ class NotifList(
         if (all.isEmpty()) return
         val messages = HashMap<String, Set<String>>()
         for (c in all) for ((key, ids) in c.messages) messages.merge(key, ids) { a, b -> a + b }
-        clear(Clearing(all.flatMap { it.entries }, messages, all.sumOf { it.cards }))
+        clear(Clearing(all.flatMap { it.entries }, messages, all.sumOf { it.cards }, all.flatMap { it.later },
+            all.map { it.done }.distinct().singleOrNull()))
     }
 
     /**
@@ -1102,7 +1115,7 @@ class NotifList(
                         when (each[i]) {
                             SwipeAction.CLEAR -> t.clear()
                             SwipeAction.SNOOZE -> snoozeFromSwipe(t.e)
-                            SwipeAction.MARK_READ, SwipeAction.ARCHIVE -> buttons[i]?.let { press(t.e, it) }
+                            SwipeAction.MARK_READ, SwipeAction.ARCHIVE -> buttons[i]?.let { press(t.e, it, each[i]) }
                             SwipeAction.NONE -> {}
                         }
                     }
@@ -1111,18 +1124,50 @@ class NotifList(
         }
     }
 
+    /** Until a time counted from the swipe, whether or not the snooze first waits for Undo. */
     private fun snoozeFromSwipe(e: Entry) {
-        hideUntilGone(listOf(e))
-        source.snooze(e, SnoozeLength.until(System.currentTimeMillis()))
+        val until = SnoozeLength.until(System.currentTimeMillis())
+        val snooze = { now: Entry ->
+            source.hideUntilGone(now, GONE_WAIT_MS)
+            source.snooze(now, until)
+        }
+        if (source.undo == null) {
+            snooze(e)
+            render()
+        } else {
+            clear(Clearing(emptyList(), emptyMap(), 1, listOf(UndoClear.Later(e, snooze)), SwipeAction.SNOOZE))
+        }
     }
 
-    /** Presses the app's own button, unlocking first on the lock screen when it needs that, as its card's button would. */
-    private fun press(e: Entry, button: Notification.Action) {
+    /**
+     * Whether pressing [a] can wait for Undo (ADR 0105): not when it opens something, which would
+     * come up seconds after the swipe, nor when the lock screen has to ask for an unlock first.
+     */
+    private fun canWait(a: Notification.Action): Boolean =
+        source.undo != null && a.actionIntent?.let(Act::launchesActivity) == false && !(onLock && Act.needsUnlock(a))
+
+    /**
+     * Presses the app's own [button] for [action], once it can't be undone any more. One that can't
+     * wait is pressed now, unlocking first on the lock screen when it needs that, as its card's button would.
+     */
+    private fun press(e: Entry, button: Notification.Action, action: SwipeAction) {
         val live = live(e)
         val now = AppButtons.same(live, button)
         if (now == null) {
             // The app took the button away during the drag: the card comes straight back.
             render()
+            return
+        }
+        if (canWait(now)) {
+            val context = host.context
+            val later = UndoClear.Later(e) { left ->
+                // The app may have taken the button away meanwhile: the card then comes back.
+                AppButtons.same(left, button)?.let {
+                    source.hideUntilGone(left, NotifStore.CONFIRMATION_MS)
+                    source.action(context, left, it)
+                }
+            }
+            clear(Clearing(emptyList(), emptyMap(), 1, listOf(later), action))
             return
         }
         // Apps take the card away once it's read or archived, WhatsApp a few seconds later. If one

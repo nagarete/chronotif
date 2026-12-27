@@ -47,12 +47,22 @@ class UndoClearTest {
     private lateinit var list: NotifList
     /** What Android was asked to cancel, by notification id. */
     private val cancelled = ArrayList<Int>()
+    /** Whose button was pressed, by notification id. */
+    private val pressed = ArrayList<Int>()
+    /** Until when each was snoozed, by notification id. */
+    private val snoozed = HashMap<Int, Long>()
 
     private val source = object : CardSource by CardSource.Real {
         override fun dismissAll(entries: List<Entry>) {
             cancelled += entries.map { it.sbn.id }
         }
-        override fun action(context: Context, e: Entry, a: Notification.Action) = false
+        override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
+            pressed += e.sbn.id
+            return false
+        }
+        override fun snooze(e: Entry, until: Long) {
+            snoozed[e.sbn.id] = until
+        }
         override fun dismissMedia(context: Context, e: Entry) = true
     }
 
@@ -284,22 +294,117 @@ class UndoClearTest {
         assertEquals(1, NotifStore.hiddenMessages(e.key).size)
     }
 
-    @Test fun `a swipe that clears some of a stack and marks the rest is one clear`() {
+    private fun readable(n: Notification, opens: Boolean = false): Notification {
+        val intent = android.content.Intent("example.read")
+        val flag = android.app.PendingIntent.FLAG_IMMUTABLE
+        val pending = if (opens) android.app.PendingIntent.getActivity(context, 1, intent, flag)
+            else android.app.PendingIntent.getBroadcast(context, 1, intent, flag)
+        return Notification.Builder.recoverBuilder(context, n).addAction(Notification.Action.Builder(null, "Mark as read", pending)
+            .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build()).build()
+    }
+
+    /** Swipes [text]'s card right, set to [action]. */
+    private fun swipeTo(action: SwipeAction, text: String) {
         Prefs.swipeActions = true
-        Prefs.swipeRight = SwipeAction.MARK_READ
-        val read = Notification.Action.Builder(null, "Mark as read", android.app.PendingIntent.getBroadcast(
-            context, 1, android.content.Intent("example.read"), android.app.PendingIntent.FLAG_IMMUTABLE))
-            .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build()
+        Prefs.swipeRight = action
+        card(text).swipePlan(1).run()
+    }
+
+    @GoodTest("a chat marked as read by a slip of the finger, with no way back")
+    @Test fun `Mark as read is pressed after 5 seconds, and undoing it presses nothing`() {
+        abc()
+        post(2, readable(plain("B")), 2000)
+        swipeTo(SwipeAction.MARK_READ, "B")
+        assertEquals(listOf("A", "Marked as read", "Undo", "C"), shown("A", "B", "C", "Marked as read", "Undo"))
+        assertEquals(2, NotifStore.newCount())
+        undo()
+        assertEquals(listOf("A", "B", "C"), shown("A", "B", "C", "Marked as read"))
+        pass(20_000)
+        assertTrue(pressed.isEmpty())
+
+        swipeTo(SwipeAction.MARK_READ, "B")
+        pass(4900)
+        assertTrue(pressed.isEmpty())
+        pass(200)
+        assertEquals(listOf(2), pressed)
+        assertEquals("Hidden while its app takes it away", listOf("A", "C"), shown("A", "B", "C", "Marked as read"))
+        assertTrue(cancelled.isEmpty())
+    }
+
+    @GoodTest("a message that arrived after the swipe being marked as read unseen")
+    @Test fun `a message that arrives during the wait brings the chat back, and nothing is pressed`() {
+        for (at in listOf(3000L, 900L)) {
+            post(1, readable(chat("Lunch at 1?" to 1000L)), 1000)
+            swipeTo(SwipeAction.MARK_READ, "Lunch at 1?")
+            post(1, readable(chat("Lunch at 1?" to 1000L, "I'm here" to at)), 3000)
+            assertTrue("Sent at $at", NotifStore.hiddenMessages(NotifStore.visible().single().key).isEmpty())
+            assertTrue(shown("Marked as read").isEmpty())
+            pass(20_000)
+            assertTrue(pressed.isEmpty())
+            NotifStore.remove(sbn(1, plain(""), 0).key, null)
+        }
+    }
+
+    @Test fun `closing the Panel or the next swipe presses it at once`() {
+        post(1, readable(plain("A")), 3000)
+        post(2, readable(plain("B")), 2000)
+        swipeTo(SwipeAction.MARK_READ, "A")
+        swipeTo(SwipeAction.MARK_READ, "B")
+        assertEquals(listOf(1), pressed)
+        // What closing the Panel runs.
+        UndoClear.finish()
+        assertEquals(listOf(1, 2), pressed)
+    }
+
+    @Test fun `a snooze waits too, and lasts from the swipe`() {
+        abc()
+        val swiped = System.currentTimeMillis()
+        swipeTo(SwipeAction.SNOOZE, "B")
+        assertEquals(listOf("A", "Snoozed", "C"), shown("A", "B", "C", "Snoozed"))
+        assertTrue(snoozed.isEmpty())
+        undo()
+        pass(20_000)
+        assertTrue(snoozed.isEmpty())
+        swipeTo(SwipeAction.SNOOZE, "B")
+        pass(5100)
+        assertTrue(snoozed.getValue(2) - swiped in 3_590_000L..3_660_000L)
+    }
+
+    @Test fun `a button that opens its app is pressed at once, with no Undo`() {
+        post(1, readable(plain("A"), opens = true), 3000)
+        swipeTo(SwipeAction.MARK_READ, "A")
+        assertEquals(listOf(1), pressed)
+        assertNull(list.undoRow)
+    }
+
+    @Test fun `Chronotif stopping during the wait leaves the card as it was`() {
+        post(1, readable(plain("A")), 3000)
+        swipeTo(SwipeAction.MARK_READ, "A")
+        assertTrue("A clear would be finished later", Prefs.clearing.isEmpty())
+        UndoClear.disconnected()
+        NotifStore.disconnect()
+        val active = arrayOf(sbn(1, readable(plain("A")), 3000))
+        NotifStore.connect(active, ranking)
+        UndoClear.resume(active) { left -> cancelled += left.map { it.sbn.id } }
+        assertEquals(listOf("A"), shown("A", "Marked as read"))
+        assertTrue(cancelled.isEmpty() && pressed.isEmpty())
+    }
+
+    @Test fun `a swipe that clears some of a stack and marks the rest is undone as one`() {
         val pkg = "example.mail"
-        post(1, Notification.Builder.recoverBuilder(context, plain("A")).addAction(read).build(), 3000, pkg)
+        post(1, readable(plain("A")), 3000, pkg)
         post(2, plain("B"), 2000, pkg)
         post(3, plain("C"), 1000, pkg)
         Prefs.markChecked(5000)
-        card("A").swipePlan(1).run()
-        assertEquals(listOf("2 cleared"), shown("A", "B", "C", "2 cleared"))
+        swipeTo(SwipeAction.MARK_READ, "A")
+        assertEquals(listOf("3 swiped away"), shown("A", "B", "C", "3 swiped away"))
         undo()
-        assertEquals("What was marked as read isn't undone", setOf(2, 3), NotifStore.visible().map { it.sbn.id }.toSet())
-        assertTrue(cancelled.isEmpty())
+        assertEquals(setOf(1, 2, 3), NotifStore.visible().map { it.sbn.id }.toSet())
+        assertTrue(cancelled.isEmpty() && pressed.isEmpty())
+        swipeTo(SwipeAction.MARK_READ, "A")
+        pass(5100)
+        assertEquals(setOf(2, 3), cancelled.toSet())
+        assertEquals(listOf(1), pressed)
     }
 
     @Test fun `a group's summary stays hidden during the wait and after an undo`() {

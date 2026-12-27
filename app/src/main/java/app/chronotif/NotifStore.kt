@@ -145,7 +145,7 @@ object NotifStore {
     /**
      * A notification as it was swiped away: its newest incoming message, or what it said when it has
      * none. [cleared] are its messages when it was cleared, and [seen] all it had shown by then
-     * ([Entry.seen]), null when it wasn't cleared. Hidden for as long as it's the one in
+     * ([Entry.seen]), null when what the swipe did can't be undone. Hidden for as long as it's the one in
      * [swiped] ([holds]).
      */
     class Swiped internal constructor(
@@ -161,14 +161,15 @@ object NotifStore {
      * Android or the app takes it away, which WhatsApp does a few seconds after Mark as read. Still
      * there after [waitMs], it shows again. Reposts that only refresh it, such as a player's progress,
      * stay hidden; one that brings something new ([news]), such as a new message, shows at once.
-     * With [cleared], only the new messages then show, not the ones that were cleared. Returns what
+     * With [cleared], only the new messages then show, not the ones that were cleared. [untouched] is
+     * for a swipe whose action still waits (ADR 0105): all of the chat shows again. Returns what
      * hides it, for [holds], or null when it wasn't hidden.
      */
-    fun hideUntilGone(e: Entry, waitMs: Long, cleared: Boolean = false): Swiped? {
+    fun hideUntilGone(e: Entry, waitMs: Long, cleared: Boolean = false, untouched: Boolean = false): Swiped? {
         val now = entries[e.key] ?: return null
         swiped.remove(e.key)?.let(main::removeCallbacksAndMessages)
         val s = Swiped(e.key, Content.incomingMessage(e.n), Content.signature(e.n),
-            if (cleared) Content.incomingIds(e.n).toSet() else emptySet(), if (cleared) e.seen else null)
+            if (cleared) Content.incomingIds(e.n).toSet() else emptySet(), if (cleared || untouched) e.seen else null)
         // Posted again during the swipe: the user never saw what's there now.
         if (now !== e && news(now.n, s, arrived = now.alertTime > e.alertTime, alerted = alerts(now, since = e))) {
             hideCleared(e.key, s)
@@ -208,7 +209,7 @@ object NotifStore {
     /**
      * Whether [n] brings something [s] didn't show: a newer incoming message, for a notification
      * without messages other words, or anything that [arrived] by [AlertClock], such as the same
-     * words alerting again (ADR 0086). In a cleared chat every message it hadn't shown yet counts,
+     * words alerting again (ADR 0086). While the swipe can be undone every message it hadn't shown yet counts,
      * one that reached the phone late included. A player's or a download's progress, or a chat posted
      * again without its read message, isn't.
      */

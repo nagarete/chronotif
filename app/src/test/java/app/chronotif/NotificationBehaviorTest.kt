@@ -1467,15 +1467,18 @@ class NotificationBehaviorTest {
 
     /**
      * What swipes asked of Android: cleared keys, buttons pressed (key to semantic action), snoozes
-     * (key to until). Reading what was cleared ends the time to undo it.
+     * (key to until). Reading any of it ends the time to undo it.
      */
-    private class Swipes(cleared: MutableList<String> = ArrayList(), val pressed: MutableList<Pair<String, Int>> = ArrayList(),
-        val snoozed: MutableList<Pair<String, Long>> = ArrayList(), val titles: MutableList<String> = ArrayList()) {
-        val cleared = cleared
-            get() {
-                UndoClear.finish()
-                return field
-            }
+    private class Swipes {
+        val cleared = ArrayList<String>()
+            get() = done(field)
+        val pressed = ArrayList<Pair<String, Int>>()
+            get() = done(field)
+        val snoozed = ArrayList<Pair<String, Long>>()
+            get() = done(field)
+        val titles = ArrayList<String>()
+            get() = done(field)
+        private fun <T> done(list: T): T = list.also { UndoClear.finish() }
         /** The titles of the buttons pressed, then "cleared" for each card cleared: buttons without a semantic action are told apart by title. */
         val did get() = titles + cleared.map { "cleared" }
     }
@@ -1609,6 +1612,7 @@ class NotificationBehaviorTest {
             views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
             swipeRight(cardShowing(container, "Lunch at 1?"))
             assertFalse(cardsIn(container).any { "Lunch at 1?" in texts(it) })
+            UndoClear.finish()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
             // What the store's update draws.
             list.render()
@@ -1701,6 +1705,7 @@ class NotificationBehaviorTest {
         whatsAppChat("Leo Martin", "Running late", time = 2000, id = 2)
         withSwipingPanelList { list, container, _ ->
             swipeRight(cardShowing(container, "Lunch at 1?"))
+            UndoClear.finish()
             // Closed, then a new Panel built while the app is still at it.
             withLockList { _, other ->
                 assertFalse("Lunch at 1?" in shownTexts(other))
@@ -1741,6 +1746,7 @@ class NotificationBehaviorTest {
     private fun swipeUntagged(subject: String, side: Int): Pair<String?, List<String>> = withSwipingPanelList { _, container, got ->
         val plan = cardShowing(container, subject).swipePlan(side)
         plan.run()
+        UndoClear.finish()
         // The card stays hidden while the app is at it; the next swipe finds it back.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NotifStore.CONFIRMATION_MS + 100))
         plan.band?.label to got.did
@@ -1928,6 +1934,7 @@ class NotificationBehaviorTest {
         val mail = post(mailWithButtons("Trip photos"), time = 1000, pkg = "example.mail")
         withLockList { list, container ->
             cardShowing(container, "Trip photos").swipePlan(1).run()
+            UndoClear.finish()
             post(confirmation("Marked as read"), time = 2000, pkg = "example.mail")
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
             list.render()
@@ -1952,6 +1959,7 @@ class NotificationBehaviorTest {
         try {
             withLockList { _, container ->
                 cardShowing(container, "Trip photos").swipePlan(1).run()
+                UndoClear.finish()
                 post(mailWithButtons("Trip photos"), time = 2000, pkg = "example.mail")
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
                 assertTrue(NotifStore.visible().isEmpty())

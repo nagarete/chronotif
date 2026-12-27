@@ -291,7 +291,7 @@ class ConfirmationTest {
     }
 
     private fun clear(sbn: StatusBarNotification) =
-        UndoClear.start(listOf(NotifStore.get(sbn.key)!!), emptyMap(), 1, 5000, CardSource.Real::dismissAll)
+        UndoClear.start(listOf(NotifStore.get(sbn.key)!!), emptyMap(), 1, 5000, cancel = CardSource.Real::dismissAll)
 
     @GoodTest("a card brought back with Undo being cancelled anyway, as the answer to a button pressed before the clear")
     @Test fun `Undo of a clear takes back the press before it`() {
