@@ -616,6 +616,107 @@ class NotificationBehaviorTest {
         }
     }
 
+    /** A finger from [fromY] to [toY] on the window, slow enough not to be a flick, let go unless [lift] is off. */
+    private fun LockActivity.drag(fromY: Float, toY: Float, lift: Boolean = true) {
+        var t = android.os.SystemClock.uptimeMillis()
+        val down = t
+        fun touch(action: Int, y: Float) = dispatchTouchEvent(MotionEvent.obtain(down, t, action, 200f, y, 0))
+        touch(MotionEvent.ACTION_DOWN, fromY)
+        for (i in 1..10) {
+            t += 100
+            touch(MotionEvent.ACTION_MOVE, fromY + (toY - fromY) * i / 10)
+        }
+        if (!lift) return
+        t += 300
+        touch(MotionEvent.ACTION_MOVE, toY)
+        touch(MotionEvent.ACTION_UP, toY)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
+
+    private fun LockActivity.searchOpen() = views(window.decorView).any { it is app.chronotif.ui.SearchOverlay }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun draggingARestingCardDownPutsTheCardsAwayAndSwipingUpBringsThemBack() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        plain("Meeting", 3000, 2, "example.calendar")
+        val both = listOf("Lunch?", "Meeting")
+        withLockView { activity ->
+            val clock = activity.clockSpan()
+            val on = activity.onScreenTop("Lunch?") + 5f
+            activity.drag(on, on + activity.dp(30))
+            assertEquals("A short drag springs back", both, activity.shownOf(both))
+
+            activity.drag(on, on + activity.dp(150))
+            var shown = seen(activity.window.decorView)
+            assertTrue("Only their number is left: $shown", shown.contains("2 notifications") && shown.none { it in both })
+            assertFalse("Not Search", activity.searchOpen())
+            assertEquals("The clock stays where it was", clock, activity.clockSpan())
+            assertEquals("Not a check: they are still New", 2, NotifStore.newCount())
+            assertFalse(activity.isFinishing)
+
+            activity.drag(700f, 700f - activity.dp(150))
+            shown = seen(activity.window.decorView)
+            assertEquals(both, activity.shownOf(both))
+            assertFalse(shown.contains("2 notifications"))
+            assertEquals("Back in place, not scrolled", 0, activity.scroll().scrollY)
+            assertEquals(on - 5f, activity.onScreenTop("Lunch?").toFloat())
+
+            activity.drag(700f, 700f - activity.dp(200), lift = false)
+            assertTrue("The next swipe up unfolds the list as before", activity.scroll().scrollY > 0)
+        }
+        withLockView { activity -> assertEquals("Each wake starts with the cards there", both, activity.shownOf(both)) }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aPullFromEmptySpaceStillOpensSearchWithTheCardsThereOrAway() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            val empty = activity.clockSpan().second + activity.dp(60).toFloat()
+            activity.drag(empty, empty + activity.dp(150))
+            assertTrue(activity.searchOpen())
+        }
+        withLockView { activity ->
+            val on = activity.onScreenTop("Lunch?") + 5f
+            activity.drag(on, on + activity.dp(150))
+            assertTrue(seen(activity.window.decorView).contains("1 notification"))
+            activity.drag(on, on + activity.dp(150))
+            assertTrue("Where the card was is empty space now", activity.searchOpen())
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aNewNotificationOrATapOnTheLineBringsBackCardsPutAway() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        withLockView { activity ->
+            fun putAway() {
+                val on = activity.onScreenTop("Lunch?") + 5f
+                activity.drag(on, on + activity.dp(150))
+                assertTrue(activity.shownOf(listOf("Lunch?")).isEmpty())
+            }
+            putAway()
+            // The same notification again, nothing new in it.
+            plain("Lunch?", 4000, 1, "example.chat")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("Still away", activity.shownOf(listOf("Lunch?")).isEmpty())
+            plain("Meeting", 5000, 2, "example.calendar")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertEquals(listOf("Meeting", "Lunch?"), activity.shownOf(listOf("Meeting", "Lunch?")))
+
+            putAway()
+            views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString() == "2 notifications" }.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertEquals(listOf("Meeting", "Lunch?"), activity.shownOf(listOf("Meeting", "Lunch?")))
+
+            putAway()
+            NotifStore.connect(emptyArray(), ranking)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertFalse("Nothing left to stand for", seen(activity.window.decorView).any { it.endsWith("notifications") })
+        }
+    }
+
     @Test
     fun backFoldsTheOpenListIntoThePileThenLeavesTheLockScreenView() {
         plain("Lunch?", 4000, 1, "example.chat")

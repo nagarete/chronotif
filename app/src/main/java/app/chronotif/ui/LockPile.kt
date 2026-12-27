@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Outline
@@ -17,6 +18,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,6 +43,10 @@ import app.chronotif.core.LockClock
  * With a Media player that has artwork, the artwork rests large above the player in the room the
  * resting cards leave (ADR 0012). Scrolling up shrinks it into the player's
  * thumbnail as the list moves, and a blurred copy stands in for the wallpaper behind everything.
+ *
+ * The resting cards can be put away (ADR 0108, [PutAway]): they slide off the bottom and a line with
+ * their number stands there instead. Only their drawing moves, so nothing is laid out again, and the
+ * clock, calls and players stay where they are.
  */
 class LockPile(
     private val stage: FrameLayout,
@@ -84,6 +90,15 @@ class LockPile(
         addView(count, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
     }
 
+    /** Stands where the resting cards end while they're put away, and brings them back when tapped. */
+    private val awayLine = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
+        gravity = Gravity.CENTER
+        background = pal.pressablePill()
+        setPadding(ctx.dp(12), ctx.dp(7), ctx.dp(12), ctx.dp(7))
+        visibility = View.GONE
+        setOnClickListener { settle(away = false) }
+    }
+
     /** The large artwork, drawn over the list's art room and shrunk into the player's thumbnail. */
     private val big = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -112,7 +127,14 @@ class LockPile(
         // a gravity of its own, a child starts at the right in a right-to-left one.
         stage.addView(big, 1, FrameLayout.LayoutParams(0, 0, Gravity.TOP))
         stage.addView(deco, FrameLayout.LayoutParams(-1, -1))
+        stage.addView(awayLine, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = ctx.dp(8)
+        })
+        // Cards put away slide down over the list's bottom padding.
+        listBox.clipToPadding = false
         scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            // Scrolled some other way, such as by TalkBack: the list can't unfold around missing cards.
+            if (away > 0f && !resting) bringBack()
             apply()
             if (refit && (resting || progress >= 1f)) {
                 refit = false
@@ -170,7 +192,7 @@ class LockPile(
 
     /** The resting card [ev] lands on while the Pile isn't open. */
     fun cardAt(ev: MotionEvent): NotifList.PileCard? =
-        if (progress >= 1f) null else pieces.take(whole).firstOrNull { c -> c.rows.any { it !== list.undoRow && on(it, ev) } }
+        if (progress >= 1f || away > 0f) null else pieces.take(whole).firstOrNull { c -> c.rows.any { it !== list.undoRow && on(it, ev) } }
 
     /** Whether [ev] lands on [card]'s Copy code button. */
     fun hitsCopyCode(card: NotifList.PileCard, ev: MotionEvent): Boolean = card.rows.any { row ->
@@ -192,7 +214,105 @@ class LockPile(
     }
 
     /** Whether [ev] lands on the count under the Pile while it isn't open. */
-    fun hitsCount(ev: MotionEvent): Boolean = progress < 1f && count.visibility == View.VISIBLE && on(count, ev)
+    fun hitsCount(ev: MotionEvent): Boolean = progress < 1f && away == 0f && count.visibility == View.VISIBLE && on(count, ev)
+
+    // --- Putting the resting cards away (ADR 0108).
+
+    /** How far the resting cards are put away: 0 in their place, 1 gone, with [awayLine] in their stead. */
+    var away = 0f
+        private set
+    private var settler: ValueAnimator? = null
+    /** The rows moved by [away], to put back once it's 0 or they no longer rest whole. */
+    private val slid = HashSet<View>()
+    /** What was put away: each notification, by key, and when it last alerted. */
+    private var putAway: Map<String, Long> = emptyMap()
+
+    private fun resting(): Map<String, Long> =
+        pieces.flatMap { it.keys }.associateWith { list.source.get(it)?.alertTime ?: 0L }
+
+    /** Whether the list rests, scrolled to its very top, with a card to put away. */
+    val canPutAway: Boolean get() = resting && !scroll.canScrollVertically(-1) && pieces.any { it.keys.isNotEmpty() }
+
+    /** How far the resting cards slide until the first one is off the bottom, in px. */
+    val awayDistance: Float
+        get() = (stage.height - (listBox.top + (card.firstOrNull()?.top ?: 0) - scroll.scrollY)).coerceAtLeast(1).toFloat()
+
+    /** Whether [ev] lands on the line that stands for the cards put away. */
+    fun hitsAwayLine(ev: MotionEvent): Boolean = away > 0f && awayLine.visibility == View.VISIBLE && on(awayLine, ev)
+
+    fun dragTo(to: Float) {
+        settler?.cancel()
+        settler = null
+        if (away == 0f) putAway = resting()
+        slideTo(to.coerceIn(0f, 1f))
+    }
+
+    /** Slides the cards the rest of the way off, or back to their place. */
+    fun settle(away: Boolean) {
+        settler?.cancel()
+        settler = null
+        if (this.away == 0f) {
+            if (!away || !canPutAway) return
+            putAway = resting()
+        }
+        val to = if (away) 1f else 0f
+        settler = ValueAnimator.ofFloat(this.away, to).apply {
+            duration = Motion.ms(220)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { slideTo(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun bringBack() {
+        settler?.cancel()
+        settler = null
+        slideTo(0f)
+    }
+
+    /**
+     * After each render: a notification that arrived since, or alerted again, brings the cards back,
+     * so nothing new waits behind the line. With none left to stand for, the line goes too.
+     */
+    fun rendered() {
+        if (away == 0f) return
+        rows()
+        val now = resting()
+        when {
+            now.isEmpty() -> bringBack()
+            now.any { (key, time) -> time > (putAway[key] ?: Long.MIN_VALUE) } -> settle(away = false)
+            else -> slide()
+        }
+    }
+
+    private fun slideTo(to: Float) {
+        away = to
+        slide()
+    }
+
+    /** Draws the resting cards, their slivers and count, and [awayLine] for [away]. */
+    private fun slide() {
+        if (away == 0f && slid.isEmpty()) return
+        val by = awayDistance * away
+        if (away > 0f) slid += card
+        for (v in slid) {
+            v.translationY = by
+            v.alpha = 1f - away
+            // Off the screen, it takes no touches and TalkBack doesn't read it.
+            v.visibility = if (away >= 1f) View.INVISIBLE else View.VISIBLE
+        }
+        if (away == 0f) slid.clear()
+        deco.translationY = by
+        deco.alpha = (1f - progress) * (1f - away)
+        val n = if (away > 0f) pieces.sumOf { it.keys.size } else 0
+        awayLine.visibility = if (n > 0) View.VISIBLE else View.GONE
+        // Shows over the second half, once the cards have mostly cleared its place.
+        awayLine.alpha = (away * 2f - 1f).coerceIn(0f, 1f)
+        if (n > 0) {
+            val said = if (n == 1) ctx.getString(R.string.lock_away_one) else ctx.getString(R.string.lock_away_many, n)
+            if (awayLine.text != said) awayLine.text = said
+        }
+    }
 
     private fun on(v: View, ev: MotionEvent): Boolean =
         v.getGlobalVisibleRect(hit) && hit.contains(ev.rawX.toInt(), ev.rawY.toInt())
@@ -445,6 +565,8 @@ class LockPile(
      */
     fun apply() {
         rows()
+        // A row that no longer rests whole folds from its own place.
+        if (slid.isNotEmpty()) slid.removeAll { v -> (v !in inCard).also { if (it) unfoldRow(v) } }
         val sy = scroll.scrollY
         if (!applyStale && sy == appliedScroll && restAt == appliedRest && rowsPlaced == appliedPlaced) {
             artwork(sy)
@@ -517,7 +639,13 @@ class LockPile(
         for (i in 0 until listBox.childCount) {
             val v = listBox.getChildAt(i)
             if (v.top >= listTop) break
-            if (v === sp || v === artRow || v in moved || v.visibility != View.VISIBLE || v.height <= 0) continue
+            if (v === sp || v === artRow || v.height <= 0) continue
+            // Put away or not, the resting cards keep the clock where it was.
+            if (v in slid) {
+                listTop = minOf(listTop, v.top)
+                continue
+            }
+            if (v in moved || v.visibility != View.VISIBLE) continue
             listTop = minOf(listTop, v.top + v.translationY.toInt())
         }
         val edge = listBox.top - sy + if (listTop == Int.MAX_VALUE) listBox.height else listTop
@@ -533,6 +661,7 @@ class LockPile(
         clockBox.translationY = y.toFloat()
         clockBox.alpha = (1f + (y - clockRest).toFloat() / maxOf(1, h)).coerceIn(0f, 1f)
 
+        slide()
         artwork(sy)
     }
 
