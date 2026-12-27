@@ -320,7 +320,7 @@
     <string name="tip_pictures_title">Pictures</string>
     <string name="tip_pictures_body">Tap the picture in a Preview to see it full screen. Pinch to zoom, swipe for more, or save it.</string>
     <string name="tip_move_title">Move the edge handle</string>
-    <string name="tip_move_body">Hold it until it buzzes, then drag it to any height on either side. Let go without dragging to run Hold\'s action.</string>
+    <string name="tip_move_body">Hold it until it buzzes, then drag it to any height on either side. Keep holding or let go to run Hold\'s action.</string>
     <string name="tip_lock_title">Lock screen</string>
     <string name="tip_lock_body">Tap the count to see everything. Double-tap empty space to sleep, or hold a corner button to use it.</string>
     <string name="tip_close_title">Close the panel</string>
