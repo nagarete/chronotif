@@ -51,7 +51,8 @@ import kotlin.math.abs
  * an app goes through the system unlock first (ADR 0013). Tap outside a card,
  * swipe up from Tap to unlock (or unlock with fingerprint/face) to continue to the phone, or tap the
  * clock or the date to unlock into the alarms or the calendar; back
- * folds the list back into the Pile, then reveals the system lock screen. Pulling down opens Search. Left alone, the display sleeps after the keyguard's short timeout, with
+ * folds the list back into the Pile, then reveals the system lock screen. Dragging a resting card down puts the cards away (ADR 0108, [PutAway]);
+ * pulling down anywhere else opens Search. Left alone, the display sleeps after the keyguard's short timeout, with
  * Chronotif still showing (see [useKeyguardTimeout]). Double-tapping empty space turns the screen
  * black and lets Android put the display to sleep (ADR 0014, see [sleep]). Holding empty space or
  * the clock opens the Lock setups switcher, and the setup in use decides the clock's look, the
@@ -69,6 +70,7 @@ class LockActivity : Activity(), NotifList.Host {
     private val main = Handler(Looper.getMainLooper())
     private val render: () -> Unit = {
         list.render()
+        pile.rendered()
         dwell()
     }
     private var unlocking = false
@@ -160,8 +162,8 @@ class LockActivity : Activity(), NotifList.Host {
         column.addView(bar, Ui.lp(-1))
         this.hint = hint
         column.setOnClickListener { tapped() }
-        // TalkBack can't hold empty space, so the switcher is also an action on the view.
-        switcherAction(column)
+        // TalkBack can't hold empty space or drag the cards, so both are also actions on the view.
+        viewActions(column)
         // The Lock setup's own picture over the phone's wallpaper (ADR 0064).
         picture = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -224,7 +226,7 @@ class LockActivity : Activity(), NotifList.Host {
             if (practice) Tutorial.notice(TutorialSource.Event.PILE_FOLDED)
             return
         }
-        if (pile.closeCards()) return
+        if (pile.away == 0f && pile.closeCards()) return
         finish()
     }
 
@@ -374,16 +376,24 @@ class LockActivity : Activity(), NotifList.Host {
         }
     }
 
-    private fun switcherAction(v: View) {
+    private fun viewActions(v: View) {
         val label = getString(R.string.lock_setups_open)
         val id = View.generateViewId()
+        val awayId = View.generateViewId()
         v.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(id, label))
+                // Nor can it drag the cards away. The line that then stands there brings them back.
+                if (pile.away == 0f && pile.canPutAway) info.addAction(
+                    android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(awayId, getString(R.string.lock_put_away)))
             }
 
             override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (action == awayId) {
+                    pile.settle(away = true)
+                    return true
+                }
                 if (action != id) return super.performAccessibilityAction(host, action, args)
                 openSwitcher()
                 return true
@@ -470,7 +480,7 @@ class LockActivity : Activity(), NotifList.Host {
         }
     }
 
-    // --- Tap the Pile to open it; swipe up from Tap to unlock to unlock; pull down at the top for Search.
+    // --- Tap the Pile to open it; swipe up from Tap to unlock to unlock; drag a card down to put the cards away; pull down elsewhere for Search.
 
     private var downY = 0f
     private var downAt = 0L
@@ -489,9 +499,12 @@ class LockActivity : Activity(), NotifList.Host {
     }
     private val fling = FlingTracker()
 
-    /** Pulling down at the top of the list opens Search; opening an app from it unlocks first. */
+    /** Dragging a resting card down puts the cards away, and swiping up brings them back. */
+    private val putAway by lazy { PutAway(pile, this) }
+
+    /** Pulling down at the top of the list opens Search, unless on a resting card; opening an app from it unlocks first. */
     private val pull by lazy {
-        PullToSearch(list = scroll, atTop = { !scroll.canScrollVertically(-1) }) {
+        PullToSearch(list = scroll, atTop = { !scroll.canScrollVertically(-1) }, ready = { !putAway.takesDown }) {
             SearchOverlay.show(scroll, this)
             list.source.noticed(CardSource.Noticed.SEARCH)
         }
@@ -640,7 +653,11 @@ class LockActivity : Activity(), NotifList.Host {
             fling.drop()
             return super.dispatchTouchEvent(ev)
         }
-        val pulling = pull.onTouch(ev) { cancelChildren(ev) }
+        // Tap to unlock and the shortcuts are used with a swipe up or a hold of their own.
+        val ownDrag = ev.actionMasked == MotionEvent.ACTION_DOWN &&
+            (onView(hint, ev) || onView(shortcuts.left, ev) || onView(shortcuts.right, ev))
+        // First, so a pull knows whether this touch is one that moves the cards.
+        val pulling = putAway.onTouch(ev, ownDrag) { cancelChildren(ev) } || pull.onTouch(ev) { cancelChildren(ev) }
         if (pulling) {
             main.removeCallbacks(held)
             return true
@@ -653,7 +670,7 @@ class LockActivity : Activity(), NotifList.Host {
                 moved = false
                 // Copy code works on a resting card, without opening it first (ADR 0096).
                 onCard = pile.cardAt(ev)?.takeIf { !pile.hitsCopyCode(it, ev) }
-                onCount = onCard == null && pile.hitsCount(ev)
+                onCount = onCard == null && (pile.hitsCount(ev) || pile.hitsAwayLine(ev))
                 onHint = onView(hint, ev)
                 downX = ev.rawX
                 downEmpty = emptyAt(ev)
@@ -689,8 +706,9 @@ class LockActivity : Activity(), NotifList.Host {
                 val closed = onCard?.takeIf { !it.opened }
                 if (tap && (onCount || closed != null)) {
                     cancelChildren(ev)
-                    // A card with nothing more to show unfolds the Pile instead.
-                    if (closed == null || !pile.openCard(closed)) openPile()
+                    // The count of cards put away brings them back. A card with nothing more to show unfolds the Pile instead.
+                    if (pile.away > 0f) pile.settle(away = false)
+                    else if (closed == null || !pile.openCard(closed)) openPile()
                     return true
                 }
                 // Swiping up from Tap to unlock unlocks; swiping up on the list scrolls it.

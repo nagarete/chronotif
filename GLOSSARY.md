@@ -147,6 +147,10 @@ _Avoid_: Disabled, Paused
 How the lock-screen view holds the Priority and New cards that don't fit under the clock at rest: folded under the last whole card, as slivers and "N more". As many cards as fit rest whole above it, Priority first, each newest first (ADR 0091), and each can be opened on its own, as in the list. Unfolding the Pile lays the same cards out in the same order. It is a resting state of the view, not a grouping.
 _Avoid_: Stack (Conversation and App stacks), Peek, compact view
 
+**Put away**:
+The lock-screen view with its resting cards slid off the bottom and "N notifications" in their place, after one was dragged down (ADR 0108). It lasts until they're brought back, something new arrives, or the next wake. Nothing is cleared or checked.
+_Avoid_: Hidden (content the lock screen withholds), Dismissed, Cleared
+
 **Held order**:
 The list's order as it was when the Panel opened or the lock-screen view woke, minus whatever has been removed since, plus whatever has arrived. Clearing a card takes only that card away: the others, and the cards in each stack, stay where they were until the next open or wake sorts by time again. A notification with new activity is an arrival and goes to the top. On unless turned off (ADR 0068).
 _Avoid_: Frozen order, sticky order, paused sorting
@@ -268,7 +272,7 @@ The Handle action that turns the display off from whatever is on screen, ending 
 _Avoid_: Lock, screen off
 
 **Search**:
-Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web, in a normal or a private tab, or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
+Opened by pulling down at the top of the Panel or, off its resting cards, the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web, in a normal or a private tab, or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
 _Avoid_: Spotlight, App search
 
 **Custom action**:

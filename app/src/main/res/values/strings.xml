@@ -93,6 +93,9 @@
     <string name="swipe_band_tomorrow">till tomorrow</string>
     <string name="keep_order_desc">Clearing a card leaves the others where they are until the panel opens again</string>
     <string name="earlier_count">%d earlier</string>
+    <string name="lock_away_one">1 notification</string>
+    <string name="lock_away_many">%d notifications</string>
+    <string name="lock_put_away">Put notifications away</string>
     <string name="running_count">%d running</string>
     <string name="empty_title">No notifications</string>
     <string name="empty_body">You\'re all caught up.</string>
@@ -235,7 +238,7 @@
     <string name="tutorial_lock_clock_title">Clock and date</string>
     <string name="tutorial_lock_clock_body">Tap the clock or the date. They open your alarms or your calendar once you unlock.</string>
     <string name="tutorial_lock_search_title">Search while locked</string>
-    <string name="tutorial_lock_search_body">Pull down at the top for Search. Answers show while locked; opening an app asks you to unlock first.</string>
+    <string name="tutorial_lock_search_body">Pull down above the cards for Search. Answers show while locked; opening an app asks you to unlock first.</string>
     <string name="tutorial_sleep_title">Double-tap to sleep</string>
     <string name="tutorial_sleep_body">Double-tap an empty space. The screen goes black for a moment: on the real lock screen, the display goes to sleep.</string>
     <string name="tutorial_sleep_off">Double-tap to sleep is off in Settings → Lock screen.</string>
