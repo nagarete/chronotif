@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 
 /**
  * New installs get 0.2.7's and 0.3.3's defaults, a faint edge handle among them; an install from
- * before keeps the ones it had (ADR 0015, ADR 0024, ADR 0084).
+ * before keeps the ones it had (ADR 0015, ADR 0024, ADR 0084, ADR 0107).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -38,10 +38,10 @@ class NewInstallDefaultsTest {
     }
 
     @Test
-    fun aNewInstallTapsTheHandleForSearchAndHoldsItToSleep() {
+    fun aNewInstallTapsTheHandleForSearchAndHoldsItOnlyToMoveIt() {
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
-        assertEquals(app.chronotif.core.HandleAction.SLEEP, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
+        assertEquals(app.chronotif.core.HandleAction.NONE, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_DOWN))
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_INWARD))
         assertEquals(app.chronotif.core.HandleAction.NONE, Prefs.handleAction(app.chronotif.core.HandleGesture.DOUBLE_TAP))
@@ -49,6 +49,7 @@ class NewInstallDefaultsTest {
         // A second start, now with settings saved, doesn't take it for an old install.
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
+        assertEquals(app.chronotif.core.HandleAction.NONE, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
         assertEquals("And keeps 0.2.7's defaults too", Prefs.LOCK_ALWAYS, Prefs.lockMode)
     }
 
@@ -60,6 +61,23 @@ class NewInstallDefaultsTest {
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_INWARD))
         assertEquals("Its own pick stays", app.chronotif.core.HandleAction.SLEEP, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
+    }
+
+    @Test
+    fun anUpdatedInstallThatNeverSetHoldKeepsSleep() {
+        updatedFromAnOlderVersion()
+        // Installed after 0.3.3, so its other defaults are settled already.
+        saved.edit().putBoolean("defaults_0_3_3", true).commit()
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.HandleAction.SLEEP, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
+        assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
+    }
+
+    @Test
+    fun anInstallFromBefore033KeepsSearchOnHold() {
+        updatedFromAnOlderVersion()
+        Prefs.init(context)
+        assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
     }
 
     @Test

@@ -8,7 +8,7 @@ The edge handle is a small tab on the screen edge that opens Chronotif from any 
 - `handle-tap` runs Tap's action (Search on a new install).
 - `handle-swipe-down` runs Swipe down's action (Panel).
 - `handle-swipe-in` runs Swipe inward's action (Search).
-- `handle-hold` runs Hold's action (Sleep: a black page that lets the screen time out).
+- `handle-hold` runs Hold's action, None on a new install (Sleep: a black page that lets the screen time out).
 - `handle-home-play` runs Home and Play/pause, which don't need Superpowers. Home presses Home through Superpowers while they're on, and otherwise opens the launcher through the Launch hop, as a gesture set to an app always does (ADR 0085).
 - `handle-system` runs the System actions (Recents, Back, Screenshot, Quick Settings, Lock screen, Power menu, Split screen, Cut, Copy, Paste, Select all) with the status-bar swipe's service on, and a Handle note without it. The gesture picker shows them in their own group, *Superpowers*, dimmed while the service is off.
 - `handle-edit` runs the Edit actions (Cut, Copy, Paste, Select all) on the text field in use, through the service's input method, which is on only while a gesture is set to one (ADR 0077).
@@ -34,7 +34,8 @@ Preconditions:
 
 - **Tap.** Run `$AD home`, then `$AD press 1050 568`. Search opens (`[text-field] "Search" [focused]`). Back out.
 - **Swipe down.** Run `$AD swipe 1050 520 1050 900`. The Panel opens.
-- **Hold.** Run `$AD press 1050 568 --hold-ms 800`. `dumpsys activity activities | grep topResumedActivity` names `app.chronotif.ui.SleepActivity`; the screen is black. `$AD press 540 1200` brings back the launcher.
+- **Hold, new install.** `adb -s <serial> uninstall app.chronotif.debug`, install and prepare again. In one shell, `input motionevent DOWN 1050 568; sleep 2`: `topResumedActivity` is still the launcher, and `UP` changes nothing.
+- **Hold.** Set Hold to *Sleep* in Gestures. Run `$AD press 1050 568 --hold-ms 800`. `dumpsys activity activities | grep topResumedActivity` names `app.chronotif.ui.SleepActivity`; the screen is black. `$AD press 540 1200` brings back the launcher.
 - **Held on, and move.** In one `adb -s <serial> shell`, so the finger stays down: `input motionevent DOWN 1050 568; sleep 1.5`, then read `topResumedActivity` before `input motionevent UP 1050 568`: it's `SleepActivity` with the finger still down. To move, `DOWN 1050 568; sleep 0.6; MOVE 800 900; MOVE 100 1200; UP 100 1200` (each an `input motionevent`): the handle's frame is on the left edge and no `SleepActivity` starts. Drag it back the same way.
 - **Picking.** In Settings → Edge handle → Gestures, tap a gesture's row, snapshot, and tap the action's `[group]` ref without `--settle` (with it, the second tap can land on the Edge handle switch behind the closed sheet and turn the handle off). A snapshot can scroll the sheet down to the apps, so take the sheet's screenshot before its snapshot. The sheet lists the plain actions, then *Superpowers* and its line (*Turn on Superpowers in Settings to use these* while the service is off), then Apps; the whole sheet scrolls as one, and Search apps filters the list below it.
 - **System action, service off.** Set Swipe up to *Screenshot*, open the Clock app and run `$AD swipe 1050 600 1050 250`; screenshot within two seconds to catch the Handle note *Screenshot needs Superpowers* beside the handle. It needs no notification permission. `dumpsys window windows | grep 'Chronotif handle note'` finds its window while it shows; it's gone about 3 s later. *Lock screen* shows *Lock screen needs Superpowers* the same way, and `topResumedActivity` stays `DeskClock`, not `SleepActivity`.
