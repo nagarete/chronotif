@@ -11,6 +11,7 @@ Settings is the launcher activity. On a phone it opens on the section list; a se
 - `settings-search` filters settings by the text in "Search settings".
 - `settings-switch` turns Chronotif off and on with the "Chronotif is on" switch; off, nothing runs in the background (ADR 0075).
 - `settings-theme` switches the Settings theme between System, Light and Dark.
+- `settings-backup` exports the settings to a file and imports them again, from General → Backup (ADR 0109).
 - `settings-accent-hex` types a code into the Accent colour picker's Hex code field: one that reads on cards is kept, one too light or dark moves to the nearest shade and says so (ADR 0067).
 
 ## How to get to it (user POV)
@@ -28,6 +29,7 @@ Preconditions:
 - **List.** Press `"Appearance"`; its page and Tabs show, with a `"Sections"` arrow, the page's name and a `"Search settings"` icon in one bar. Run `$AD back --settle`: the list is back. Press `"Appearance"` again, then `"Sections"`: the list again. Save `02-page`.
 - **Search.** Press `"Search settings"`, `fill` it with `opacity`. Rows from Appearance and Edge handle list; pressing one opens its section with the row in view. Save `03-search`.
 - **Accent hex.** In Appearance → Style, press the last swatch of the Accent colour row, `"Your own colour"`. Fill `"Hex code"` with `FFFF00`: a line `"Shown as #…, the nearest shade that reads on cards."` appears. Fill it with `3A7BD5`: the line goes. Press `"Use colour"`: after a moment Settings redraw in that blue. Save `NN-accent-moved`, `NN-accent-exact`.
+- **Backup.** Add a Web request with the header `Authorization: Bearer demo-token` (see `actions.md`) and set the theme to Dark. In General, scroll to *Backup*, press `"Export settings"`, then `"SAVE"` in the file picker: a toast says *Settings saved*, and `adb -s <serial> shell cat /sdcard/Download/chronotif-settings-*.json` shows the action without `demo-token`. Set the theme to Light and delete the action. Press `"Import settings"`, pick the file, press `"Replace"`: Settings redraw dark and the action is back, its header with no value. Import any other file: *That file isn't a Chronotif backup*. Save `NN-export`, `NN-confirm`, `NN-imported`.
 - **Set up Search.** On a clean install open Search from the list: `"Set up Search"` has a line for each thing with `"Allow"` or `"Turn on"`. Press the first `"Allow"` by its ref and run `$AD alert accept`: a check takes its place. Press `"Not now"`: the card goes, and back on the list Search has no number. Save `NN-search-setup`, `NN-search-done`.
 - **Theme.** Open General from the list and press `"Dark"`. Settings redraws dark. Press `"System"` to set it back.
 

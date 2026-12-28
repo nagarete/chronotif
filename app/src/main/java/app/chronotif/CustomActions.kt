@@ -47,7 +47,8 @@ object CustomActions {
      * The stored library couldn't be parsed. Saving is refused until the process restarts, so a
      * save made from the empty list it loaded as never writes over what's there (a backup is kept).
      */
-    @Volatile private var unreadable = false
+    @Volatile internal var unreadable = false
+        private set
 
     /** The library as last read, or empty before the first [load] finished. */
     val now: List<CustomAction> get() = cached.orEmpty()

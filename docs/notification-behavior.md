@@ -231,6 +231,12 @@ The Quick Settings tile says Off and opens Settings on General. A Panel opened a
 
 Turned on again, Chronotif reconnects within a moment and shows the notifications still in the system shade. Messages of a conversation that were swiped away before can show again. A restart or an update while Off leaves it Off.
 
+## Settings backup
+
+*Settings → General → Backup* exports the settings to a file and imports them again (ADR 0109). The file has every setting, App levels and Lock setups included, and the Custom actions with their headers' names but not the values. It has nothing from notifications and no pictures.
+
+Importing asks first, then replaces every setting; one the file lacks goes back to its default. Custom actions already on the phone stay. One with the same id takes the file's version, and keeps the header values saved here only while its address is the same. Usage data that is off here stays off. A Lock setup whose picture isn't on this phone shows the phone's wallpaper. A file that isn't a Settings backup, is damaged, or comes from a version with a newer format changes nothing, and a message says so.
+
 ## Appearance
 
 *Settings → Appearance* sets how the Panel, Search and the lock-screen view look, never what they show or in what order (ADR 0033). Nothing there changes the look until something is picked, apart from counts and Send buttons on a light wallpaper accent, which now use black text.
@@ -478,6 +484,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Tap Your own colour at the end of the Accent row, drag on the wheel to yellow and Shade to the right, and tap Use colour: its dot shows the colour in its middle, and in the Panel the count on a New card has black digits. Pick Blue: the digits turn white again. Tap the wheel again: the sliders are where they were left.
 - With the Accent colour at From your wallpaper, Settings look as before (brown on a 17T Pro with its default wallpaper). Pick Blue: after a moment Settings redraw in blue, still on Appearance where it was scrolled to, and App levels, the Tutorial and the shortcut picker are blue too. Switch Settings to Light and to Dark: both are blue and every label reads. Make a pale yellow with the colour picker: switches, the open section's row on a wide screen and buttons are dark yellow in Light and pale yellow in Dark, with readable text on them.
 - Make pink with the colour picker as the Accent colour and pick Tinted cards: counts and Send buttons are pink and the cards lean pink, in the Panel, Search and on the lock-screen view; with the edge handle's New colour left at the accent colour, the handle lights pink. Lock the phone: the wallpaper is sharp, with no blur or dim.
+- Set Hold to a Web request with a header and make an app Priority, then *Export settings* to Downloads. Change the edge handle's look, delete the action and make the app Normal. *Import settings*, pick the file and tap Replace: the handle, the app's level and the action are back, and the action's header has its name with no value. Pick a photo instead: *That file isn't a Chronotif backup*, and nothing changes.
 - Turn *Chronotif is on* off: the handle goes, and `dumpsys activity services app.chronotif` lists no ListenerService after a few seconds. Post a notification and restart the phone: there is still none. Tap the tile: Settings opens on General. Turn it on: the handle is back and the Panel shows the notification, with no permission asked for.
 
 ## Automated verification

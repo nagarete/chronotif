@@ -62,6 +62,11 @@ apps to a new phone or use *Back up now* in Android's settings. Android's own da
 until an app isn't running, and Chronotif nearly always is, so don't count on that one alone.
 *Actions* aren't in the backup, since a request's headers may hold a token (ADR 0060).
 
+To keep your settings yourself, for a reinstall or another phone, use *Settings → General → Backup*
+(ADR 0109). *Export settings* saves one file wherever you choose, with your settings and Actions but
+no header values and no lock-screen pictures. Actions' addresses and message bodies can be read in it.
+*Import settings* replaces the settings on the phone with the file's and adds its Actions to yours.
+
 If you turn them on for Search, contacts and calendar events are read on the phone when you search
 and never stored, and files are looked up by name in Android's own index, using All files access
 (in the Play build, the photo, video and music permissions). They show while locked unless the lock

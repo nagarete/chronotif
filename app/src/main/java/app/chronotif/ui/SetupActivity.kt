@@ -36,6 +36,7 @@ import app.chronotif.PanelTile
 import app.chronotif.FingerprintSensor
 import app.chronotif.HyperOsSidebar
 import app.chronotif.Prefs
+import app.chronotif.SettingsBackup
 import app.chronotif.LockLook
 import app.chronotif.LockPicture
 import app.chronotif.LockSetups
@@ -152,6 +153,8 @@ class SetupActivity : Activity() {
         const val REQUEST_SPEECH = 1
         const val REQUEST_PREVIEW_WALLPAPER = 2
         const val REQUEST_LOCK_PICTURE = 3
+        const val REQUEST_EXPORT = 4
+        const val REQUEST_IMPORT = 5
         /** A Lock setup's small lock screen on the Setups Tab: three fit across most phones. */
         const val SETUP_TILE_DP = 100
         /** The Clock Tab's preview: narrow enough for its switches to sit beside it. */
@@ -844,6 +847,55 @@ class SetupActivity : Activity() {
         group {
             item(R.string.first_run, getString(R.string.first_run_desc)) { open(FirstRunActivity.intent(this, replay = true)) }
         }
+        group(R.string.setup_backup) {
+            item(R.string.backup_export, getString(R.string.backup_export_desc)) {
+                pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, "chronotif-settings-${java.time.LocalDate.now()}.json"), REQUEST_EXPORT)
+            }
+            item(R.string.backup_import, getString(R.string.backup_import_desc)) {
+                // Any type: many file apps don't know a .json file for what it is and would grey it out.
+                pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), REQUEST_IMPORT)
+            }
+        }
+    }
+
+    // --- The Settings backup (ADR 0109) ---
+
+    private fun pickFile(intent: Intent, request: Int) {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.util.Log.w("SetupActivity", "No app picks files", e)
+            say(R.string.backup_no_picker)
+        }
+    }
+
+    private fun say(message: Int) =
+        android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
+
+    private fun readBackup(uri: Uri) = SettingsBackup.read(this, uri) { read ->
+        when (read) {
+            is SettingsBackup.Read.Ready -> if (!isFinishing && !isDestroyed) confirmImport(read.contents)
+            SettingsBackup.Read.TooNew -> say(R.string.backup_too_new)
+            SettingsBackup.Read.Unreadable -> say(R.string.backup_unreadable)
+        }
+    }
+
+    private fun confirmImport(contents: SettingsBackup.Contents) {
+        val lines = listOfNotNull(R.string.backup_replace, R.string.backup_headers.takeIf { contents.hasHeaders })
+        dialog()
+            .setTitle(R.string.backup_replace_title)
+            .setMessage(lines.joinToString("\n\n") { getString(it) })
+            .setPositiveButton(R.string.backup_replace_ok) { _, _ ->
+                SettingsBackup.import(this, contents) { ok ->
+                    say(if (ok) R.string.backup_imported else R.string.backup_import_failed)
+                    // Everything on the page may have changed, its colours too.
+                    if (ok && !isFinishing && !isDestroyed) recreate()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /**
@@ -2281,6 +2333,12 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_EXPORT || requestCode == REQUEST_IMPORT) {
+            val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
+            if (requestCode == REQUEST_IMPORT) readBackup(uri)
+            else SettingsBackup.export(this, uri) { ok -> say(if (ok) R.string.backup_exported else R.string.backup_export_failed) }
+            return
+        }
         if (requestCode == REQUEST_PREVIEW_WALLPAPER) {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) PreviewWallpaper.save(this, uri) { ok ->
