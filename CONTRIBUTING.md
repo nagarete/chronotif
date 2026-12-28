@@ -52,8 +52,8 @@ translations and accessibility improvements are always welcome.
   blocked permissions. Adding to that list is the maintainer's decision.
 - **Use the accessibility service where it makes a feature better.** It can do things Android
   allows no other way. Today `StatusBarSwipe` places the touch area over the status bar, closes
-  the system shade, locks the phone and runs the edge handle's System actions (ADR 0039, 0051,
-  0073). New features may use more of it, such as events, window content or gestures. A PR that
+  the system shade, locks the phone, runs the edge handle's System actions (ADR 0039, 0051,
+  0073) and, while the Panel is open, hears an app open under it (ADR 0110). New features may use more of it, such as events, window content or gestures. A PR that
   does says what it needs and why, and updates the service's description in the app and the
   README in the same commit. What other apps show is never logged, saved or sent anywhere.
 - **Keep the accessibility service optional.** Some banking apps refuse to run while one is on, so

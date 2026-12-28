@@ -101,7 +101,8 @@ object Panel {
 
     /**
      * An app came to the front from outside the panel, such as from a heads-up banner. The overlay
-     * keeps window focus when an activity starts under it, so nothing else closes it (ADR 0092).
+     * keeps window focus when an activity starts under it, so nothing else closes it. Heard from its
+     * notification (ADR 0092), and with Superpowers on from the app's screen itself (ADR 0110).
      */
     fun appOpened() {
         current?.remove()
@@ -368,6 +369,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // Both come from the system, which reaches non-exported receivers.
         ctx.registerReceiver(receiver, filter, if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0)
         StatusBarSwipe.ownUiVisible(true)
+        StatusBarSwipe.panelShown(true)
         view.shown(pulling, timing)
         // Opened without a pull, it slides in the way a full pull ends.
         if (!pulling) settle(opens = true, from = 0f, duration = PanelView.OPEN_MS, pulled = false)
@@ -528,6 +530,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         // A Preview, image viewer or Search left open doesn't come back with the next open.
         for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) is Overlay) root.removeViewAt(i)
         StatusBarSwipe.ownUiVisible(false)
+        StatusBarSwipe.panelShown(false)
         Panel.removed(this)
     }
 

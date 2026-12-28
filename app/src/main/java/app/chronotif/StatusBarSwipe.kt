@@ -13,6 +13,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
@@ -43,7 +44,8 @@ import kotlin.math.abs
  * Optional status-bar swipe. An invisible accessibility overlay covers the physical left half of
  * the status bar, where HyperOS opens its notification shade; a tap or downward swipe there opens
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
- * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
+ * It can't retrieve window content (see xml/status_bar_swipe.xml), and hears events only while the
+ * Panel is open, to close it when an app opens under it ([followOpens], ADR 0110).
  * While it's on, the edge handle's Sleep and System actions, and Double-tap to sleep on the
  * lock-screen view, also use its global actions (ADR 0039, 0050, 0051, 0073), and the Edit
  * actions use its input method ([edit], ADR 0077).
@@ -69,6 +71,23 @@ class StatusBarSwipe : AccessibilityService() {
             private set
 
         private var ownUiShown = 0
+
+        /**
+         * How long after the Panel opens the service starts to hear apps open, in ms: turning it on is a
+         * call to the system, which would stutter the slide in.
+         */
+        private const val HEAR_AFTER_MS = 300L
+
+        /** The Panel's window is open: an app that opens now does so under it. */
+        private var panelOpen = false
+
+        /** Called as the Panel's window opens and closes. */
+        fun panelShown(open: Boolean) {
+            panelOpen = open
+            val service = instance ?: return
+            service.handler.removeCallbacks(service.followOpens)
+            if (open) service.handler.postDelayed(service.followOpens, Motion.ms(HEAR_AFTER_MS)) else service.followOpens.run()
+        }
 
         /** Called while the panel or lock-screen view is shown, so the strip never sits on them. */
         fun ownUiVisible(visible: Boolean) {
@@ -140,6 +159,7 @@ class StatusBarSwipe : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         refresh()
+        followOpens.run()
         SuperpowersTile.serviceChanged()
     }
 
@@ -246,7 +266,33 @@ class StatusBarSwipe : AccessibilityService() {
         refresh()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /**
+     * Hears windows open in other apps only while the Panel is open (ADR 0110). The rest of the time
+     * the service asks for no events, so Android has nothing to wake it for.
+     */
+    private val followOpens = Runnable {
+        val want = if (panelOpen && Prefs.enabled) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
+        val info = serviceInfo ?: return@Runnable
+        if (info.eventTypes == want) return@Runnable
+        info.eventTypes = want
+        serviceInfo = info
+    }
+
+    /** Another app's screen came up while the Panel is open. Only its name is looked at, and nothing is kept. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!panelOpen || event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val app = event.packageName?.toString() ?: return
+        // Chronotif's own screens, such as the one behind the Open panel shortcut, may be what opened the Panel.
+        if (app != packageName && isActivity(app, event.className?.toString() ?: return)) Panel.appOpened()
+    }
+
+    /** A dialog, a menu or the keyboard sends the same event under the name of a class that isn't a screen. */
+    private fun isActivity(app: String, name: String) = try {
+        packageManager.getActivityInfo(ComponentName(app, name), 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
 
     /**
      * Collapses the system shade, so the Quick Settings tile can open the panel window. MIUI 14

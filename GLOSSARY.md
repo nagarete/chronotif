@@ -212,7 +212,7 @@ Opening the panel by swiping down on, or tapping, the notification side of the s
 _Avoid_: Top swipe, top-edge gesture
 
 **Superpowers**:
-Chronotif's accessibility service, by the name Settings and Android's Accessibility list give it, and what it unlocks: the Status-bar swipe, the System actions, and Sleep and Double-tap to sleep locking the phone (ADR 0078). Off until the user turns it on in Android's Accessibility settings. The Superpowers tile turns them off and leads back there.
+Chronotif's accessibility service, by the name Settings and Android's Accessibility list give it, and what it unlocks: the Status-bar swipe, the System actions, Sleep and Double-tap to sleep locking the phone (ADR 0078), and the Panel closing for any app that opens under it (ADR 0110). Off until the user turns it on in Android's Accessibility settings. The Superpowers tile turns them off and leads back there.
 _Avoid_: SuperDev (sounds like Developer options), Accessibility mode, the status-bar swipe's service (older name)
 
 **Superpowers tile**:

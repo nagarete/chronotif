@@ -131,6 +131,7 @@
             <setting title="@string/status_swipe_enabled" summary="@string/status_swipe_desc" />
             <setting title="@string/superpowers_handle" summary="@string/superpowers_handle_desc" />
             <setting title="@string/superpowers_sleep" summary="@string/superpowers_sleep_desc" />
+            <setting title="@string/superpowers_opens" summary="@string/superpowers_opens_desc" />
         </group>
     </section>
 
