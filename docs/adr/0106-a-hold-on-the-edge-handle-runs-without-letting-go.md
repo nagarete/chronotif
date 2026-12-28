@@ -1,5 +1,7 @@
 # A hold on the edge handle runs without letting go
 
+Superseded in part by [ADR 0111](0111-a-hold-on-the-edge-handle-runs-sooner.md): the wait after the buzz is 0.3 seconds, not half a second.
+
 Superseding in part [ADR 0022](0022-each-edge-handle-gesture-does-what-the-user-picks.md), where Hold's action ran only once the finger lifted.
 
 After the buzz the handle waits to see whether the finger drags it, which moves it, or lifts, which runs Hold's action. Someone who keeps holding sees nothing happen. A tester asked for a time limit, after which the action runs even while the handle is still held.
