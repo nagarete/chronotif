@@ -168,6 +168,17 @@ object LockPicture {
         }) { done() }
     }
 
+    /** The ids of the setups with a picture on this phone. Reads the disk. */
+    fun kept(ctx: Context): Set<Int> = ctx.noBackupFilesDir.list().orEmpty().mapNotNullTo(HashSet()) { FILE.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+
+    private val FILE = Regex("""lock-setup-(\d+)\.jpg""")
+
+    /** Deletes the pictures of setups that an import left out: nothing would ever show or remove them. */
+    fun keepOnly(ctx: Context, ids: Set<Int>) {
+        val app = ctx.applicationContext
+        lane.run { for (id in kept(app)) if (id !in ids) file(app, id).delete() }
+    }
+
     /** The screen's size held upright: the lock-screen view is always portrait. */
     private fun screen(ctx: Context): Pair<Int, Int> {
         val b = ctx.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds

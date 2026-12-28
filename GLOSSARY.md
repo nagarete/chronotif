@@ -367,6 +367,10 @@ _Avoid_: Bug report, Issue (an issue is public and lives on GitHub)
 Paying the maintainer by choice, through Ko-fi, outside the app. It unlocks nothing and the app records nothing about it. Its place is the last section of Settings, which the Support sheet points to.
 _Avoid_: Donate, Tip, Premium, Pro (nothing is paid for)
 
+**Settings backup**:
+The file *Export settings* saves and *Import settings* reads, under *Settings → General → Backup*: every setting, and the Custom actions without their headers' values (ADR 0109). Importing one replaces the settings and adds the actions. Android's own backup is separate and carries the settings alone.
+_Avoid_: Profile, settings sync
+
 **Support sheet**:
 The sheet that now and then slides up over Settings, never over the Panel or the lock screen, asking whether Chronotif is worth supporting and leading to the Support section. Closing it costs nothing.
 _Avoid_: Donation popup, Nag, Toast

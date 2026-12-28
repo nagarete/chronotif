@@ -60,7 +60,8 @@
       "A search copied for a private tab is now marked private on Android 12 and older too.",
       "The Panel now opens more smoothly.",
       "A paused media player now has a × that closes it, when its app allows it.",
-      "Clear and the other pills now follow the Corner radius slider."
+      "Clear and the other pills now follow the Corner radius slider.",
+      "Save your settings to a file and bring them back, in Settings → General → Backup."
     ]
   },
   "stable": [

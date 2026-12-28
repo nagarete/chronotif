@@ -1,5 +1,7 @@
 # Android backs up settings, and nothing else
 
+Superseded in part by [ADR 0109](0109-settings-can-be-saved-to-a-file.md): settings can also be exported to a file and imported again.
+
 Chronotif kept everything out of Android's backup, and the website and guide promised it. That meant a new phone or a reinstall started from default settings, so anyone who had set up the edge handle, Search and the lock screen had to do it all again.
 
 Android's backup (Google's cloud backup and phone-to-phone transfer) now carries the settings. Everything that comes from notifications stays on the phone and out of every backup: the last check, snoozes, when apps last notified, and Usage data waiting to be sent.
