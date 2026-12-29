@@ -599,4 +599,51 @@ class SearchActivityTest {
         withDictionary()
         assertTrue(shownFor("define chronotif").contains("No definition"))
     }
+
+    // --- Japanese and Chinese Definitions (ADR 0112)
+
+    private fun withJapaneseAndChinese() {
+        Prefs.definitionsJapanese = true
+        Prefs.definitionsChinese = true
+        app.chronotif.DictionaryFixture.installJapanese(context)
+        app.chronotif.DictionaryFixture.installChinese(context)
+    }
+
+    @Test fun aWordInBothLanguagesHasACardForEach() {
+        withJapaneseAndChinese()
+        val shown = shownFor("大学").filter { it.isNotBlank() }
+        val at = listOf("Japanese", "だいがく", "Chinese", "大學 · dà xué").map(shown::indexOf)
+        assertTrue("Japanese then Chinese, each with its reading: $shown", -1 !in at && at == at.sorted())
+        assertTrue("Kana is only Japanese", "Chinese" !in shownFor("はし"))
+    }
+
+    @Test fun wordsThatSoundAlikeShareTheCardAndShowMoreHasTheRest() {
+        withJapaneseAndChinese()
+        withSearch { _, search ->
+            typeInto(search, "はし")
+            val shown = texts(search)
+            assertTrue("$shown", listOf("橋", "端", "箸", "bridge", "end; tip; edge", "chopsticks").all { it in shown } && "beginning" !in shown)
+            views(search).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "Show more (1)" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("${texts(search)}", "beginning" in texts(search))
+        }
+    }
+
+    @Test fun pinyinAndRomajiNeedDefineAndComeAfterEnglish() {
+        withDictionary()
+        withJapaneseAndChinese()
+        assertTrue("A bare word is English", shownFor("taberu").none { it == "食べる" })
+        assertTrue("食べる" in shownFor("define taberu"))
+        assertTrue("你好" in shownFor("define nihao"))
+        assertTrue("食べました is a form of 食べる" in shownFor("食べました"))
+    }
+
+    @Test fun defineOffersTheDictionariesThatMightHaveTheWord() {
+        val kana = shownFor("define 食べる")
+        assertEquals("$kana", 1, kana.count { it == "Get definitions" })
+        assertTrue("$kana", kana.any { it.startsWith("Tap to download the Japanese dictionary") })
+        assertEquals("Either could have it", 2, shownFor("define 猫").count { it == "Get definitions" })
+        assertEquals("Latin letters offer English", 1, shownFor("define taberu").count { it == "Get definitions" })
+        assertTrue("A bare word offers nothing", "Get definitions" !in shownFor("猫"))
+    }
 }

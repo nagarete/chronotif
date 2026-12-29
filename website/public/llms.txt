@@ -9,7 +9,7 @@ What it does:
 - Panel: Priority, New and Earlier, each newest first. Chats gather into one Conversation stack; in Earlier, an app's cards that arrived within 30 minutes of its newest fold into one App stack.
 - App levels: Priority apps stay above New until acted on, Quiet apps go straight to Earlier, Excluded apps are left out.
 - Lock-screen view: its own clock, music artwork, corner shortcuts and saved looks, over the system lock screen.
-- Search: apps, contacts, calendar, files, calculations, conversions, timers, word definitions and the web, offline where it can be.
+- Search: apps, contacts, calendar, files, calculations, conversions, timers, English, Japanese and Chinese definitions and the web, offline where it can be.
 - Edge handle: a thin handle at the screen edge whose gestures each run a chosen action.
 - Appearance: several styles with blur, dim, card colour and accent.
 

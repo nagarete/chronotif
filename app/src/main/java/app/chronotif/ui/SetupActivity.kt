@@ -1979,7 +1979,7 @@ class SetupActivity : Activity() {
             toggle(R.string.search_currency_rates, R.string.search_currency_rates_desc, { Prefs.currencyRates }) {
                 Prefs.currencyRates = it
             }
-            definitionsToggle()
+            app.chronotif.Dictionary.entries.forEach(::definitionsToggle)
             permissionToggle(R.string.search_find_calendar, R.string.search_find_calendar_desc,
                 android.Manifest.permission.READ_CALENDAR, { Prefs.searchCalendar }) { Prefs.searchCalendar = it }
             filesToggle()
@@ -2562,7 +2562,9 @@ class SetupActivity : Activity() {
                             }
                             val desc = when (title) {
                                 R.string.fingerprint_fit -> fingerprintDesc()
-                                R.string.search_definitions -> definitionsDesc()
+                                R.string.search_definitions_english -> definitionsDesc(app.chronotif.Dictionary.ENGLISH)
+                                R.string.search_definitions_japanese -> definitionsDesc(app.chronotif.Dictionary.JAPANESE)
+                                R.string.search_definitions_chinese -> definitionsDesc(app.chronotif.Dictionary.CHINESE)
                                 else -> res("summary")?.let(::getString)
                             }
                             val sectionName = getString(section.title)
@@ -2668,7 +2670,9 @@ class SetupActivity : Activity() {
             R.string.search_find_contacts -> onOff(Prefs.searchContacts && granted(android.Manifest.permission.READ_CONTACTS))
             R.string.search_calls -> onOff(Prefs.searchCalls && granted(android.Manifest.permission.CALL_PHONE))
             R.string.search_currency_rates -> onOff(Prefs.currencyRates)
-            R.string.search_definitions -> onOff(Prefs.definitions)
+            R.string.search_definitions_english -> onOff(Prefs.definitions)
+            R.string.search_definitions_japanese -> onOff(Prefs.definitionsJapanese)
+            R.string.search_definitions_chinese -> onOff(Prefs.definitionsChinese)
             R.string.search_find_calendar -> onOff(Prefs.searchCalendar && granted(android.Manifest.permission.READ_CALENDAR))
             R.string.search_find_files -> onOff(app.chronotif.Files.on(this))
             R.string.update_channel_label -> getString(if (Prefs.nightlyUpdates) R.string.update_nightly else R.string.update_stable)
@@ -2974,9 +2978,9 @@ class SetupActivity : Activity() {
                 Prefs.currencyRates = true
                 refreshAll()
             }
-            searchStep(SearchSetup.Step.DEFINITIONS, getString(R.string.search_setup_definitions_desc, size(app.chronotif.Dictionary.DOWNLOAD_BYTES)),
+            searchStep(SearchSetup.Step.DEFINITIONS, getString(R.string.search_setup_definitions_desc, size(app.chronotif.Dictionary.ENGLISH.downloadBytes)),
                 R.string.turn_on) {
-                app.chronotif.Dictionary.turnOn(this)
+                app.chronotif.Dictionary.ENGLISH.turnOn(this)
                 refreshAll()
             }
             item(null, getString(R.string.search_setup_later), trailing = button(getString(R.string.not_now), filled = false) {
@@ -3072,35 +3076,43 @@ class SetupActivity : Activity() {
 
     private fun size(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(this, bytes)
 
-    private fun definitionsDesc() = getString(R.string.search_definitions_desc,
-        size(app.chronotif.Dictionary.DOWNLOAD_BYTES), size(app.chronotif.Dictionary.INSTALLED_BYTES))
+    private fun definitionsDesc(dictionary: app.chronotif.Dictionary) = getString(when (dictionary) {
+        app.chronotif.Dictionary.ENGLISH -> R.string.search_definitions_english_desc
+        app.chronotif.Dictionary.JAPANESE -> R.string.search_definitions_japanese_desc
+        app.chronotif.Dictionary.CHINESE -> R.string.search_definitions_chinese_desc
+    }, size(dictionary.downloadBytes), size(dictionary.installedBytes))
 
     /**
-     * Definitions (ADR 0026). Turning it on starts the download at once; the line under the switch
+     * A language's Definitions (ADR 0026, ADR 0112). Turning it on starts the download at once; the line under the switch
      * follows it. Turning it off deletes the dictionary, so it asks first: Cancel leaves it on.
      */
-    private fun definitionsToggle() {
-        val download = size(app.chronotif.Dictionary.DOWNLOAD_BYTES)
-        val installed = size(app.chronotif.Dictionary.INSTALLED_BYTES)
+    private fun definitionsToggle(dictionary: app.chronotif.Dictionary) {
+        val download = size(dictionary.downloadBytes)
+        val installed = size(dictionary.installedBytes)
+        val title = when (dictionary) {
+            app.chronotif.Dictionary.ENGLISH -> R.string.search_definitions_english
+            app.chronotif.Dictionary.JAPANESE -> R.string.search_definitions_japanese
+            app.chronotif.Dictionary.CHINESE -> R.string.search_definitions_chinese
+        }
         val sw = M3Switch(this, c)
-        sw.setChecked(Prefs.definitions, animate = false)
+        sw.setChecked(dictionary.on, animate = false)
         val status = text("", 13f, secondary = true)
-        val row = item(R.string.search_definitions, definitionsDesc(), trailing = sw, content = status)
+        val row = item(title, definitionsDesc(dictionary), trailing = sw, content = status)
 
         row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
         row.setOnClickListener {
-            if (!Prefs.definitions) {
-                app.chronotif.Dictionary.turnOn(this)
+            if (!dictionary.on) {
+                dictionary.turnOn(this)
                 changed()
                 refreshAll()
                 renderList()
                 return@setOnClickListener
             }
             dialog()
-                .setTitle(R.string.search_definitions_delete_title)
+                .setTitle(getString(R.string.search_definitions_delete_title, getString(title)))
                 .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
                 .setPositiveButton(R.string.action_delete) { _, _ ->
-                    app.chronotif.Dictionary.turnOff(this)
+                    dictionary.turnOff(this)
                     changed()
                     refreshAll()
                     renderList()
@@ -3109,10 +3121,10 @@ class SetupActivity : Activity() {
                 .show()
         }
         refreshers += {
-            if (sw.isChecked != Prefs.definitions) sw.setChecked(Prefs.definitions, animate = true)
-            val line = when (app.chronotif.Dictionary.state()) {
+            if (sw.isChecked != dictionary.on) sw.setChecked(dictionary.on, animate = true)
+            val line = when (dictionary.state()) {
                 app.chronotif.Dictionary.State.OFF -> null
-                app.chronotif.Dictionary.State.DOWNLOADING -> getString(R.string.search_definitions_downloading, app.chronotif.Dictionary.progress)
+                app.chronotif.Dictionary.State.DOWNLOADING -> getString(R.string.search_definitions_downloading, dictionary.progress)
                 app.chronotif.Dictionary.State.FAILED -> getString(R.string.search_definitions_waiting)
                 app.chronotif.Dictionary.State.READY -> getString(R.string.search_definitions_ready, installed)
             }

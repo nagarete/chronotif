@@ -149,7 +149,7 @@ class BackupTest {
         @Suppress("DEPRECATION")
         fun network(): Int {
             js.cancelAll()
-            Dictionary.sync(context)
+            Dictionary.ENGLISH.sync(context)
             repeat(300) { if (js.allPendingJobs.isEmpty()) Thread.sleep(10) }
             return js.allPendingJobs.single().networkType
         }

@@ -19,7 +19,7 @@ class App : Application() {
         DemoMode.init(this)
         UsageData.init(this)
         Updater.sync(this)
-        Dictionary.sync(this)
+        Dictionary.entries.forEach { it.sync(this) }
         AppShortcuts.publish(this)
         // The lock-screen view's first wake shows a Lock setup's own picture in its first frame (ADR 0064).
         if (Prefs.enabled) LockPicture.warm(this)

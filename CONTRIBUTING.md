@@ -23,8 +23,8 @@ translations and accessibility improvements are always welcome.
   Wider rates from currency-api (jsDelivr, or Cloudflare when that fails) only when a currency
   the ECB doesn't publish is typed, and Binance's live prices for ten coins when one is typed
   (ADR 0052); and
-  Search's dictionary for Definitions (`Dictionary.kt`, ADR 0026), off until turned on, which
-  downloads one file from this repo's GitHub Releases, checked against a hash fixed in the app.
+  Search's dictionaries for Definitions (`Dictionary.kt`, ADR 0026, ADR 0112), each off until turned on,
+  which download one file a language from this repo's GitHub Releases, checked against a hash fixed in the app.
   The fourth is Usage data (`UsageData.kt`, ADR 0016): anonymous counts, setup progress, Panel speeds,
   settings and crash reports sent to PostHog, on unless turned off. A new Usage data field is added to
   `docs/usage-data.md` in the same commit, and must not reveal a notification's content or which
@@ -35,7 +35,7 @@ translations and accessibility improvements are always welcome.
   adds other network use won't be merged.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
   response to system events. The only scheduled jobs are the daily update check, an update's
-  install and the dictionary's download. Avoid dependencies; the app currently has none.
+  install and a dictionary's download. Avoid dependencies; the app currently has none.
 - **Keep explanations short.** Text in the app and in release notes is short and plain. It says
   what the thing does for the user in one sentence, or two if they need to act. How it works,
   edge cases and reasons go in the docs or an ADR.
