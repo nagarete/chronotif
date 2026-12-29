@@ -82,7 +82,7 @@ class SettingsBackupTest {
         setEverything()
         // A picture's file isn't in the backup, and its setup says so on another phone.
         Prefs.lockPicture = false
-        Prefs.definitions = false
+        Dictionary.entries.forEach { it.on = false }
         val before = saved()
         val file = SettingsBackup.encode(settings.all, emptyList())
         settings.edit().clear().commit()

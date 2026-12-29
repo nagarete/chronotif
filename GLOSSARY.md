@@ -316,8 +316,8 @@ What Search finds on the phone's storage by name: music, videos and photos, and 
 _Avoid_: Media search, Documents
 
 **Definition**:
-What Search shows for an English word: its pronunciation and meanings, from a dictionary kept on the phone. Off until turned on in *Settings → Search → Finds*.
-_Avoid_: Dictionary, Word lookup, Look Up
+What Search shows for an English, Japanese or Chinese word: how it's read and what it means in English, from a dictionary kept on the phone. Each language is off until turned on in *Settings → Search → Finds*.
+_Avoid_: Dictionary, Word lookup, Look Up, Translation
 
 **Stable**:
 A tested release of Chronotif, tagged `vX.Y.Z`, and the update channel that receives only those. The default channel.

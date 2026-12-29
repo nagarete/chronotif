@@ -111,6 +111,8 @@ class SavedSettingsTest {
         row(Prefs::liveRates, "live_rates", null, "x"),
         row(Prefs::liveRatesFetchedAt, "live_rates_at", 0L, 1_234_567_890_123L),
         row(Prefs::definitions, "definitions", false, true),
+        row(Prefs::definitionsJapanese, "definitions_japanese", false, true),
+        row(Prefs::definitionsChinese, "definitions_chinese", false, true),
         row(Prefs::searchCalendar, "search_calendar", false, true),
         row(Prefs::searchFiles, "search_files", false, true),
         row(Prefs::tutorialPlace, "tutorial_place", null, "x"),

@@ -1,5 +1,7 @@
 # Search gives Definitions from a dictionary downloaded on request
 
+Superseded in part by [ADR 0112](0112-japanese-and-chinese-have-dictionaries-of-their-own.md): Japanese and Chinese words have Definitions too, each from its own download.
+
 Supersedes in part ADR 0008, which ruled out a dictionary because it needed a third-party service that sees what's looked up.
 
 The user wanted Spotlight's dictionary: a word typed into Search shows what it means. Spotlight gives definitions from a dictionary on the phone, and Chronotif does the same, so nothing typed leaves the phone and Search's promise holds. The English data is Open English WordNet (CC BY 4.0, about 136,000 words and phrases), credited under the switch and in the README. It is about 6 MB to download and 15 MB on the phone. That is too much to push on everyone, so *Settings → Search → Definitions* is off until turned on, an exception to ADR 0015's "on for new installs". A `define …` question without the data offers to download it. Turning the switch off asks before deleting the data. The file is a GitHub release asset whose address and SHA-256 are fixed in the app, the same host the updater uses. A bare word shows its Definition below Files so that app names such as *camera* or *clock* keep the apps first. An explicit `define …` puts the Definition in the answer slot.

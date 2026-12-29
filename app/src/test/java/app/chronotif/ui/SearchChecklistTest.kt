@@ -186,7 +186,7 @@ class SearchChecklistTest {
         Prefs.definitions = true
         app.chronotif.DictionaryFixture.install(context)
         val a = openSearch(R.string.settings_tab_finds)
-        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_definitions) }
+        val sw = views(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_definitions_english) }
         assertTrue(sw.isChecked)
         // The row holds the switch: a tap on it is a tap on the switch.
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick()

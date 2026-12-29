@@ -981,13 +981,19 @@ object Prefs {
     var liveRatesFetchedAt by Moment("live_rates_at", 0L, onPhone = true)
 
     /**
-     * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on
+     * Search gives Definitions of English words from a downloaded dictionary (ADR 0026). Off until turned on, even on
      * new installs, since turning it on downloads 6 MB.
      */
     var definitions by Flag("definitions", false)
 
-    /** *Definitions* was turned on on this phone, not by a restored backup, which waits for Wi-Fi to download (ADR 0030). */
+    /** *English definitions* was turned on on this phone, not by a restored backup, which waits for Wi-Fi to download (ADR 0030). */
     var definitionsAsked by Flag("definitions_asked", false, onPhone = true)
+
+    /** The same for Japanese and Chinese words, each with its own download (ADR 0112). */
+    var definitionsJapanese by Flag("definitions_japanese", false)
+    var definitionsJapaneseAsked by Flag("definitions_japanese_asked", false, onPhone = true)
+    var definitionsChinese by Flag("definitions_chinese", false)
+    var definitionsChineseAsked by Flag("definitions_chinese_asked", false, onPhone = true)
 
     /** Search finds calendar events. Off until turned on, which asks for the Calendar permission. */
     var searchCalendar by Flag("search_calendar", false)

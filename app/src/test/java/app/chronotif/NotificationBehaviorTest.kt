@@ -4479,7 +4479,7 @@ class NotificationBehaviorTest {
     fun turningOnDefinitionsWaitsForAnUnlockOnTheLockScreen() {
         Prefs.definitions = false
         // A file URL isn't HTTP, so the download fails at once instead of reaching the network.
-        Dictionary.source = "file:///nowhere"
+        Dictionary.ENGLISH.source = "file:///nowhere"
         withLockView { activity ->
             val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "define bank")!!
             fun offer() = views(search).firstOrNull { it is TextView && it.text.toString() == context.getString(R.string.search_definitions_off_title) }

@@ -149,12 +149,12 @@ class SearchOverlay private constructor(
     private var allContacts = false
     /** "Show more" was tapped for this query's Files. */
     private var allFiles = false
-    /** "Show more" was tapped for this query's Definition. */
-    private var allSenses = false
-    /** The dictionary's state when the results were last laid out; a change lays them out again. */
-    private var dictionaryState: Dictionary.State? = null
-    /** The download's percentage on a Definition card that's waiting for it. */
-    private var progressLabel: TextView? = null
+    /** The languages whose Definition had "Show more" tapped for this query. */
+    private val allSenses = HashSet<Definitions.Language>()
+    /** The dictionaries' states when the results were last laid out; a change lays them out again. */
+    private var dictionaryStates: List<Dictionary.State> = emptyList()
+    /** The download's percentage on each Definition card that's waiting for one. */
+    private val progressLabels = HashMap<Dictionary, TextView>()
     /** Apps showing for this query; "Show more" adds [AppMatch.MORE]. */
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
@@ -205,9 +205,9 @@ class SearchOverlay private constructor(
         /** Files are on and may show, so [FileSearch] looks for them. */
         val wantsFiles: Boolean,
         val hidePersonal: Boolean,
-        /** What the query asks to define, if it's a word at all, and what the dictionary has for it. */
+        /** What the query asks to define, if it's a word at all, and what the dictionaries have for it, each language's words together. */
         val ask: Definitions.Ask?,
-        val definition: Definitions.Found?,
+        val definitions: List<Definitions.Found>,
     )
 
     /** Told when exchange rates arrive; one object, so [ExchangeRates.cancel] can forget it. */
@@ -544,8 +544,8 @@ class SearchOverlay private constructor(
         if (ask != asked) return null
         // A dictionary entry is nobody's, so it shows while locked whatever the lock screen hides.
         val define = Definitions.ask(query)
-        val definition = define?.let { Dictionary.lookup(c, it.word) }
-        return Found(query, matched, people, pages, upcoming, !hidePersonal && Files.on(c), hidePersonal, define, definition)
+        val definitions = define?.let { d -> languages(d).flatMap { Dictionary.of(it).lookup(c, d.word) } }.orEmpty()
+        return Found(query, matched, people, pages, upcoming, !hidePersonal && Files.on(c), hidePersonal, define, definitions)
     }
 
     /** Stops the loading thumbnails of rows that are gone; true when any was still loading. */
@@ -568,22 +568,24 @@ class SearchOverlay private constructor(
         if (query != shownQuery) {
             allContacts = false
             allFiles = false
-            allSenses = false
+            allSenses.clear()
             appsShown = AppMatch.SHOWN
         }
         shownQuery = query
         val oldLoads = thumbnailLoads
         thumbnailLoads = ArrayList()
         results.removeAllViews()
-        dictionaryState = Dictionary.state()
-        progressLabel = null
+        dictionaryStates = Dictionary.entries.map { it.state() }
+        progressLabels.clear()
         liveWanted = false
         // A keyword typed is asked for by name, so its action comes before everything else.
         val hits = ActionMatch.search(actions, query)
         if (hits.isNotEmpty()) results.addView(card(R.string.setup_actions, hits.map(::actionRow)), cardLp())
         Answer.of(query, numbers)?.let { a ->
-            answerCard(a)?.let {
-                results.addView(it, cardLp())
+            val cards = if (a is Answer.Define) defineCards(found.ask ?: Definitions.Ask(a.word, explicit = true), found.definitions)
+            else listOfNotNull(answerCard(a))
+            if (cards.isNotEmpty()) {
+                cards.forEach { results.addView(it, cardLp()) }
                 app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.ANSWER_SHOWN)
                 if (a is Answer.Define) app.chronotif.Tutorial.notice(app.chronotif.TutorialSource.Event.DEFINE_SHOWN)
             }
@@ -614,8 +616,7 @@ class SearchOverlay private constructor(
         filesAt = results.childCount
         addFilesCard()
         // A bare word's Definition sits low, so a word that's also an app's name (camera, clock) keeps the app first.
-        val bare = found.definition?.takeIf { found.ask?.explicit == false }
-        if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
+        if (found.ask?.explicit == false) definitionCards(found.definitions, R.string.search_definition).forEach { results.addView(it, cardLp()) }
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
         results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
         // Last, so a file that's still in the results keeps the load it already had.
@@ -761,7 +762,8 @@ class SearchOverlay private constructor(
             }
             is Answer.Currency -> return currencyCard(a.query)
             is Answer.Clock -> return clockCard(a.command)
-            is Answer.Define -> return defineCard(a.word, shown?.definition)
+            // Its cards are [defineCards]: a word can have one for each language.
+            is Answer.Define -> return null
         }
         return resultCard(small, big, context.getString(R.string.search_tap_to_copy)) { copy(copy) }
     }
@@ -852,7 +854,7 @@ class SearchOverlay private constructor(
     /**
      * Turning on Currency rates or Definitions changes a setting and starts downloads, so on the
      * lock screen it waits for an unlock, like Settings. Search then shows the rate, or how far
-     * along the dictionary is: in its own window right away, or reopened when the lock-screen view
+     * along the download is: in its own window right away, or reopened when the lock-screen view
      * closes on unlock.
      */
     private fun turnOn(on: () -> Unit) {
@@ -871,76 +873,119 @@ class SearchOverlay private constructor(
 
     private fun turnOnRates() = turnOn { Prefs.currencyRates = true }
 
-    private fun turnOnDefinitions() = turnOn { Dictionary.turnOn(context) }
+    private fun turnOnDefinitions(dictionary: Dictionary) = turnOn { dictionary.turnOn(context) }
+
+    /** The languages [ask]'s word may be in, by the phone's own languages. */
+    private fun languages(ask: Definitions.Ask): List<Definitions.Language> {
+        val phone = resources.configuration.locales
+        return Definitions.languages(ask, (0 until phone.size()).map { phone[it].toLanguageTag() })
+    }
 
     /**
-     * An explicit `define …` (ADR 0026): the Definition when the dictionary has the word. Without
-     * the dictionary, the card offers to get it; while it downloads, it shows how far along it is.
+     * An explicit `define …` (ADR 0026, ADR 0112): a Definition for each language that has the word.
+     * When none has, a card for each dictionary that might and isn't here offers to get it, or shows
+     * how far along its download is.
      */
-    private fun defineCard(word: String, found: Definitions.Found?): View {
-        if (found != null) return card(null, listOf(definitionView(found)))
-        val size = android.text.format.Formatter.formatShortFileSize(context, Dictionary.DOWNLOAD_BYTES)
-        return when (dictionaryState) {
-            Dictionary.State.OFF -> resultCard(word, context.getString(R.string.search_definitions_off_title),
-                context.getString(R.string.search_definitions_off_desc, size)) { turnOnDefinitions() }
-            Dictionary.State.DOWNLOADING -> resultCard(word, progressText(),
-                context.getString(R.string.search_definitions_loading_desc, size)) {}.also { card ->
-                progressLabel = (card as ViewGroup).getChildAt(1) as TextView
+    private fun defineCards(ask: Definitions.Ask, found: List<Definitions.Found>): List<View> {
+        if (found.isNotEmpty()) return definitionCards(found, null)
+        val word = ask.word
+        // Latin letters are first of all English; romaji and pinyin are read only once their dictionary is on.
+        val missing = languages(ask).map(Dictionary::of).filter {
+            dictionaryStates[it.ordinal] != Dictionary.State.READY && (it.on || it == Dictionary.ENGLISH || !Definitions.spelledOut(word))
+        }
+        if (missing.isEmpty()) return listOf(resultCard(word, context.getString(R.string.search_definition_none),
+            context.getString(R.string.search_definition_none_desc)) {})
+        return missing.map { dictionary ->
+            val language = context.getString(languageName(dictionary.language))
+            val size = android.text.format.Formatter.formatShortFileSize(context, dictionary.downloadBytes)
+            when (dictionaryStates[dictionary.ordinal]) {
+                Dictionary.State.OFF -> resultCard(word, context.getString(R.string.search_definitions_off_title),
+                    context.getString(R.string.search_definitions_off_desc, language, size)) { turnOnDefinitions(dictionary) }
+                Dictionary.State.DOWNLOADING -> resultCard(word, progressText(dictionary),
+                    context.getString(R.string.search_definitions_loading_desc, language, size)) {}.also { card ->
+                    progressLabels[dictionary] = (card as ViewGroup).getChildAt(1) as TextView
+                }
+                else -> resultCard(word, context.getString(R.string.search_definitions_failed),
+                    context.getString(R.string.search_definitions_failed_desc)) {}
             }
-            Dictionary.State.FAILED -> resultCard(word, context.getString(R.string.search_definitions_failed),
-                context.getString(R.string.search_definitions_failed_desc)) {}
-            else -> resultCard(word, context.getString(R.string.search_definition_none),
-                context.getString(R.string.search_definition_none_desc)) {}
         }
     }
 
-    private fun progressText() = context.getString(R.string.search_definitions_loading, Dictionary.progress)
+    private fun progressText(dictionary: Dictionary) = context.getString(R.string.search_definitions_loading, dictionary.progress)
+
+    private fun languageName(language: Definitions.Language) = when (language) {
+        Definitions.Language.ENGLISH -> R.string.language_english
+        Definitions.Language.JAPANESE -> R.string.language_japanese
+        Definitions.Language.CHINESE -> R.string.language_chinese
+    }
+
+    /** One card a language, headed by its name. English on its own is headed by [alone] instead. */
+    private fun definitionCards(found: List<Definitions.Found>, alone: Int?): List<View> {
+        val byLanguage = found.groupBy { it.language }
+        return byLanguage.map { (language, words) ->
+            val title = if (byLanguage.size == 1 && language == Definitions.Language.ENGLISH) alone else languageName(language)
+            val all = language in allSenses
+            val each = if (all) Int.MAX_VALUE else Definitions.shownEach(words.size)
+            val visible = if (all) words else words.take(Definitions.SHOWN)
+            val hidden = words.sumOf { Definitions.total(it.entries) } - visible.sumOf { minOf(each, Definitions.total(it.entries)) }
+            card(title, visible.map { definitionView(it, each) } +
+                listOfNotNull(if (hidden > 0) showMoreRow(hidden) { allSenses += language } else null))
+        }
+    }
 
     /**
-     * A word's Definition: the word and its pronunciation, then each part of speech with its senses
-     * numbered and an example under each. The first [Definitions.SHOWN] senses show; "Show more"
+     * A word's Definition: the word and how it's read, then each part of speech with its senses
+     * numbered and an example under each. The first [most] senses show; the card's "Show more"
      * opens the rest in place. A form of another word says which (geese → goose).
      */
-    private fun definitionView(f: Definitions.Found): View = LinearLayout(context).apply {
+    private fun definitionView(f: Definitions.Found, most: Int): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        val inner = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(12))
+        setPadding(dp(18), dp(14), dp(18), dp(12))
+        // Han characters are drawn differently in each language, and the phone's own is a guess.
+        val locale = when {
+            f.language == Definitions.Language.JAPANESE -> java.util.Locale.JAPANESE
+            f.language == Definitions.Language.CHINESE -> java.util.Locale.SIMPLIFIED_CHINESE
+            else -> null
         }
-        if (f.inflected) inner.addView(Ui.text(context, 13f, pal.textSecondary, lines = 2).apply {
+        if (f.inflected) addView(Ui.text(context, 13f, pal.textSecondary, lines = 2).apply {
+            locale?.let { textLocale = it }
             text = context.getString(R.string.search_definition_form, f.typed.trim(), f.word)
         })
-        inner.addView(LinearLayout(context).apply {
+        addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
-            addView(Ui.text(context, 26f, pal.text, bold = true, lines = 2).apply { text = f.word }, LinearLayout.LayoutParams(-2, -2))
-            f.entries.firstNotNullOfOrNull { it.ipa }?.let { ipa ->
-                addView(Ui.text(context, 15f, pal.textSecondary, lines = 1).apply {
-                    text = context.getString(R.string.search_definition_ipa, ipa)
-                    setPadding(dp(10), 0, 0, dp(3))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
+            addView(Ui.text(context, 26f, pal.text, bold = true, lines = 2).apply {
+                locale?.let { textLocale = it }
+                text = f.word
+            }, LinearLayout.LayoutParams(-2, -2))
+            val beside = f.entries.firstNotNullOfOrNull { it.ipa }?.let { context.getString(R.string.search_definition_ipa, it) }
+                ?: listOfNotNull(f.other, f.reading).joinToString(" · ").ifEmpty { null }
+            if (beside != null) addView(Ui.text(context, 15f, pal.textSecondary, lines = 1).apply {
+                locale?.let { textLocale = it }
+                text = beside
+                setPadding(dp(10), 0, 0, dp(3))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
         }, Ui.lp().apply { if (f.inflected) topMargin = dp(2) })
-        var left = if (allSenses) Int.MAX_VALUE else Definitions.SHOWN
+        var left = most
         for (e in f.entries) {
             if (left <= 0) break
-            inner.addView(Ui.text(context, 14f, pal.accent, lines = 1).apply {
-                setText(when (e.pos) {
-                    Definitions.Pos.NOUN -> R.string.definition_noun
-                    Definitions.Pos.VERB -> R.string.definition_verb
-                    Definitions.Pos.ADJECTIVE -> R.string.definition_adjective
-                    Definitions.Pos.ADVERB -> R.string.definition_adverb
-                })
-                setTypeface(typeface, android.graphics.Typeface.ITALIC)
-            }, Ui.lp().apply { topMargin = dp(10) })
+            e.pos?.let { pos ->
+                addView(Ui.text(context, 14f, pal.accent, lines = 1).apply {
+                    setText(posName(pos))
+                    setTypeface(typeface, android.graphics.Typeface.ITALIC)
+                }, Ui.lp().apply { topMargin = dp(10) })
+            }
             e.senses.take(left).forEachIndexed { i, s ->
-                inner.addView(LinearLayout(context).apply {
+                addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     addView(Ui.text(context, 15f, pal.textSecondary, lines = 1).apply { text = context.getString(R.string.search_definition_number, i + 1) },
                         LinearLayout.LayoutParams(dp(26), -2))
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(Ui.text(context, 15f, pal.text, lines = 8).apply { text = s.definition })
+                        addView(Ui.text(context, 15f, pal.text, lines = 8).apply {
+                            locale?.let { textLocale = it }
+                            text = s.definition
+                        })
                         s.example?.let { ex ->
                             addView(Ui.text(context, 14f, pal.textSecondary, lines = 4).apply {
                                 text = context.getString(R.string.search_definition_example, ex)
@@ -952,17 +997,31 @@ class SearchOverlay private constructor(
             }
             left -= e.senses.size
         }
-        addView(inner, Ui.lp())
-        val hidden = Definitions.total(f.entries) - Definitions.SHOWN
-        if (!allSenses && hidden > 0) addView(showMoreRow(hidden) { allSenses = true }, Ui.lp())
+    }
+
+    private fun posName(pos: Definitions.Pos) = when (pos) {
+        Definitions.Pos.NOUN -> R.string.definition_noun
+        Definitions.Pos.VERB -> R.string.definition_verb
+        Definitions.Pos.ADJECTIVE -> R.string.definition_adjective
+        Definitions.Pos.ADVERB -> R.string.definition_adverb
+        Definitions.Pos.EXPRESSION -> R.string.definition_expression
+        Definitions.Pos.PARTICLE -> R.string.definition_particle
+        Definitions.Pos.PRONOUN -> R.string.definition_pronoun
+        Definitions.Pos.COUNTER -> R.string.definition_counter
+        Definitions.Pos.INTERJECTION -> R.string.definition_interjection
+        Definitions.Pos.CONJUNCTION -> R.string.definition_conjunction
+        Definitions.Pos.PREFIX -> R.string.definition_prefix
+        Definitions.Pos.SUFFIX -> R.string.definition_suffix
+        Definitions.Pos.NUMBER -> R.string.definition_number
+        Definitions.Pos.AUXILIARY -> R.string.definition_auxiliary
     }
 
     /** Progress moves the card's percentage; anything else (done, failed) lays the results out again. */
     private val onDictionary: () -> Unit = {
-        if (Dictionary.state() != dictionaryState) {
+        if (Dictionary.entries.map { it.state() } != dictionaryStates) {
             if (shown?.ask != null) refreshWhenShown()
         } else {
-            progressLabel?.text = progressText()
+            progressLabels.forEach { (dictionary, label) -> label.text = progressText(dictionary) }
         }
     }
 

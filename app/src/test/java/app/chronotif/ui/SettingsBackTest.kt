@@ -99,7 +99,7 @@ class SettingsBackTest {
             it is android.widget.TextView && it.isShown && it.text == activity.getString(R.string.setup_tips)
         }
         val before = row()
-        app.chronotif.Dictionary.turnOff(context)
+        app.chronotif.Dictionary.ENGLISH.turnOff(context)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(before === row())
     }

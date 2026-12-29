@@ -178,7 +178,9 @@
             <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
             <setting title="@string/search_calls" summary="@string/search_calls_desc" />
             <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
-            <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
+            <setting title="@string/search_definitions_english" summary="@string/search_definitions_english_desc" keywords="@string/settings_keywords_search_definitions" />
+            <setting title="@string/search_definitions_japanese" summary="@string/search_definitions_japanese_desc" keywords="@string/settings_keywords_search_definitions_japanese" />
+            <setting title="@string/search_definitions_chinese" summary="@string/search_definitions_chinese_desc" keywords="@string/settings_keywords_search_definitions_chinese" />
             <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
             <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
         </tab>

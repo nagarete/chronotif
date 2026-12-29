@@ -4,6 +4,7 @@ package app.chronotif.core
 
 import app.chronotif.core.Definitions.Ask
 import app.chronotif.core.Definitions.Entry
+import app.chronotif.core.Definitions.Language
 import app.chronotif.core.Definitions.Pos
 import app.chronotif.core.Definitions.Sense
 import org.junit.Assert.assertEquals
@@ -70,4 +71,28 @@ class DefinitionsTest {
             Definitions.order(listOf(e(Pos.ADJECTIVE, 4), e(Pos.NOUN, 4))).map { it.pos })
     }
 
+    // --- Japanese and Chinese (ADR 0112)
+
+    @Test fun aSingleCharacterIsAWordButASingleKanaIsnt() {
+        assertEquals(Ask("猫", explicit = false), Definitions.ask("猫"))
+        assertEquals(Ask("猫", explicit = true), Definitions.ask("define 猫？"))
+        assertNull(Definitions.ask("は"))
+        assertEquals(Ask("はし", explicit = false), Definitions.ask("はし"))
+        assertEquals(Ask("コーヒー", explicit = false), Definitions.ask("コーヒー"))
+    }
+
+    @Test fun theLanguagesFollowTheScriptAndThePhone() {
+        fun languages(q: String, vararg phone: String) = Definitions.languages(Definitions.ask(q)!!, phone.toList())
+        assertEquals("Kana is Japanese", listOf(Language.JAPANESE), languages("食べる", "zh-Hans-CN"))
+        assertEquals(listOf(Language.JAPANESE, Language.CHINESE), languages("大学", "en-US"))
+        assertEquals(listOf(Language.CHINESE, Language.JAPANESE), languages("大学", "en-US", "zh-Hant-TW", "ja-JP"))
+        assertEquals("A bare word isn't pinyin", listOf(Language.ENGLISH), languages("men", "zh-Hans-CN"))
+        assertEquals("English first", Language.entries.toList(), languages("define men", "zh-Hans-CN"))
+    }
+
+    @Test fun katakanaAndHalfWidthLettersAreFiledAsHiragana() {
+        assertEquals("こーひー", Definitions.glossKey("コーヒー"))
+        assertEquals("こーひー", Definitions.glossKey("ｺｰﾋｰ"))
+        assertEquals("tしゃつ", Definitions.glossKey("Tシャツ"))
+    }
 }

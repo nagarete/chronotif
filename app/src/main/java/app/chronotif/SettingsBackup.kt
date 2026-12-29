@@ -58,7 +58,7 @@ object SettingsBackup {
                 handle_hide_landscape handle_count appearance_stock instant_blur lock_hide_content lock_double_tap_sleep lock_show_time lock_show_date
                 lock_picture header_clock header_date header_date_beside header_weekday header_year header_settings
                 header_short_weekday header_short_month header_short_names app_search search_suggestions search_contacts
-                search_calls search_calendar search_files currency_rates definitions auto_update auto_update_noticed
+                search_calls search_calendar search_files currency_rates definitions definitions_japanese definitions_chinese auto_update auto_update_noticed
                 nightly_updates first_run_done first_run_set_up_asked first_run_started usage_data usage_noticed support_tapped
             """)
             all(Type.WHOLE, """
@@ -269,12 +269,15 @@ object SettingsBackup {
         LockPicture.keepOnly(app, LockSetups.all().mapTo(HashSet()) { it.id })
         OnSwitch.set(app, Prefs.enabled)
         ListenerService.instance?.refreshHandle()
-        if (Prefs.definitions) {
-            // Nobody just tapped Definitions, so its download waits for Wi-Fi (ADR 0030).
-            if (before["definitions"] != true) Prefs.definitionsAsked = false
-            Dictionary.sync(app)
-        } else if (before["definitions"] == true) {
-            Dictionary.turnOff(app)
+        for ((dictionary, key) in listOf(Dictionary.ENGLISH to "definitions", Dictionary.JAPANESE to "definitions_japanese",
+            Dictionary.CHINESE to "definitions_chinese")) {
+            if (dictionary.on) {
+                // Nobody just tapped its switch, so its download waits for Wi-Fi (ADR 0030).
+                if (before[key] != true) dictionary.asked = false
+                dictionary.sync(app)
+            } else if (before[key] == true) {
+                dictionary.turnOff(app)
+            }
         }
         Panel.drop()
         NotifStore.changed()

@@ -31,7 +31,7 @@ object SearchSetup {
         Step.CONTACTS -> PersonalData.contactsOn(ctx)
         Step.CALLS -> PersonalData.callsOn(ctx)
         Step.CURRENCY -> Prefs.currencyRates
-        Step.DEFINITIONS -> Prefs.definitions
+        Step.DEFINITIONS -> Dictionary.entries.any { it.on }
         Step.CALENDAR -> PersonalData.calendarOn(ctx)
         Step.FILES -> Files.on(ctx)
         Step.WIDGET -> widgetPlaced(ctx)

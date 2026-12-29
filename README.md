@@ -94,7 +94,7 @@ Chronotif works alongside Android's notification shade and lock screen; it doesn
 ## What else it does
 
 - **Offline Search.** Apps, files, contacts, calendar events and Settings pages, plus math, units,
-  currencies, world time, timers, alarms and word definitions.
+  currencies, world time, timers, alarms, and what English, Japanese and Chinese words mean.
 - **Lock-screen view.** A big clock with what's new under it, music artwork, and two corner shortcuts.
 - **Edge handle.** A small handle on the screen's side; each gesture does the action you pick.
 - **Ten styles.** Classic, Stock, Glass, Frosted, Solid, Clear, Soft, Deep, Smoked and Bright,
@@ -158,3 +158,9 @@ Chronotif is licensed under [GPL-3.0-or-later](LICENSE). [NOTICE](NOTICE) asks A
 repository and reserves text-and-data-mining rights against it; it doesn't change the GPL.
 
 iPhone and iOS are trademarks of Apple Inc. Chronotif is not affiliated with or endorsed by Apple.
+
+Definitions use [Open English WordNet](https://en-word.net) (CC BY 4.0) for English,
+[JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) for Japanese, the property
+of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org) and used under its
+[licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0), and
+[CC-CEDICT](https://cc-cedict.org) (CC BY-SA 4.0) for Chinese.

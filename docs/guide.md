@@ -56,7 +56,7 @@ Notifications stay in memory on the phone. Chronotif saves your settings, the ti
 check, when each of the last few apps notified (for Search's suggestions, never what they said),
 which cards you pinned, snoozed or opened, the names of apps' notification channels (for App
 levels), the Custom actions you set up, copies of photos you pick for the lock screen, Search's
-currency rates and dictionary, and Usage data waiting to be sent, all in app-private storage.
+currency rates and dictionaries, and Usage data waiting to be sent, all in app-private storage.
 Android's backup carries your settings and nothing else (ADR 0030). They come along when you copy
 apps to a new phone or use *Back up now* in Android's settings. Android's own daily backup waits
 until an app isn't running, and Chronotif nearly always is, so don't count on that one alone.
@@ -79,9 +79,10 @@ permission only when you tap a call button.
 2. **Currency rates** for Search, only when you type a currency: the European Central Bank, or
    currency-api through jsDelivr or Cloudflare for currencies it doesn't publish, and Binance for
    ten cryptocurrencies. On by default; turn it off under *Settings → Search*.
-3. **The dictionary** for Definitions, off until you turn it on under *Settings → Search*. It
-   downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub Releases and looks
-   words up on the phone.
+3. **The dictionaries** for Definitions, each off until you turn it on under *Settings → Search*:
+   Open English WordNet (CC BY 4.0) for English, JMdict for Japanese and CC-CEDICT for Chinese (both
+   CC BY-SA 4.0). Each downloads once from this repo's GitHub Releases, and words are looked up on
+   the phone.
 4. **Usage data**, on unless you turn it off under *Settings → Privacy and about*: counts of what
    you use, how far setup got and how Chronotif was installed, Panel speeds, your settings, the
    phone's model, Android version and country, and crash reports, sent to PostHog's servers in the EU with a random install ID. Never your notifications
@@ -504,9 +505,10 @@ Stable releases are marked as GitHub's latest release, including 0.x versions. N
 prereleases and never replace that link. After publishing stable, bump `versionName` to the
 next patch version before publishing more nightlies. v0.4.1 is the current stable release.
 
-### The dictionary for Definitions
+### The dictionaries for Definitions
 
-Search's Definitions download one file from this repo's releases (ADR 0026), built from an
+Search's Definitions download one file a language from this repo's releases (ADR 0026, ADR 0112).
+English is built from an
 [Open English WordNet](https://github.com/globalwordnet/english-wordnet/releases) release:
 
 ```sh
@@ -518,9 +520,26 @@ gh release create definitions-oewn-2025 out/definitions-oewn-2025.db.gz --prerel
 
 It must be a prerelease: the stable updater follows `/releases/latest`, and a dictionary release
 there would hide the app's. Never replace a published file; the app pins its SHA-256. For a newer
-WordNet, build it, publish it under a new tag, and change `VERSION`, `SHA256`, `DOWNLOAD_BYTES` and
-`INSTALLED_BYTES` in `Dictionary.kt` from what the script prints. Phones with Definitions on fetch
-it on Wi-Fi after the update, and keep the old one until then.
+one, build it, publish it under a new tag, and change its version, hash and two sizes in
+`Dictionary.kt` from what the script prints. Phones with that language on fetch it on Wi-Fi after the
+update, and keep the old one until then.
+
+Japanese and Chinese are built from the day's [JMdict](http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz)
+and [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), and named after its date:
+
+```sh
+python3 -I tools/definitions/build_glosses.py japanese JMdict_e.gz out/
+python3 -I tools/definitions/build_glosses.py chinese cedict_1_0_ts_utf-8_mdbg.txt.gz out/
+gh release create definitions-jmdict-2026-12-28 out/definitions-jmdict-2026-12-28.db.gz --prerelease --latest=false \
+  --title "Dictionary for Japanese definitions (JMdict 2026-12-28)" \
+  --notes "Built from JMdict, the property of the Electronic Dictionary Research and Development Group (https://www.edrdg.org), used under its licence: https://www.edrdg.org/edrdg/licence.html. This file is CC BY-SA 4.0. Downloaded by Chronotif when Japanese definitions are turned on."
+gh release create definitions-cedict-2026-12-28 out/definitions-cedict-2026-12-28.db.gz --prerelease --latest=false \
+  --title "Dictionary for Chinese definitions (CC-CEDICT 2026-12-28)" \
+  --notes "Built from CC-CEDICT, published by MDBG (https://cc-cedict.org). This file is CC BY-SA 4.0. Downloaded by Chronotif when Chinese definitions are turned on."
+```
+
+Take a newer JMdict and CC-CEDICT with each stable release: both are corrected daily, and an app that
+ships an old copy keeps its mistakes.
 
 ## Code map
 
