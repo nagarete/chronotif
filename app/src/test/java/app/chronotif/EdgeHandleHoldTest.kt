@@ -29,7 +29,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import java.time.Duration
 
-/** Hold's action on the edge handle, and moving it, by how long and where the finger stays (ADR 0106). */
+/** Hold's action on the edge handle, and moving it, by how long and where the finger stays (ADR 0106, ADR 0111). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class EdgeHandleHoldTest {
@@ -64,14 +64,21 @@ class EdgeHandleHoldTest {
     @Test fun aHoldRunsItsActionOnceWhileTheFingerIsStillDown() {
         touch(MotionEvent.ACTION_DOWN)
         pass(buzz)
+        pass(200)
         assertFalse("Still time to drag it", slept())
-        pass(500)
+        pass(100)
         assertTrue("Runs before letting go", slept())
         touch(MotionEvent.ACTION_MOVE, 100f, 900f)
         touch(MotionEvent.ACTION_UP, 100f, 900f)
         pass(1000)
         assertNull("Letting go runs nothing more", shadowOf(context).nextStartedActivity)
         assertTrue("A late drag doesn't move it", Prefs.handleRight)
+    }
+
+    @Test fun aLongerTouchAndHoldDelayGivesThatLongToStartADrag() {
+        assertEquals("Android's default", 300L, EdgeHandle.dragTime(400))
+        assertEquals("Some phones' default", 300L, EdgeHandle.dragTime(500))
+        assertEquals("Android's Medium", 1000L, EdgeHandle.dragTime(1000))
     }
 
     @Test fun lettingGoAfterTheBuzzRunsItAtOnce() {

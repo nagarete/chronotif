@@ -123,10 +123,12 @@ class EdgeHandle(service: Context) {
         private const val SETTLE_FADE = 500L
 
         /**
-         * How long after the buzz a hold that hasn't moved runs its action (ADR 0106), in ms: time to
-         * start a drag. Longer for someone who set a longer touch-and-hold delay in Android.
+         * How long after the buzz a hold that hasn't moved runs its action (ADR 0111), in ms: time to
+         * start a drag. As long as Android's touch-and-hold delay for someone who set a longer one: phones
+         * come with 400 or 500.
          */
-        private fun dragTime() = maxOf(500L, ViewConfiguration.getLongPressTimeout().toLong())
+        internal fun dragTime(touchAndHold: Int = ViewConfiguration.getLongPressTimeout()) =
+            if (touchAndHold > 500) touchAndHold.toLong() else 300L
 
         /** The number a settings preview draws when Count is on, so Count size shows. */
         private const val PREVIEW_COUNT = 12
