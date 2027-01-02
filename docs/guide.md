@@ -104,8 +104,10 @@ Settings tile. While it's on, the same service also locks the phone for Sleep an
 sleep, and runs the edge handle's system actions (Back, Recents, Screenshot, Quick Settings, Lock
 screen, the power menu and split screen), which Android allows no other way. On Android 13 and
 later, while an edge-handle gesture is set to Cut, Copy, Paste or Select all, the service also acts
-as a second input method beside your keyboard, so it can edit the text field you're typing in. The
-service subscribes to no accessibility events and can't retrieve other apps' screen content;
+as a second input method beside your keyboard, so it can edit the text field you're typing in. While
+the panel is open, Android also tells the service which app and screen opens, so the panel can close
+and leave the app in front; none of that is kept or sent. The rest of the time it subscribes to no
+accessibility events. It can't retrieve other apps' screen content;
 notification content comes separately through notification access.
 
 Some banking apps refuse to run while any accessibility service is on. Add the **Chronotif
@@ -257,8 +259,11 @@ menu would. They need Android 13 or later. While a gesture is set to one, the se
 second input method beside your keyboard: Android then tells it when a text field starts and where
 the cursor is, and it edits only that field. It doesn't read the text.
 
-The service subscribes to no accessibility events and can't retrieve other apps' screen
-content. Notification content still comes only through notification access.
+With the service on, the panel also closes when an app opens under it, such as from a heads-up
+banner. Without it, that works only for apps whose notification tells Chronotif it was tapped.
+
+The service subscribes to accessibility events only while the panel is open, to hear which app and
+screen opens, and can't retrieve other apps' screen content. Notification content still comes only through notification access.
 
 It also needs **Display over other apps**: besides the touch area, Chronotif keeps a 1-pixel,
 fully transparent, untouchable overlay that tells it when a fullscreen app hides the status bar.

@@ -8,6 +8,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -18,9 +19,11 @@ import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import app.chronotif.ListenerService
 import app.chronotif.NotifStore
 import app.chronotif.Prefs
+import app.chronotif.StatusBarSwipe
 import app.chronotif.panelRoot
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +39,7 @@ import org.robolectric.shadows.ShadowSettings
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
-/** An app opened from outside the Panel, as from a heads-up banner, closes it (ADR 0092). */
+/** An app opened from outside the Panel, as from a heads-up banner, closes it (ADR 0092, ADR 0110). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PanelAppOpenedTest {
@@ -329,6 +332,30 @@ class PanelAppOpenedTest {
         post(service(), NotificationManager.IMPORTANCE_DEFAULT, id = 201)
         audio(AudioManager.MODE_IN_COMMUNICATION)
         pass(2000)
+        assertOpen(true)
+    }
+
+    private fun windowOpens(app: String, name: String) {
+        @Suppress("DEPRECATION")
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        event.packageName = app
+        event.className = name
+        Robolectric.buildService(StatusBarSwipe::class.java).get().onAccessibilityEvent(event)
+    }
+
+    @Test fun `with Superpowers on any app's screen that opens closes it`() {
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName("example.app", "example.app.Chat"))
+        openPanel()
+        windowOpens("example.app", "example.app.Chat")
+        assertOpen(false)
+    }
+
+    @GoodTest("the Panel closing when the keyboard shows for a reply")
+    @Test fun `with Superpowers on the keyboard, a dialog and Chronotif's own screens leave it open`() {
+        openPanel()
+        windowOpens("example.keyboard", "android.inputmethodservice.SoftInputWindow")
+        windowOpens("example.app", "android.app.AlertDialog")
+        windowOpens(context.packageName, SetupActivity::class.java.name)
         assertOpen(true)
     }
 

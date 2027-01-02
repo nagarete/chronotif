@@ -1,5 +1,7 @@
 # An app opened under the Panel closes it
 
+Extended by [ADR 0110](0110-superpowers-hear-an-app-open-under-the-panel.md): with Superpowers on, the Panel also closes for the apps listed as limits here.
+
 The Panel is an overlay window that takes focus, and it closes when it loses that focus. Home, recents and the system shade take it. An activity that starts under the overlay doesn't: Android resumes the app and leaves focus with the overlay above it. So with the Panel open, tapping a heads-up banner opened the app behind the Panel. Tapping a card inside the Panel was fine, because the Panel closes itself then. Reproduced on Android 16 with Google Messages and Google's Phone app; first reported on Android 15.
 
 Android gives an ordinary app no callback for "another app came to the front". We chose to close the Panel on what the notification listener already hears:

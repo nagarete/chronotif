@@ -1475,6 +1475,7 @@ class SetupActivity : Activity() {
             }
             item(R.string.superpowers_handle, getString(R.string.superpowers_handle_desc), trailing = chevron()) { openHandleGestures() }
             item(R.string.superpowers_sleep, getString(R.string.superpowers_sleep_desc))
+            item(R.string.superpowers_opens, getString(R.string.superpowers_opens_desc))
         }
     }
 
